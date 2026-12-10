@@ -54,12 +54,13 @@ function GoalCard({ goal }: { goal: Goal }) {
 
   const lineDate = (i: Item) => (i.recurrence === "none" ? i.date : (nextOccurrence(i, index, today) ?? today));
   const lineDone = (i: Item) => index.done.has(`${i.id}|${lineDate(i)}`);
+  const lineHandled = (i: Item) => lineDone(i) || index.failed.has(`${i.id}|${lineDate(i)}`);
   const lineTime = (i: Item) => i.start_time ?? i.reminder_time ?? "99";
   // Undone first, completed at the bottom; each half by date, then time.
   const ordered = (list: Item[]) =>
     [...list].sort(
       (a, b) =>
-        Number(lineDone(a)) - Number(lineDone(b)) ||
+        Number(lineHandled(a)) - Number(lineHandled(b)) ||
         lineDate(a).localeCompare(lineDate(b)) ||
         lineTime(a).localeCompare(lineTime(b)),
     );

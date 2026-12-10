@@ -71,19 +71,47 @@ export async function promptInstall(): Promise<boolean> {
   return choice.outcome === "accepted";
 }
 
-/** Show a system notification (via the service worker when available). */
-export async function showSystemNotification(title: string, body: string, tag: string) {
+/** What a reminder notification refers to, so its buttons can act on it. */
+export interface ReminderTarget {
+  itemId: string;
+  date: string;
+  origin: string;
+  /** "supabase": the service worker can save directly; "local": the open app must do it. */
+  mode: "supabase" | "local";
+}
+
+/**
+ * Show a system notification (via the service worker when available).
+ * With a reminder target it gets 완료 / 실패 buttons (and 연기 where the
+ * platform allows a third one); tapping the notification itself opens the
+ * app with a sheet to pick a postpone date.
+ */
+export async function showSystemNotification(
+  title: string,
+  body: string,
+  tag: string,
+  reminder?: ReminderTarget,
+) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
-  const options: NotificationOptions = {
+  const options: NotificationOptions & { actions?: { action: string; title: string }[] } = {
     body,
     tag,
     icon: "/icons/icon-192.png",
     badge: "/icons/badge-96.png",
-    data: { url: "/" },
+    data: { url: "/", reminder },
   };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
+      if (reminder) {
+        const max = (Notification as unknown as { maxActions?: number }).maxActions ?? 2;
+        options.actions = [
+          { action: "done", title: "✅ 완료" },
+          { action: "fail", title: "❌ 실패" },
+          { action: "postpone", title: "📅 연기" },
+        ].slice(0, Math.max(0, max));
+        options.body = `${body}\n${max >= 3 ? "" : "알림을 누르면 미룰 날짜를 고를 수 있어요"}`.trim();
+      }
       await reg.showNotification(title, options);
       return true;
     }

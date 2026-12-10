@@ -531,7 +531,7 @@ function MonthView({
   const weekdayOrder = Array.from({ length: 7 }, (_, i) => (i + weekStart) % 7);
   const selected = getOcc(cursor).sort(
     (a, b) =>
-      Number(a.done) - Number(b.done) ||
+      Number(a.done || a.failed) - Number(b.done || b.failed) ||
       (timeToMinutes(a.item.start_time) ?? 9999) - (timeToMinutes(b.item.start_time) ?? 9999),
   );
 

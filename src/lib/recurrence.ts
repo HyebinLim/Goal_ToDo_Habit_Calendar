@@ -64,13 +64,16 @@ export function ruleOccurs(item: Item, date: string): boolean {
 /** Index helpers so occurrence lookups stay O(1) per item/date. */
 export interface DataIndex {
   done: Set<string>; // `${item_id}|${date}`
+  failed: Set<string>; // `${item_id}|${date}` marked as failed
   movedFrom: Set<string>; // `${item_id}|${from_date}`
   movedTo: Map<string, Override[]>; // to_date -> overrides
   itemsById: Map<string, Item>;
 }
 
 export function buildIndex(data: AppData): DataIndex {
-  const done = new Set(data.completions.map((c) => `${c.item_id}|${c.date}`));
+  const done = new Set<string>();
+  const failed = new Set<string>();
+  for (const c of data.completions) (c.status === "failed" ? failed : done).add(`${c.item_id}|${c.date}`);
   const movedFrom = new Set(data.overrides.map((o) => `${o.item_id}|${o.from_date}`));
   const movedTo = new Map<string, Override[]>();
   for (const o of data.overrides) {
@@ -79,20 +82,20 @@ export function buildIndex(data: AppData): DataIndex {
     movedTo.set(o.to_date, arr);
   }
   const itemsById = new Map(data.items.map((i) => [i.id, i]));
-  return { done, movedFrom, movedTo, itemsById };
+  return { done, failed, movedFrom, movedTo, itemsById };
 }
 
 export function occurrencesOn(data: AppData, idx: DataIndex, date: string): Occurrence[] {
   const out: Occurrence[] = [];
   for (const item of data.items) {
     if (ruleOccurs(item, date) && !idx.movedFrom.has(`${item.id}|${date}`)) {
-      out.push({ item, date, origin: date, done: idx.done.has(`${item.id}|${date}`) });
+      out.push({ item, date, origin: date, done: idx.done.has(`${item.id}|${date}`), failed: idx.failed.has(`${item.id}|${date}`) });
     }
   }
   for (const o of idx.movedTo.get(date) ?? []) {
     const item = idx.itemsById.get(o.item_id);
     if (!item) continue;
-    out.push({ item, date, origin: o.from_date, done: idx.done.has(`${item.id}|${date}`) });
+    out.push({ item, date, origin: o.from_date, done: idx.done.has(`${item.id}|${date}`), failed: idx.failed.has(`${item.id}|${date}`) });
   }
   return out;
 }

@@ -141,7 +141,8 @@ export function buildIcs(
   const today = todayInZone(timeZone);
   const historyStart = addDays(today, -DONE_HISTORY_DAYS);
   const stamp = utcStamp(new Date());
-  const done = new Set(data.completions.map((c) => `${c.item_id}|${c.date}`));
+  // `${item_id}|${date}` -> 'done' | 'failed'
+  const status = new Map(data.completions.map((c) => [`${c.item_id}|${c.date}`, c.status ?? "done"] as const));
   const out: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -168,8 +169,8 @@ export function buildIcs(
       return `${prop};VALUE=DATE:${compactDate(prop === "DTEND" ? addDays(date, 1) : date)}`;
     };
 
-    const title = (isDone: boolean) =>
-      escapeText((isDone ? "✅ " : item.kind === "habit" ? "🔁 " : "") + item.title);
+    const title = (st: string | undefined) =>
+      escapeText((st === "done" ? "✅ " : st === "failed" ? "❌ " : item.kind === "habit" ? "🔁 " : "") + item.title);
 
     const parts = [item.kind === "todo" ? "할 일" : "습관"];
     if (item.goal_id && goalTitles.has(item.goal_id)) parts.push(`목표: ${goalTitles.get(item.goal_id)}`);
@@ -191,7 +192,7 @@ export function buildIcs(
 
     const rule = rrule(item, timeZone);
     if (!rule) {
-      event([when(item.date, "DTSTART"), when(item.date, "DTEND"), `SUMMARY:${title(done.has(`${item.id}|${item.date}`))}`]);
+      event([when(item.date, "DTSTART"), when(item.date, "DTEND"), `SUMMARY:${title(status.get(`${item.id}|${item.date}`))}`]);
       continue;
     }
 
@@ -208,7 +209,7 @@ export function buildIcs(
     if (!first) continue;
 
     // The series itself: appears for the item's whole lifetime.
-    event([when(first, "DTSTART"), when(first, "DTEND"), `RRULE:${rule}`, `SUMMARY:${title(false)}`]);
+    event([when(first, "DTSTART"), when(first, "DTEND"), `RRULE:${rule}`, `SUMMARY:${title(undefined)}`]);
 
     // Postponed occurrences: move that one instance to its new date.
     const moved = new Set<string>();
@@ -219,15 +220,15 @@ export function buildIcs(
         when(o.from_date, "RECURRENCE-ID"),
         when(o.to_date, "DTSTART"),
         when(o.to_date, "DTEND"),
-        `SUMMARY:${title(done.has(`${item.id}|${o.to_date}`))}`,
+        `SUMMARY:${title(status.get(`${item.id}|${o.to_date}`))}`,
       ]);
     }
 
-    // Completed occurrences (recent history): replace that instance with a ✅ title.
+    // Completed / failed occurrences (recent history): replace that instance with a ✅ / ❌ title.
     for (const c of data.completions) {
       if (c.item_id !== item.id || c.date < historyStart || moved.has(c.date)) continue;
       if (!ruleOccurs(item, c.date)) continue;
-      event([when(c.date, "RECURRENCE-ID"), when(c.date, "DTSTART"), when(c.date, "DTEND"), `SUMMARY:${title(true)}`]);
+      event([when(c.date, "RECURRENCE-ID"), when(c.date, "DTSTART"), when(c.date, "DTEND"), `SUMMARY:${title(c.status ?? "done")}`]);
     }
   }
 

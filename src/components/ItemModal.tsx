@@ -7,6 +7,7 @@ import {
   dayOfWeek,
   formatKoreanDate,
   minutesToTime,
+  normTimes,
   relativeLabel,
   timeToMinutes,
   todayKey,
@@ -16,7 +17,7 @@ import { RECURRENCE_LABELS, nextOccurrence } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
 import { Field, GoalDot, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
-import { IconArrowRight, IconBell, IconClock, IconRepeat, IconTrash } from "./icons";
+import { IconArrowRight, IconBell, IconClock, IconPlus, IconRepeat, IconTrash, IconX } from "./icons";
 
 export interface ItemEditorRequest {
   item?: Item;
@@ -57,6 +58,7 @@ export function ItemModal({
       start_time: null,
       end_time: null,
       reminder_time: null,
+      reminder_times: [],
       ...request.defaults,
     };
   }, [editing, request.defaults, today]);
@@ -64,7 +66,9 @@ export function ItemModal({
   const [form, setForm] = useState<Item>(init);
   const [recurrenceTouched, setRecurrenceTouched] = useState(Boolean(editing));
   const [timeOn, setTimeOn] = useState(Boolean(init.start_time));
-  const [reminderOn, setReminderOn] = useState(Boolean(init.reminder_time));
+  const [reminderOn, setReminderOn] = useState(init.reminder_times.length > 0);
+  // Editable list of reminder times (may hold blanks while the user is typing).
+  const [reminders, setReminders] = useState<string[]>(init.reminder_times);
   const [endDateOn, setEndDateOn] = useState(Boolean(init.end_date));
   const [customDate, setCustomDate] = useState(addDays(request.occurrence?.date ?? init.date, 1));
 
@@ -115,7 +119,10 @@ export function ItemModal({
       end_date: form.recurrence !== "none" && endDateOn ? form.end_date : null,
       start_time: timeOn ? form.start_time : null,
       end_time: timeOn && form.start_time ? form.end_time : null,
-      reminder_time: reminderOn ? form.reminder_time : null,
+      ...(() => {
+        const list = reminderOn ? normTimes(reminders) : [];
+        return { reminder_times: list, reminder_time: list[0] ?? null };
+      })(),
     };
     onClose();
     await saveItem(item);
@@ -410,20 +417,53 @@ export function ItemModal({
                 setReminderOn(v);
                 if (v) {
                   void ensureNotificationPermission();
-                  if (!form.reminder_time) set("reminder_time", form.start_time ?? "09:00");
+                  if (reminders.length === 0) setReminders([form.start_time ?? "09:00"]);
                 }
               }}
             />
           </div>
           {reminderOn && (
-            <div className="flex items-center gap-2">
-              <input
-                type="time"
-                className={cx(inputCls, "w-auto")}
-                value={form.reminder_time ?? ""}
-                onChange={(e) => set("reminder_time", e.target.value || null)}
-              />
-              <span className="text-xs text-muted">에 알림 (앱 알림 + 브라우저 알림)</span>
+            <div className="space-y-2">
+              {reminders.map((t, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <input
+                    type="time"
+                    aria-label={`알림 시간 ${i + 1}`}
+                    className={cx(inputCls, "w-auto")}
+                    value={t}
+                    onChange={(e) => setReminders((r) => r.map((x, j) => (j === i ? e.target.value : x)))}
+                  />
+                  <span className="text-xs whitespace-nowrap text-muted">에 알림</span>
+                  {reminders.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label="이 알림 삭제"
+                      className="ml-auto rounded-full p-1.5 text-muted hover:bg-surface-2 hover:text-red-500"
+                      onClick={() => setReminders((r) => r.filter((_, j) => j !== i))}
+                    >
+                      <IconX width={16} height={16} />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {reminders.length < 12 && (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-accent hover:bg-accent-soft"
+                  onClick={() =>
+                    setReminders((r) => {
+                      // Suggest one hour after the latest reminder.
+                      const last = timeToMinutes(normTimes(r).at(-1) ?? null);
+                      return [...r, last === null ? "09:00" : minutesToTime(Math.min(last + 60, 23 * 60 + 59))];
+                    })
+                  }
+                >
+                  <IconPlus width={14} height={14} /> 알림 시간 추가
+                </button>
+              )}
+              <p className="text-[11px] text-muted">
+                알림을 펼치면 완료 · 실패 버튼이 있고, 알림을 누르면 미룰 날짜를 고를 수 있어요.
+              </p>
             </div>
           )}
         </div>

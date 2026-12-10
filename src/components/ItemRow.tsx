@@ -8,7 +8,7 @@ import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { useToast } from "./providers/ToastProvider";
 import { CheckCircle, GoalDot, KIND_COLOR, cx } from "./ui";
-import { IconBell, IconClock, IconFlame, IconMore, IconRepeat } from "./icons";
+import { IconBell, IconClock, IconFlame, IconMore, IconRepeat, IconX } from "./icons";
 
 export interface ItemRowProps {
   item: Item;
@@ -39,7 +39,9 @@ export function ItemRow({
   streak,
   overdue,
 }: ItemRowProps) {
-  const { goalsById, setDone, postpone, removeItem } = useData();
+  const { goalsById, setDone, setStatus, postpone, removeItem, index } = useData();
+  const failed = !done && index.failed.has(`${item.id}|${date}`);
+  const handled = done || failed;
   const { openItem } = useEditor();
   const toast = useToast();
   const goal = item.goal_id ? goalsById.get(item.goal_id) : undefined;
@@ -69,13 +71,29 @@ export function ItemRow({
 
   return (
     <div className="group relative rounded-2xl bg-surface px-3.5 py-3 ring-1 ring-line/70 transition hover:ring-line">
-    <div className={cx("flex items-center gap-3", done && !footer && "opacity-70")}>
-      <CheckCircle
-        checked={done}
-        color={color}
-        onChange={(v) => void setDone(item.id, date, v)}
-        label={`${item.title} ${done ? "완료 취소" : "완료"}`}
-      />
+    <div className={cx("flex items-center gap-3", handled && !footer && "opacity-70")}>
+      {failed ? (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked="mixed"
+          aria-label={`${item.title} 실패 표시됨 · 눌러서 완료로 바꾸기`}
+          onClick={() => void setDone(item.id, date, true)}
+          className="grid shrink-0 place-items-center rounded-full transition-transform active:scale-90"
+          style={{ width: 34, height: 34, margin: -6 }}
+        >
+          <span className="grid h-[22px] w-[22px] place-items-center rounded-full bg-red-500/15 text-red-500 ring-2 ring-red-500/70">
+            <IconX width={13} height={13} strokeWidth={3} />
+          </span>
+        </button>
+      ) : (
+        <CheckCircle
+          checked={done}
+          color={color}
+          onChange={(v) => void setDone(item.id, date, v)}
+          label={`${item.title} ${done ? "완료 취소" : "완료"}`}
+        />
+      )}
       <button
         type="button"
         onClick={() => openItem({ item, occurrence: occ })}
@@ -84,9 +102,9 @@ export function ItemRow({
         <div
           className={cx(
             "truncate text-[15px] font-medium transition-colors",
-            done && "text-muted line-through decoration-2",
+            handled && "text-muted line-through decoration-2",
           )}
-          style={done ? { textDecorationColor: color } : undefined}
+          style={done ? { textDecorationColor: color } : failed ? { textDecorationColor: "#ef4444" } : undefined}
         >
           {item.title}
         </div>
@@ -114,12 +132,15 @@ export function ItemRow({
               {recurrenceText(item)}
             </span>
           )}
-          {item.reminder_time && (
+          {item.reminder_times.length > 0 && (
             <span className="inline-flex items-center gap-1">
               <IconBell width={12} height={12} />
-              {item.reminder_time}
+              {item.reminder_times.length > 2
+                ? `${item.reminder_times[0]} 외 ${item.reminder_times.length - 1}회`
+                : item.reminder_times.join(", ")}
             </span>
           )}
+          {failed && <span className="font-semibold text-red-500">실패</span>}
           {moved && <span className="text-amber-600 dark:text-amber-400">↪ {relativeLabel(origin!)}에서 이동</span>}
           {!hideGoal && goal && (
             <span className="inline-flex items-center gap-1">
@@ -148,11 +169,21 @@ export function ItemRow({
         </button>
         {menu && (
           <div className="pop-in absolute top-9 right-0 z-30 w-40 overflow-hidden rounded-xl bg-surface py-1 text-sm shadow-xl ring-1 ring-line">
-            {!done && (
+            {!handled && (
               <button type="button" className="block w-full px-3.5 py-2 text-left hover:bg-surface-2" onClick={toTomorrow}>
                 내일로 미루기
               </button>
             )}
+            <button
+              type="button"
+              className="block w-full px-3.5 py-2 text-left hover:bg-surface-2"
+              onClick={() => {
+                setMenu(false);
+                void setStatus(item.id, date, failed ? null : "failed");
+              }}
+            >
+              {failed ? "실패 표시 취소" : "실패로 표시"}
+            </button>
             <button
               type="button"
               className="block w-full px-3.5 py-2 text-left hover:bg-surface-2"

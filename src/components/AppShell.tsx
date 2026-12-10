@@ -7,6 +7,7 @@ import { initPwa } from "@/lib/pwa";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { ReminderManager } from "./ReminderManager";
+import { ReminderActions } from "./ReminderActions";
 import { cx } from "./ui";
 import {
   IconCalendar,
@@ -157,6 +158,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <ReminderManager />
+      <ReminderActions />
     </div>
   );
 }

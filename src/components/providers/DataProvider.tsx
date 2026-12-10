@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import type { AppData, Goal, Item, Occurrence } from "@/lib/types";
+import type { AppData, CompletionStatus, Goal, Item, Occurrence } from "@/lib/types";
 import { LocalRepo, SupabaseRepo, type Repo } from "@/lib/repo";
 import { getSupabase } from "@/lib/supabase/client";
 import { buildIndex, occurrencesOn, type DataIndex } from "@/lib/recurrence";
@@ -39,6 +39,8 @@ interface DataCtx {
   /** Insert or replace many items at once (used by imports). */
   saveItems: (items: Item[]) => Promise<void>;
   setDone: (itemId: string, date: string, done: boolean) => Promise<void>;
+  /** Mark an occurrence done, failed, or clear it (null). */
+  setStatus: (itemId: string, date: string, status: CompletionStatus | null) => Promise<void>;
   /** Move one occurrence (or a one-off item) to another date. */
   postpone: (occ: Pick<Occurrence, "item" | "date" | "origin">, toDate: string) => Promise<void>;
   reload: () => Promise<void>;
@@ -242,16 +244,21 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [run],
   );
 
-  const setDone = useCallback(
-    (itemId: string, date: string, done: boolean) =>
+  const setStatus = useCallback(
+    (itemId: string, date: string, status: CompletionStatus | null) =>
       run(
         (d) => {
           const rest = d.completions.filter((c) => !(c.item_id === itemId && c.date === date));
-          return { ...d, completions: done ? [...rest, { item_id: itemId, date }] : rest };
+          return { ...d, completions: status ? [...rest, { item_id: itemId, date, status }] : rest };
         },
-        (r) => r.setCompletion(itemId, date, done),
+        (r) => r.setCompletion(itemId, date, status),
       ),
     [run],
+  );
+
+  const setDone = useCallback(
+    (itemId: string, date: string, done: boolean) => setStatus(itemId, date, done ? "done" : null),
+    [setStatus],
   );
 
   const postpone = useCallback(
@@ -314,6 +321,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       removeItem,
       saveItems,
       setDone,
+      setStatus,
       postpone,
       reload,
       signOut,
@@ -330,6 +338,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       removeItem,
       saveItems,
       setDone,
+      setStatus,
       postpone,
       reload,
       signOut,

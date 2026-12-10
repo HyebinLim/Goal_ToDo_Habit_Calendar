@@ -11,7 +11,7 @@ synced in real time between your phone and PC.
 - **목표** – color tag, description, target date (D-day), progress from linked todos & habits
 - **캘린더** – 전체 / Todo만 / Habit만 filter, Day/Week timeline with time blocks (tap or drag a slot to create, drag a block to move, drag its bottom edge to resize), Month overview
 - **설정** – Google account & sign-out, notification permission, theme / default views, Android install guide
-- For every item: circular checkbox with strikethrough, goal link, recurrence (none / daily / weekdays / custom days / weekly / monthly), postpone (내일로 미루기 or a date you pick; a recurring item moves only that one occurrence), reminder time (Web Notifications API + an in-app alert), optional start ~ end time
+- For every item: circular checkbox with strikethrough, goal link, recurrence (none / daily / weekdays / custom days / weekly / monthly), postpone (내일로 미루기 or a date you pick; a recurring item moves only that one occurrence), one or more reminder times a day (Web Notifications API + an in-app alert); notifications carry ✅ 완료 / ❌ 실패 buttons, and tapping one opens a sheet to postpone to a chosen date. Any day can also be marked 실패 (failed), shown as ❌ in the habit tracker and the calendar feed, optional start ~ end time
 - **Local demo mode** – if no Supabase keys are set, the app runs with data saved in that browser only
 
 ## 1. Supabase setup
@@ -51,6 +51,7 @@ git add . && git commit -m "Initial app" && git push
 
 ## Notes
 - Reminders fire while the app or tab is open or running in the background. A missed reminder still fires if you open the app within 15 minutes. True server push with the app fully closed would need Web Push (VAPID) and a scheduled job. That is not included.
+- Notification buttons: Chrome shows at most two buttons, so 연기 is reached by tapping the notification itself. When signed in, 완료 / 실패 are saved via `/api/reminder-action` even if the app window is gone.
 - Icons can be regenerated with `node scripts/generate-icons.mjs` (requires Playwright).
 
 ## Project layout

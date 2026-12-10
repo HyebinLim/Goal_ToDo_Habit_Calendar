@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { AppData, Completion, Goal, Item, Override } from "./types";
-import { normTime } from "./date";
+import type { AppData, Completion, CompletionStatus, Goal, Item, Override } from "./types";
+import { normTime, normTimes } from "./date";
 
 export interface Repo {
   load(): Promise<AppData>;
@@ -9,7 +9,8 @@ export interface Repo {
   upsertItem(item: Item): Promise<void>;
   upsertItems(items: Item[]): Promise<void>;
   deleteItem(id: string): Promise<void>;
-  setCompletion(itemId: string, date: string, done: boolean): Promise<void>;
+  /** status null removes the record (not done, not failed). */
+  setCompletion(itemId: string, date: string, status: CompletionStatus | null): Promise<void>;
   upsertOverride(o: Override): Promise<void>;
   deleteOverride(itemId: string, fromDate: string): Promise<void>;
   /** Calls `onChange` whenever data changes elsewhere (other devices/tabs). */
@@ -29,8 +30,14 @@ function normalizeItem(row: Record<string, unknown>): Item {
     recur_interval: r.recur_interval == null ? null : Number(r.recur_interval),
     start_time: normTime(r.start_time),
     end_time: normTime(r.end_time),
-    reminder_time: normTime(r.reminder_time),
+    ...withReminders(r.reminder_times, r.reminder_time),
   };
+}
+
+/** Builds reminder_times/reminder_time, falling back to the old single column. */
+export function withReminders(times: readonly (string | null)[] | null | undefined, single?: string | null) {
+  const list = normTimes(times && times.length ? times : [single ?? null]);
+  return { reminder_times: list, reminder_time: list[0] ?? null };
 }
 
 function itemPayload(item: Item, userId: string) {
@@ -48,7 +55,8 @@ function itemPayload(item: Item, userId: string) {
     end_date: item.end_date,
     start_time: item.start_time,
     end_time: item.end_time,
-    reminder_time: item.reminder_time,
+    reminder_times: item.reminder_times,
+    reminder_time: item.reminder_times[0] ?? null,
   };
 }
 
@@ -86,7 +94,7 @@ export class SupabaseRepo implements Repo {
     const [goals, items, completions, overrides] = await Promise.all([
       this.fetchAll<Goal>("goals", "*", ["created_at", "id"]),
       this.fetchAll<Record<string, unknown>>("items", "*", ["created_at", "id"]),
-      this.fetchAll<Completion>("completions", "item_id,date", ["item_id", "date"]),
+      this.fetchAll<Completion>("completions", "item_id,date,status", ["item_id", "date"]),
       this.fetchAll<Override>("overrides", "item_id,from_date,to_date", ["item_id", "from_date"]),
     ]);
     return { goals, items: items.map(normalizeItem), completions, overrides };
@@ -129,11 +137,11 @@ export class SupabaseRepo implements Repo {
     this.check(error);
   }
 
-  async setCompletion(itemId: string, date: string, done: boolean) {
-    if (done) {
+  async setCompletion(itemId: string, date: string, status: CompletionStatus | null) {
+    if (status) {
       const { error } = await this.sb
         .from("completions")
-        .upsert({ item_id: itemId, date, user_id: this.userId });
+        .upsert({ item_id: itemId, date, user_id: this.userId, status });
       this.check(error);
     } else {
       const { error } = await this.sb
@@ -200,7 +208,8 @@ export class LocalRepo implements Repo {
   }
 
   async load() {
-    return this.read();
+    const d = this.read();
+    return { ...d, items: d.items.map((i) => ({ ...i, ...withReminders(i.reminder_times, i.reminder_time) })) };
   }
 
   async upsertGoal(goal: Goal) {
@@ -245,10 +254,10 @@ export class LocalRepo implements Repo {
     }));
   }
 
-  async setCompletion(itemId: string, date: string, done: boolean) {
+  async setCompletion(itemId: string, date: string, status: CompletionStatus | null) {
     this.mutate((d) => {
       const rest = d.completions.filter((c) => !(c.item_id === itemId && c.date === date));
-      return { ...d, completions: done ? [...rest, { item_id: itemId, date }] : rest };
+      return { ...d, completions: status ? [...rest, { item_id: itemId, date, status }] : rest };
     });
   }
 

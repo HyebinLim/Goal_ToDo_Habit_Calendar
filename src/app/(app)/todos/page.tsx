@@ -15,6 +15,7 @@ interface Entry {
   date: string;
   origin: string;
   done: boolean;
+  failed: boolean;
 }
 
 export default function TodosPage() {
@@ -30,29 +31,30 @@ export default function TodosPage() {
     for (const item of data.items) {
       if (item.kind !== "todo" || !matchesGoal(item.goal_id, goalFilter)) continue;
       if (item.recurrence === "none") {
-        out.push({ item, date: item.date, origin: item.date, done: index.done.has(`${item.id}|${item.date}`) });
+        out.push({ item, date: item.date, origin: item.date, done: index.done.has(`${item.id}|${item.date}`), failed: index.failed.has(`${item.id}|${item.date}`) });
       } else {
         // Recurring: show the occurrence moved onto today, else the next scheduled one.
         const movedToday = (index.movedTo.get(today) ?? []).find((o) => o.item_id === item.id);
         if (movedToday) {
-          out.push({ item, date: today, origin: movedToday.from_date, done: index.done.has(`${item.id}|${today}`) });
+          out.push({ item, date: today, origin: movedToday.from_date, done: index.done.has(`${item.id}|${today}`), failed: index.failed.has(`${item.id}|${today}`) });
           continue;
         }
         const next = nextOccurrence(item, index, today);
-        if (next) out.push({ item, date: next, origin: next, done: index.done.has(`${item.id}|${next}`) });
+        if (next) out.push({ item, date: next, origin: next, done: index.done.has(`${item.id}|${next}`), failed: index.failed.has(`${item.id}|${next}`) });
       }
     }
     const t = (e: Entry) => e.item.start_time ?? e.item.reminder_time ?? "99";
     return out.sort((a, b) => a.date.localeCompare(b.date) || t(a).localeCompare(t(b)));
   }, [data.items, index, goalFilter, today]);
 
-  const open = entries.filter((e) => !e.done);
-  const done = entries.filter((e) => e.done && e.item.recurrence === "none").reverse().slice(0, 50);
-  const doneRecurringToday = entries.filter((e) => e.done && e.item.recurrence !== "none");
+  const handled = (e: Entry) => e.done || e.failed;
+  const open = entries.filter((e) => !handled(e));
+  const done = entries.filter((e) => handled(e) && e.item.recurrence === "none").reverse().slice(0, 50);
+  const doneRecurringToday = entries.filter((e) => handled(e) && e.item.recurrence !== "none");
 
   const sections = useMemo(() => {
     // Completed entries sink to the bottom of each section; the stable sort keeps date/time order within each half.
-    const active = [...open, ...doneRecurringToday].sort((a, b) => Number(a.done) - Number(b.done));
+    const active = [...open, ...doneRecurringToday].sort((a, b) => Number(handled(a)) - Number(handled(b)));
     if (group === "date") {
       const week = addDays(today, 7);
       const s = [

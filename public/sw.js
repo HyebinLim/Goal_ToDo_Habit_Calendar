@@ -1,5 +1,5 @@
 /* Service worker: offline app shell + notification clicks. */
-const CACHE = "gthc-v1";
+const CACHE = "gthc-v2";
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -59,16 +59,80 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
+/* ---------------------------------------------------------------------
+ * Notification clicks
+ *  - "done" / "fail" buttons: record it right away (server API when signed
+ *    in with Supabase, otherwise via the open app), without opening the app.
+ *  - "postpone" button or tapping the notification: open the app with a
+ *    sheet to pick the new date (완료 / 실패 are offered there too).
+ * ------------------------------------------------------------------- */
+function appUrl(params) {
+  const u = new URL("/", self.location.origin);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  return u.href;
+}
+
+async function windows() {
+  return self.clients.matchAll({ type: "window", includeUncontrolled: true });
+}
+
+/** Ask an open app window to handle it; otherwise open the app with URL params. */
+async function handOff(msg, focus) {
+  const list = await windows();
+  if (list.length) {
+    for (const c of list) c.postMessage(msg);
+    if (focus) {
+      const c = list.find((x) => x.focused) || list[0];
+      if ("focus" in c) return c.focus();
+    }
+    return;
+  }
+  return self.clients.openWindow(
+    appUrl({ ra: msg.action, item: msg.itemId, date: msg.date, origin: msg.origin }),
+  );
+}
+
+async function record(r, action) {
+  const status = action === "done" ? "done" : "failed";
+  if (r.mode === "supabase") {
+    try {
+      const res = await fetch("/api/reminder-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        redirect: "error",
+        body: JSON.stringify({ itemId: r.itemId, date: r.date, status }),
+      });
+      if (res.ok) {
+        // Open windows refresh (realtime usually does this too).
+        for (const c of await windows()) c.postMessage({ type: "gthc-sync" });
+        return;
+      }
+    } catch {
+      /* offline or signed out: fall back to the app */
+    }
+  }
+  // Done/fail don't need the app in front; it only opens if no window exists.
+  return handOff({ type: "gthc-reminder", action, ...r }, false);
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = (event.notification.data && event.notification.data.url) || "/";
+  const data = event.notification.data || {};
+  const r = data.reminder;
+  if (r && (event.action === "done" || event.action === "fail")) {
+    event.waitUntil(record(r, event.action));
+    return;
+  }
+  if (r) {
+    event.waitUntil(handOff({ type: "gthc-reminder", action: "open", ...r }, true));
+    return;
+  }
+  const target = data.url || "/";
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    windows().then((list) => {
       for (const client of list) {
-        if ("focus" in client) {
-          client.navigate(target).catch(() => {});
-          return client.focus();
-        }
+        if ("focus" in client) return client.focus();
       }
       return self.clients.openWindow(target);
     }),

@@ -34,13 +34,20 @@ export interface Item {
   end_date: string | null; // last day for recurring items
   start_time: string | null; // HH:MM
   end_time: string | null; // HH:MM
+  /** All reminder times (HH:MM), sorted. */
+  reminder_times: string[];
+  /** Earliest reminder (== reminder_times[0]); kept for sorting and older clients. */
   reminder_time: string | null; // HH:MM
   created_at?: string;
 }
 
+export type CompletionStatus = "done" | "failed";
+
 export interface Completion {
   item_id: string;
   date: string;
+  /** Missing means "done" (rows written before the failed state existed). */
+  status?: CompletionStatus;
 }
 
 /** Moves a single occurrence of a recurring item to another date. */
@@ -56,6 +63,7 @@ export interface Occurrence {
   date: string; // the date it is shown on
   origin: string; // the date the recurrence rule produced (== date unless postponed)
   done: boolean;
+  failed: boolean;
 }
 
 export interface AppData {

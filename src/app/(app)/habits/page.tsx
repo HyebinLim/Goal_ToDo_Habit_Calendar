@@ -67,7 +67,7 @@ export default function HabitsPage() {
   const sections = (() => {
     const isDoneToday = (h: Item) => {
       const occ = todayOcc.get(h.id);
-      return occ ? index.done.has(`${h.id}|${occ.date}`) : false;
+      return occ ? index.done.has(`${h.id}|${occ.date}`) || index.failed.has(`${h.id}|${occ.date}`) : false;
     };
     const time = (h: Item) => h.start_time ?? h.reminder_time ?? "99";
     // Habits already completed today go to the bottom; everything else stays in time order.
@@ -196,7 +196,7 @@ export default function HabitsPage() {
             </span>
           </div>
           <ProgressBar value={overall.scheduled ? overall.done / overall.scheduled : 0} />
-          <p className="mt-2 text-[11px] text-muted">지난 날짜를 눌러 기록을 체크하거나 취소할 수 있어요.</p>
+          <p className="mt-2 text-[11px] text-muted">지난 날짜를 누를 때마다 완료 → 실패 → 기록 없음 순서로 바뀌어요.</p>
         </div>
       )}
 

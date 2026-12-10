@@ -105,3 +105,13 @@ export function nowMinutes(): number {
   const d = new Date();
   return d.getHours() * 60 + d.getMinutes();
 }
+
+/** Normalise a list of times: HH:MM, unique, sorted. */
+export function normTimes(list: readonly (string | null | undefined)[] | null | undefined): string[] {
+  const out = new Set<string>();
+  for (const t of list ?? []) {
+    const n = normTime(t ?? null);
+    if (n) out.add(n);
+  }
+  return [...out].sort();
+}

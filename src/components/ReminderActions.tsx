@@ -1,0 +1,200 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { CompletionStatus } from "@/lib/types";
+import { addDays, formatKoreanDate, relativeLabel, todayKey } from "@/lib/date";
+import { useData } from "./providers/DataProvider";
+import { useToast } from "./providers/ToastProvider";
+import { Modal, btn, cx, inputCls } from "./ui";
+
+/** Which occurrence a reminder was about. */
+export interface ReminderRef {
+  itemId: string;
+  date: string;
+  origin: string;
+}
+
+type Request = ReminderRef & { action: "open" | "postpone" | "done" | "fail" };
+
+const OPEN_EVENT = "gthc:open-reminder";
+
+/** Open the 완료 / 실패 / 연기 sheet for an occurrence (used by in-app reminder toasts). */
+export function openReminderSheet(ref: ReminderRef) {
+  window.dispatchEvent(new CustomEvent<Request>(OPEN_EVENT, { detail: { ...ref, action: "open" } }));
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function parse(raw: unknown): Request | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const action = r.action;
+  if (action !== "open" && action !== "postpone" && action !== "done" && action !== "fail") return null;
+  if (typeof r.itemId !== "string" || typeof r.date !== "string" || !DATE.test(r.date)) return null;
+  const origin = typeof r.origin === "string" && DATE.test(r.origin) ? r.origin : r.date;
+  return { action, itemId: r.itemId, date: r.date, origin };
+}
+
+/**
+ * Handles what a reminder notification asks for:
+ *  - messages from the service worker (notification buttons / taps),
+ *  - `/?ra=…&item=…&date=…` when a tap had to open the app,
+ *  - the 연기 button on in-app reminder toasts.
+ * 완료 / 실패 are applied directly; otherwise a sheet lets the user complete,
+ * fail, or pick a date to postpone to.
+ */
+export function ReminderActions() {
+  const { ready, data, setStatus, postpone, reload } = useData();
+  const toast = useToast();
+  const [queue, setQueue] = useState<Request[]>([]);
+  const [sheet, setSheet] = useState<ReminderRef | null>(null);
+
+  const enqueue = useCallback((r: Request | null) => {
+    if (r) setQueue((q) => [...q, r]);
+  }, []);
+
+  // Service worker messages + in-app requests.
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const msg = e.data as { type?: string } | null;
+      if (msg?.type === "gthc-sync") void reload();
+      else if (msg?.type === "gthc-reminder") enqueue(parse(msg));
+    };
+    const onOpen = (e: Event) => enqueue(parse((e as CustomEvent<Request>).detail));
+    navigator.serviceWorker?.addEventListener("message", onMessage);
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => {
+      navigator.serviceWorker?.removeEventListener("message", onMessage);
+      window.removeEventListener(OPEN_EVENT, onOpen);
+    };
+  }, [enqueue, reload]);
+
+  // Opened from a notification while the app was closed.
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    if (!p.has("ra")) return;
+    const r = parse({ action: p.get("ra"), itemId: p.get("item"), date: p.get("date"), origin: p.get("origin") });
+    window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the launch URL
+    enqueue(r);
+  }, [enqueue]);
+
+  // Process requests once data is loaded.
+  useEffect(() => {
+    if (!ready || queue.length === 0) return;
+    const [next, ...rest] = queue;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- draining a queue of external events
+    setQueue(rest);
+    const item = data.items.find((i) => i.id === next.itemId);
+    if (!item) {
+      toast({ kind: "error", title: "항목을 찾지 못했어요", body: "삭제되었을 수 있어요." });
+      return;
+    }
+    if (next.action === "done" || next.action === "fail") {
+      const status: CompletionStatus = next.action === "done" ? "done" : "failed";
+      void setStatus(item.id, next.date, status);
+      toast({ kind: "info", title: status === "done" ? "완료로 기록했어요" : "실패로 기록했어요", body: item.title });
+      return;
+    }
+    setSheet({ itemId: next.itemId, date: next.date, origin: next.origin });
+  }, [ready, queue, data.items, setStatus, toast]);
+
+  const item = sheet ? data.items.find((i) => i.id === sheet.itemId) : undefined;
+  return (
+    <Modal open={Boolean(sheet && item)} onClose={() => setSheet(null)} title="알림">
+      {sheet && item && (
+        <ReminderSheet
+          key={`${sheet.itemId}|${sheet.date}`}
+          title={item.title}
+          sheet={sheet}
+          onStatus={async (status) => {
+            setSheet(null);
+            await setStatus(item.id, sheet.date, status);
+            toast({ kind: "info", title: status === "done" ? "완료로 기록했어요" : "실패로 기록했어요", body: item.title });
+          }}
+          onPostpone={async (to) => {
+            setSheet(null);
+            await postpone({ item, date: sheet.date, origin: sheet.origin }, to);
+            toast({ kind: "info", title: `${relativeLabel(to)}로 미뤘어요`, body: item.title });
+          }}
+        />
+      )}
+    </Modal>
+  );
+}
+
+function ReminderSheet({
+  title,
+  sheet,
+  onStatus,
+  onPostpone,
+}: {
+  title: string;
+  sheet: ReminderRef;
+  onStatus: (s: CompletionStatus) => void;
+  onPostpone: (to: string) => void;
+}) {
+  const today = todayKey();
+  const base = sheet.date > today ? sheet.date : today;
+  const [custom, setCustom] = useState(addDays(base, 1));
+  const quick = [
+    { label: "내일", to: addDays(base, 1) },
+    { label: "모레", to: addDays(base, 2) },
+    { label: "다음 주", to: addDays(base, 7) },
+  ];
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="text-base font-semibold">{title}</div>
+        <div className="mt-0.5 text-xs text-muted">{formatKoreanDate(sheet.date)}</div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className={btn.primary} onClick={() => onStatus("done")}>
+          ✅ 완료
+        </button>
+        <button
+          type="button"
+          className={cx(btn.outline, "text-red-500")}
+          onClick={() => onStatus("failed")}
+        >
+          ❌ 실패
+        </button>
+      </div>
+
+      <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
+        <div className="text-sm font-medium">📅 연기</div>
+        <div className="flex flex-wrap gap-2">
+          {quick.map((q) => (
+            <button
+              key={q.label}
+              type="button"
+              className="rounded-full bg-surface px-3 py-1.5 text-xs font-medium whitespace-nowrap ring-1 ring-line hover:ring-accent"
+              onClick={() => onPostpone(q.to)}
+            >
+              {q.label} · {formatKoreanDate(q.to, false)}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="date"
+            aria-label="미룰 날짜"
+            className={cx(inputCls, "min-w-0 flex-1")}
+            value={custom}
+            min={addDays(today, 0)}
+            onChange={(e) => setCustom(e.target.value)}
+          />
+          <button
+            type="button"
+            className={cx(btn.outline, "shrink-0 whitespace-nowrap")}
+            disabled={!DATE.test(custom) || custom === sheet.date}
+            onClick={() => onPostpone(custom)}
+          >
+            이 날짜로 미루기
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

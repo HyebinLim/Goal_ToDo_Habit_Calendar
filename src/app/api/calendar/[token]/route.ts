@@ -1,3 +1,4 @@
+import { withReminders } from "@/lib/repo";
 import { createClient } from "@supabase/supabase-js";
 import { isSupabaseConfigured, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 import { buildIcs } from "@/lib/ics";
@@ -36,7 +37,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/calendar/[to
       recur_interval: i.recur_interval == null ? null : Number(i.recur_interval),
       start_time: normTime(i.start_time),
       end_time: normTime(i.end_time),
-      reminder_time: normTime(i.reminder_time),
+      ...withReminders(i.reminder_times, i.reminder_time),
     })),
     completions: feed.completions,
     overrides: feed.overrides,

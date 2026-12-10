@@ -40,7 +40,8 @@ create table if not exists public.items (
   end_date      date,                                     -- optional end of recurrence
   start_time    time,                                     -- optional time span
   end_time      time,
-  reminder_time time,                                     -- optional reminder
+  reminder_time time,                                     -- earliest reminder (kept for older clients)
+  reminder_times time[] not null default '{}',            -- all reminder times
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   constraint items_time_span check (end_time is null or start_time is null or end_time > start_time)
@@ -54,6 +55,9 @@ alter table public.items drop constraint if exists items_recurrence_check;
 alter table public.items add constraint items_recurrence_check
   check (recurrence in ('none', 'daily', 'weekdays', 'custom', 'weekly', 'monthly', 'interval'));
 create index if not exists items_goal_idx on public.items (goal_id);
+alter table public.items add column if not exists reminder_times time[] not null default '{}';
+update public.items set reminder_times = array[reminder_time]
+  where reminder_time is not null and cardinality(reminder_times) = 0;
 
 -- ---------------------------------------------------------------------
 -- Completions: one row per (item, date) that was checked off
@@ -62,9 +66,12 @@ create table if not exists public.completions (
   item_id    uuid not null references public.items (id) on delete cascade,
   user_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
   date       date not null,
+  status     text not null default 'done' check (status in ('done', 'failed')),
   created_at timestamptz not null default now(),
   primary key (item_id, date)
 );
+alter table public.completions add column if not exists status text not null default 'done'
+  check (status in ('done', 'failed'));
 create index if not exists completions_user_date_idx on public.completions (user_id, date);
 
 -- ---------------------------------------------------------------------
@@ -207,7 +214,7 @@ language sql stable security definer set search_path = public as $$
     'items', coalesce((
       select json_agg(i) from public.items i where i.user_id = (select user_id from f)), '[]'::json),
     'completions', coalesce((
-      select json_agg(json_build_object('item_id', c.item_id, 'date', c.date))
+      select json_agg(json_build_object('item_id', c.item_id, 'date', c.date, 'status', c.status))
       from public.completions c
       where c.user_id = (select user_id from f) and c.date >= current_date - 366), '[]'::json),
     'overrides', coalesce((

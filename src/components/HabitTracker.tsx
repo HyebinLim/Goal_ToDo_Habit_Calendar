@@ -71,10 +71,11 @@ export function periodStats(
   return { scheduled, done, extra, bestStreak };
 }
 
-type CellState = "done" | "missed" | "due" | "rest" | "future";
+type CellState = "done" | "failed" | "missed" | "due" | "rest" | "future";
 
 function cellState(item: Item, index: DataIndex, d: string, today: string): CellState {
   if (index.done.has(`${item.id}|${d}`)) return "done";
+  if (index.failed.has(`${item.id}|${d}`)) return "failed";
   if (d > today) return "future";
   if (!ruleOccurs(item, d)) return "rest";
   return d === today ? "due" : "missed";
@@ -102,14 +103,16 @@ export function HabitTracker({
   color: string;
   today: string;
 }) {
-  const { index, setDone } = useData();
+  const { index, setStatus } = useData();
   const { start, end } = periodBounds(range, anchor, weekStart);
   const stats = periodStats(item, index, start, end, today);
   const rate = stats.scheduled ? Math.round((stats.done / stats.scheduled) * 100) : null;
 
   const toggle = (d: string) => {
     if (d > today) return;
-    void setDone(item.id, d, !index.done.has(`${item.id}|${d}`));
+    // Cycle: 미완료 → 완료 → 실패 → 미완료
+    const key = `${item.id}|${d}`;
+    void setStatus(item.id, d, index.done.has(key) ? "failed" : index.failed.has(key) ? null : "done");
   };
 
   const periodName = range === "week" ? "이번 주" : range === "month" ? "이번 달" : "올해";
@@ -174,6 +177,8 @@ function cellStyle(state: CellState, color: string): React.CSSProperties {
   switch (state) {
     case "done":
       return { background: color, color: "white" };
+    case "failed":
+      return { background: "color-mix(in srgb, #ef4444 16%, var(--surface))", color: "#ef4444", boxShadow: "inset 0 0 0 1.5px #ef444499" };
     case "due":
       return { boxShadow: `inset 0 0 0 2px ${color}` };
     case "missed":
@@ -187,6 +192,7 @@ function cellStyle(state: CellState, color: string): React.CSSProperties {
 
 const STATE_LABEL: Record<CellState, string> = {
   done: "완료",
+  failed: "실패",
   due: "오늘 예정",
   missed: "미완료",
   rest: "쉬는 날",
@@ -350,7 +356,9 @@ function YearHeatmap({
                 style={
                   state === "done"
                     ? { background: color }
-                    : state === "missed"
+                    : state === "failed"
+                      ? { background: "#ef4444b3" }
+                      : state === "missed"
                       ? { background: `color-mix(in srgb, ${color} 14%, var(--surface-2))` }
                       : state === "due"
                         ? { boxShadow: `inset 0 0 0 1.5px ${color}` }
