@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { todayKey } from "@/lib/date";
 import { promptInstall, showSystemNotification, useInstallState } from "@/lib/pwa";
 import { useData } from "@/components/providers/DataProvider";
 import {
@@ -57,6 +58,19 @@ export default function SettingsPage() {
     }
   }
 
+  function exportBackup() {
+    const blob = new Blob(
+      [JSON.stringify({ exportedAt: new Date().toISOString(), ...data }, null, 2)],
+      { type: "application/json" },
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `goal-todo-habit-backup-${todayKey()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function testNotification() {
     toast({ kind: "reminder", title: "테스트 알림", body: "앱 안 알림은 이렇게 표시돼요." });
     const ok = await showSystemNotification("테스트 알림", "브라우저 알림이 정상적으로 동작해요.", "test");
@@ -100,7 +114,11 @@ export default function SettingsPage() {
             {user?.demo ? "로컬" : "연결됨"}
           </span>
         </Row>
-        <Row label="데이터" desc={`목표 ${data.goals.length} · 할 일 ${data.items.filter((i) => i.kind === "todo").length} · 습관 ${data.items.filter((i) => i.kind === "habit").length}`} />
+        <Row label="데이터" desc={`목표 ${data.goals.length} · 할 일 ${data.items.filter((i) => i.kind === "todo").length} · 습관 ${data.items.filter((i) => i.kind === "habit").length} · 완료 기록 ${data.completions.length}`}>
+          <button type="button" className={btn.outline} onClick={exportBackup}>
+            백업 파일 받기
+          </button>
+        </Row>
       </Card>
 
       <Card title="알림">

@@ -1,0 +1,366 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import type { Item } from "@/lib/types";
+import {
+  WEEKDAYS_KO,
+  addDays,
+  dayOfWeek,
+  fromKey,
+  rangeKeys,
+  startOfWeek,
+  toKey,
+} from "@/lib/date";
+import { ruleOccurs, type DataIndex } from "@/lib/recurrence";
+import { useData } from "./providers/DataProvider";
+import { cx } from "./ui";
+
+export type TrackRange = "week" | "month" | "year";
+
+/** First and last day (inclusive) of the period containing `anchor`. */
+export function periodBounds(range: TrackRange, anchor: string, weekStart: 0 | 1) {
+  const d = fromKey(anchor);
+  if (range === "week") {
+    const s = startOfWeek(anchor, weekStart);
+    return { start: s, end: addDays(s, 6) };
+  }
+  if (range === "month") {
+    return {
+      start: toKey(new Date(d.getFullYear(), d.getMonth(), 1)),
+      end: toKey(new Date(d.getFullYear(), d.getMonth() + 1, 0)),
+    };
+  }
+  return { start: `${d.getFullYear()}-01-01`, end: `${d.getFullYear()}-12-31` };
+}
+
+export interface PeriodStats {
+  scheduled: number; // scheduled days up to today
+  done: number; // completed scheduled days
+  extra: number; // completions on non-scheduled days
+  bestStreak: number;
+}
+
+export function periodStats(
+  item: Item,
+  index: DataIndex,
+  start: string,
+  end: string,
+  today: string,
+): PeriodStats {
+  let scheduled = 0;
+  let done = 0;
+  let extra = 0;
+  let run = 0;
+  let bestStreak = 0;
+  const last = end < today ? end : today;
+  for (let d = start; d <= last; d = addDays(d, 1)) {
+    const isDone = index.done.has(`${item.id}|${d}`);
+    if (ruleOccurs(item, d)) {
+      scheduled++;
+      if (isDone) {
+        done++;
+        run++;
+        bestStreak = Math.max(bestStreak, run);
+      } else if (d !== today) {
+        run = 0; // today isn't over yet, so it doesn't break the streak
+      }
+    } else if (isDone) {
+      extra++;
+    }
+  }
+  return { scheduled, done, extra, bestStreak };
+}
+
+type CellState = "done" | "missed" | "due" | "rest" | "future";
+
+function cellState(item: Item, index: DataIndex, d: string, today: string): CellState {
+  if (index.done.has(`${item.id}|${d}`)) return "done";
+  if (d > today) return "future";
+  if (!ruleOccurs(item, d)) return "rest";
+  return d === today ? "due" : "missed";
+}
+
+function weekdayOrder(weekStart: 0 | 1) {
+  return Array.from({ length: 7 }, (_, i) => (i + weekStart) % 7);
+}
+
+const dowColor = (dow: number) =>
+  dow === 0 ? "text-red-500" : dow === 6 ? "text-blue-500" : "text-muted";
+
+export function HabitTracker({
+  item,
+  range,
+  anchor,
+  weekStart,
+  color,
+  today,
+}: {
+  item: Item;
+  range: TrackRange;
+  anchor: string;
+  weekStart: 0 | 1;
+  color: string;
+  today: string;
+}) {
+  const { index, setDone } = useData();
+  const { start, end } = periodBounds(range, anchor, weekStart);
+  const stats = periodStats(item, index, start, end, today);
+  const rate = stats.scheduled ? Math.round((stats.done / stats.scheduled) * 100) : null;
+
+  const toggle = (d: string) => {
+    if (d > today) return;
+    void setDone(item.id, d, !index.done.has(`${item.id}|${d}`));
+  };
+
+  const periodName = range === "week" ? "이번 주" : range === "month" ? "이번 달" : "올해";
+  const isCurrent = start <= today && today <= end;
+
+  return (
+    <div className="mt-3 border-t border-line/70 pt-3">
+      {range === "week" && (
+        <WeekStrip item={item} index={index} start={start} color={color} today={today} onToggle={toggle} />
+      )}
+      {range === "month" && (
+        <MonthGrid
+          item={item}
+          index={index}
+          start={start}
+          end={end}
+          weekStart={weekStart}
+          color={color}
+          today={today}
+          onToggle={toggle}
+        />
+      )}
+      {range === "year" && (
+        <YearHeatmap
+          item={item}
+          index={index}
+          start={start}
+          end={end}
+          weekStart={weekStart}
+          color={color}
+          today={today}
+        />
+      )}
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
+        <span>
+          {isCurrent ? periodName : "이 기간"}{" "}
+          <b className="text-fg">
+            {stats.done}/{stats.scheduled}
+          </b>
+          {rate !== null && (
+            <span className="ml-1 font-semibold" style={{ color }}>
+              {rate}%
+            </span>
+          )}
+        </span>
+        {range !== "week" && stats.bestStreak > 1 && <span>최장 연속 {stats.bestStreak}일</span>}
+        {stats.extra > 0 && <span>추가 기록 {stats.extra}회</span>}
+      </div>
+    </div>
+  );
+}
+
+interface CellProps {
+  item: Item;
+  index: DataIndex;
+  color: string;
+  today: string;
+}
+
+function cellStyle(state: CellState, color: string): React.CSSProperties {
+  switch (state) {
+    case "done":
+      return { background: color, color: "white" };
+    case "due":
+      return { boxShadow: `inset 0 0 0 2px ${color}` };
+    case "missed":
+      return { boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${color} 45%, transparent)` };
+    case "rest":
+      return { background: "var(--surface-2)" };
+    case "future":
+      return { boxShadow: "inset 0 0 0 1px var(--line)", opacity: 0.6 };
+  }
+}
+
+const STATE_LABEL: Record<CellState, string> = {
+  done: "완료",
+  due: "오늘 예정",
+  missed: "미완료",
+  rest: "쉬는 날",
+  future: "예정",
+};
+
+function WeekStrip({
+  item,
+  index,
+  start,
+  color,
+  today,
+  onToggle,
+}: CellProps & { start: string; onToggle: (d: string) => void }) {
+  const days = rangeKeys(start, 7);
+  return (
+    <div className="grid grid-cols-7 gap-1">
+      {days.map((d) => {
+        const state = cellState(item, index, d, today);
+        const dow = dayOfWeek(d);
+        return (
+          <div key={d} className="flex flex-col items-center gap-1">
+            <span className={cx("text-[10.5px] font-medium", d === today ? "font-bold text-fg" : dowColor(dow))}>
+              {WEEKDAYS_KO[dow]}
+            </span>
+            <button
+              type="button"
+              disabled={d > today}
+              onClick={() => onToggle(d)}
+              aria-label={`${fromKey(d).getMonth() + 1}월 ${fromKey(d).getDate()}일 ${STATE_LABEL[state]}`}
+              className="grid h-8 w-8 place-items-center rounded-full text-[11px] font-semibold transition active:scale-90 disabled:cursor-default"
+              style={cellStyle(state, color)}
+            >
+              {fromKey(d).getDate()}
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function MonthGrid({
+  item,
+  index,
+  start,
+  end,
+  weekStart,
+  color,
+  today,
+  onToggle,
+}: CellProps & { start: string; end: string; weekStart: 0 | 1; onToggle: (d: string) => void }) {
+  const order = weekdayOrder(weekStart);
+  const lead = (dayOfWeek(start) - weekStart + 7) % 7;
+  const days: (string | null)[] = [...Array(lead).fill(null)];
+  for (let d = start; d <= end; d = addDays(d, 1)) days.push(d);
+  return (
+    <div className="mx-auto max-w-sm">
+      <div className="mb-1 grid grid-cols-7 gap-1">
+        {order.map((dow) => (
+          <span key={dow} className={cx("text-center text-[10.5px] font-medium", dowColor(dow))}>
+            {WEEKDAYS_KO[dow]}
+          </span>
+        ))}
+      </div>
+      <div className="grid grid-cols-7 gap-1">
+        {days.map((d, i) => {
+          if (!d) return <span key={`b${i}`} />;
+          const state = cellState(item, index, d, today);
+          return (
+            <button
+              key={d}
+              type="button"
+              disabled={d > today}
+              onClick={() => onToggle(d)}
+              aria-label={`${fromKey(d).getDate()}일 ${STATE_LABEL[state]}`}
+              className={cx(
+                "grid h-8 place-items-center rounded-lg text-[11px] font-medium transition active:scale-90 disabled:cursor-default",
+                d === today && state !== "done" && "font-bold",
+                state === "rest" && "text-muted",
+              )}
+              style={cellStyle(state, color)}
+            >
+              {fromKey(d).getDate()}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const CELL = 11;
+const GAP = 2;
+
+function YearHeatmap({
+  item,
+  index,
+  start,
+  end,
+  weekStart,
+  color,
+  today,
+}: CellProps & { start: string; end: string; weekStart: 0 | 1 }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const gridStart = startOfWeek(start, weekStart);
+  const weeks: string[][] = [];
+  for (let w = gridStart; w <= end; w = addDays(w, 7)) weeks.push(rangeKeys(w, 7));
+  const order = weekdayOrder(weekStart);
+
+  // Month label above the first week that contains the 1st of that month.
+  const monthLabels = weeks.map((wk) => {
+    const first = wk.find((d) => d >= start && d <= end && d.endsWith("-01"));
+    return first ? `${fromKey(first).getMonth() + 1}월` : "";
+  });
+
+  useEffect(() => {
+    // Show the current week when looking at this year.
+    const el = scroller.current;
+    if (!el || today < start || today > end) return;
+    const col = Math.floor((fromKey(today).getTime() - fromKey(gridStart).getTime()) / (7 * 86400000));
+    el.scrollLeft = Math.max(0, (col + 2) * (CELL + GAP) - el.clientWidth);
+  }, [today, start, end, gridStart]);
+
+  return (
+    <div className="flex gap-1.5">
+      <div className="shrink-0 pt-[16px]" style={{ display: "grid", gridTemplateRows: `repeat(7, ${CELL}px)`, rowGap: GAP }}>
+        {order.map((dow, r) => (
+          <span key={dow} className={cx("text-[9px] leading-[11px]", dowColor(dow))}>
+            {r % 2 === 0 ? WEEKDAYS_KO[dow] : ""}
+          </span>
+        ))}
+      </div>
+      <div ref={scroller} className="no-scrollbar min-w-0 overflow-x-auto">
+        <div style={{ display: "grid", gridTemplateColumns: `repeat(${weeks.length}, ${CELL}px)`, columnGap: GAP }}>
+          {monthLabels.map((m, i) => (
+            <span key={i} className="h-[14px] overflow-visible text-[9px] whitespace-nowrap text-muted">
+              {m}
+            </span>
+          ))}
+        </div>
+        <div
+          className="mt-[2px]"
+          style={{
+            display: "grid",
+            gridTemplateColumns: `repeat(${weeks.length}, ${CELL}px)`,
+            gridTemplateRows: `repeat(7, ${CELL}px)`,
+            gridAutoFlow: "column",
+            gap: GAP,
+          }}
+        >
+          {weeks.flat().map((d) => {
+            if (d < start || d > end) return <span key={d} />;
+            const state = cellState(item, index, d, today);
+            const dt = fromKey(d);
+            return (
+              <span
+                key={d}
+                title={`${dt.getMonth() + 1}월 ${dt.getDate()}일 · ${STATE_LABEL[state]}`}
+                className="rounded-[3px]"
+                style={
+                  state === "done"
+                    ? { background: color }
+                    : state === "missed"
+                      ? { background: `color-mix(in srgb, ${color} 14%, var(--surface-2))` }
+                      : state === "due"
+                        ? { boxShadow: `inset 0 0 0 1.5px ${color}` }
+                        : { background: "var(--surface-2)", opacity: state === "future" ? 0.5 : 1 }
+                }
+              />
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

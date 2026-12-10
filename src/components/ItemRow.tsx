@@ -20,6 +20,8 @@ export interface ItemRowProps {
   showKind?: boolean;
   hideGoal?: boolean;
   extra?: React.ReactNode;
+  /** Rendered below the row, outside the edit button (may contain buttons). */
+  footer?: React.ReactNode;
   streak?: number;
   overdue?: boolean;
 }
@@ -33,6 +35,7 @@ export function ItemRow({
   showKind,
   hideGoal,
   extra,
+  footer,
   streak,
   overdue,
 }: ItemRowProps) {
@@ -65,12 +68,8 @@ export function ItemRow({
   }
 
   return (
-    <div
-      className={cx(
-        "group relative flex items-center gap-3 rounded-2xl bg-surface px-3.5 py-3 ring-1 ring-line/70 transition hover:ring-line",
-        done && "opacity-70",
-      )}
-    >
+    <div className="group relative rounded-2xl bg-surface px-3.5 py-3 ring-1 ring-line/70 transition hover:ring-line">
+    <div className={cx("flex items-center gap-3", done && !footer && "opacity-70")}>
       <CheckCircle
         checked={done}
         color={color}
@@ -179,6 +178,8 @@ export function ItemRow({
           </div>
         )}
       </div>
+    </div>
+    {footer}
     </div>
   );
 }

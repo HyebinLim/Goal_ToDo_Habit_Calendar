@@ -2,49 +2,39 @@
 
 import { useMemo, useState } from "react";
 import type { Item } from "@/lib/types";
-import { WEEKDAYS_KO, addDays, dayOfWeek, todayKey } from "@/lib/date";
-import { habitStreak, ruleOccurs, type DataIndex } from "@/lib/recurrence";
+import { addDays, addMonths, fromKey, todayKey } from "@/lib/date";
+import { habitStreak } from "@/lib/recurrence";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
+import { useSettings } from "@/components/providers/SettingsProvider";
 import { ItemRow } from "@/components/ItemRow";
 import { GoalFilter, matchesGoal } from "@/components/GoalFilter";
-import { EmptyState, KIND_COLOR, PageHeader, SectionHeader, Segmented, btn, cx } from "@/components/ui";
+import {
+  HabitTracker,
+  periodBounds,
+  periodStats,
+  type TrackRange,
+} from "@/components/HabitTracker";
+import {
+  EmptyState,
+  KIND_COLOR,
+  PageHeader,
+  ProgressBar,
+  SectionHeader,
+  Segmented,
+  btn,
+  cx,
+} from "@/components/ui";
+import { IconChevronLeft, IconChevronRight } from "@/components/icons";
 
-function WeekDots({ item, index, color, today }: { item: Item; index: DataIndex; color: string; today: string }) {
-  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
-  let scheduled = 0;
-  let done = 0;
-  const dots = days.map((d) => {
-    const isDone = index.done.has(`${item.id}|${d}`);
-    const sched = ruleOccurs(item, d);
-    if (sched) scheduled++;
-    if (isDone) done++;
-    return (
-      <span key={d} className="flex flex-col items-center gap-0.5">
-        <span className={cx("text-[9px]", d === today ? "font-bold text-fg" : "text-muted/70")}>
-          {WEEKDAYS_KO[dayOfWeek(d)]}
-        </span>
-        <span
-          className="block h-3.5 w-3.5 rounded-full"
-          style={
-            isDone
-              ? { background: color }
-              : sched
-                ? { boxShadow: `inset 0 0 0 1.5px ${color}`, opacity: d < today ? 0.55 : 1 }
-                : { background: "var(--surface-2)" }
-          }
-        />
-      </span>
-    );
-  });
-  return (
-    <div className="mt-2 flex items-end gap-1.5">
-      {dots}
-      <span className="ml-2 text-[11px] text-muted">
-        최근 7일 {done}/{scheduled}
-      </span>
-    </div>
-  );
+function periodLabel(range: TrackRange, start: string, end: string) {
+  const s = fromKey(start);
+  const e = fromKey(end);
+  if (range === "year") return `${s.getFullYear()}년`;
+  if (range === "month") return `${s.getFullYear()}년 ${s.getMonth() + 1}월`;
+  return s.getMonth() === e.getMonth()
+    ? `${s.getMonth() + 1}월 ${s.getDate()}일 – ${e.getDate()}일`
+    : `${s.getMonth() + 1}월 ${s.getDate()}일 – ${e.getMonth() + 1}월 ${e.getDate()}일`;
 }
 
 export default function HabitsPage() {
@@ -52,7 +42,16 @@ export default function HabitsPage() {
   const { openItem } = useEditor();
   const [group, setGroup] = useState<"all" | "goal">("all");
   const [goalFilter, setGoalFilter] = useState("all");
+  const [range, setRange] = useState<TrackRange>("week");
+  const { settings } = useSettings();
   const today = todayKey();
+  const [anchor, setAnchor] = useState(today);
+  const { start, end } = periodBounds(range, anchor, settings.weekStart);
+  const isCurrent = start <= today && today <= end;
+  const shift = (dir: -1 | 1) =>
+    setAnchor((a) =>
+      range === "week" ? addDays(a, 7 * dir) : range === "month" ? addMonths(a, dir) : addMonths(a, 12 * dir),
+    );
 
   const todayOcc = useMemo(() => {
     const m = new Map<string, { date: string; origin: string }>();
@@ -89,6 +88,15 @@ export default function HabitsPage() {
   const doneToday = active.filter((h) => todayOcc.has(h.id) && index.done.has(`${h.id}|${today}`)).length;
   const dueToday = active.filter((h) => todayOcc.has(h.id)).length;
 
+  // Overall rate for the selected period across the habits shown.
+  const overall = habits.reduce(
+    (acc, h) => {
+      const st = periodStats(h, index, start, end, today);
+      return { done: acc.done + st.done, scheduled: acc.scheduled + st.scheduled };
+    },
+    { done: 0, scheduled: 0 },
+  );
+
   const row = (h: Item) => {
     const occ = todayOcc.get(h.id) ?? { date: today, origin: today };
     const color = (h.goal_id && goalsById.get(h.goal_id)?.color) || KIND_COLOR.habit;
@@ -101,7 +109,16 @@ export default function HabitsPage() {
         done={index.done.has(`${h.id}|${occ.date}`)}
         hideGoal={group === "goal"}
         streak={habitStreak(h, index, today)}
-        extra={<WeekDots item={h} index={index} color={color} today={today} />}
+        footer={
+          <HabitTracker
+            item={h}
+            range={range}
+            anchor={anchor}
+            weekStart={settings.weekStart}
+            color={color}
+            today={today}
+          />
+        }
       />
     );
   };
@@ -123,6 +140,57 @@ export default function HabitsPage() {
         }
       />
       <GoalFilter value={goalFilter} onChange={setGoalFilter} />
+
+      {habits.length > 0 && (
+        <div className="mb-6 rounded-2xl bg-surface p-4 ring-1 ring-line/70">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Segmented<TrackRange>
+              size="sm"
+              value={range}
+              onChange={(v) => {
+                setRange(v);
+                setAnchor(today);
+              }}
+              options={[
+                { value: "week", label: "주간" },
+                { value: "month", label: "월간" },
+                { value: "year", label: "연간" },
+              ]}
+            />
+            <div className="flex items-center gap-0.5">
+              <button type="button" aria-label="이전 기간" className={cx(btn.ghost, "px-1.5 py-1.5")} onClick={() => shift(-1)}>
+                <IconChevronLeft width={18} height={18} />
+              </button>
+              <span className="min-w-[7.5rem] text-center text-sm font-semibold">{periodLabel(range, start, end)}</span>
+              <button
+                type="button"
+                aria-label="다음 기간"
+                className={cx(btn.ghost, "px-1.5 py-1.5")}
+                disabled={isCurrent}
+                onClick={() => shift(1)}
+              >
+                <IconChevronRight width={18} height={18} className={cx(isCurrent && "opacity-30")} />
+              </button>
+              {!isCurrent && (
+                <button type="button" className={cx(btn.ghost, "px-2 py-1 text-xs text-accent")} onClick={() => setAnchor(today)}>
+                  오늘
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="mt-3 mb-1.5 flex items-baseline justify-between text-sm">
+            <span className="font-semibold">{isCurrent ? "현재까지 달성률" : "기간 달성률"}</span>
+            <span className="text-muted">
+              <b className="text-fg">{overall.done}</b> / {overall.scheduled}
+              {overall.scheduled > 0 && (
+                <b className="ml-1.5 text-accent">{Math.round((overall.done / overall.scheduled) * 100)}%</b>
+              )}
+            </span>
+          </div>
+          <ProgressBar value={overall.scheduled ? overall.done / overall.scheduled : 0} />
+          <p className="mt-2 text-[11px] text-muted">지난 날짜를 눌러 기록을 체크하거나 취소할 수 있어요.</p>
+        </div>
+      )}
 
       {sections.length === 0 ? (
         <EmptyState

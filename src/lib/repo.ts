@@ -63,26 +63,30 @@ export class SupabaseRepo implements Repo {
     if (error) throw new Error(error.message);
   }
 
+  /** Supabase returns at most 1000 rows per request, so read every page. */
+  private async fetchAll<T>(table: string, columns: string, order: string[]): Promise<T[]> {
+    const PAGE = 1000;
+    const out: T[] = [];
+    for (let from = 0; ; from += PAGE) {
+      // A total, stable order (ending in the primary key) keeps pages from overlapping.
+      let q = this.sb.from(table).select(columns);
+      for (const col of order) q = q.order(col);
+      const { data, error } = await q.range(from, from + PAGE - 1);
+      this.check(error);
+      const rows = (data ?? []) as T[];
+      out.push(...rows);
+      if (rows.length < PAGE) return out;
+    }
+  }
+
   async load(): Promise<AppData> {
-    const since = new Date();
-    since.setDate(since.getDate() - 400);
-    const sinceKey = since.toISOString().slice(0, 10);
-    const [g, i, c, o] = await Promise.all([
-      this.sb.from("goals").select("*").order("created_at"),
-      this.sb.from("items").select("*").order("created_at"),
-      this.sb.from("completions").select("item_id,date").gte("date", sinceKey),
-      this.sb.from("overrides").select("item_id,from_date,to_date"),
+    const [goals, items, completions, overrides] = await Promise.all([
+      this.fetchAll<Goal>("goals", "*", ["created_at", "id"]),
+      this.fetchAll<Record<string, unknown>>("items", "*", ["created_at", "id"]),
+      this.fetchAll<Completion>("completions", "item_id,date", ["item_id", "date"]),
+      this.fetchAll<Override>("overrides", "item_id,from_date,to_date", ["item_id", "from_date"]),
     ]);
-    this.check(g.error);
-    this.check(i.error);
-    this.check(c.error);
-    this.check(o.error);
-    return {
-      goals: (g.data ?? []) as Goal[],
-      items: (i.data ?? []).map(normalizeItem),
-      completions: (c.data ?? []) as Completion[],
-      overrides: (o.data ?? []) as Override[],
-    };
+    return { goals, items: items.map(normalizeItem), completions, overrides };
   }
 
   async upsertGoal(goal: Goal) {
