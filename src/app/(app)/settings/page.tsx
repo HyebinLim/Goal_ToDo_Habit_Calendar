@@ -11,6 +11,7 @@ import {
 } from "@/components/providers/SettingsProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/AppShell";
+import { CalendarFeedCard } from "@/components/CalendarFeedCard";
 import { PageHeader, Segmented, Switch, btn, cx } from "@/components/ui";
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
@@ -182,6 +183,10 @@ export default function SettingsPage() {
         <Row label="완료한 항목 표시" desc="오늘 탭에서 완료한 항목을 보여줘요">
           <Switch checked={settings.showCompleted} onChange={(v) => update({ showCompleted: v })} label="완료 항목 표시" />
         </Row>
+      </Card>
+
+      <Card title="구글 캘린더 연동 · 위젯">
+        <CalendarFeedCard />
       </Card>
 
       <Card title="앱 설치 (PWA)">

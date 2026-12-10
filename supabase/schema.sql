@@ -158,3 +158,55 @@ begin
     end if;
   end loop;
 end $$;
+
+-- =====================================================================
+-- Calendar subscription feed (iCal) — lets Google Calendar (and its
+-- Android widget) show your todos & habits. Each user may create one
+-- secret token; the feed URL is /api/calendar/<token>.ics
+-- =====================================================================
+create table if not exists public.calendar_feeds (
+  user_id    uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  token      text not null unique check (char_length(token) >= 32),
+  timezone   text not null default 'Asia/Seoul',
+  created_at timestamptz not null default now()
+);
+
+alter table public.calendar_feeds enable row level security;
+drop policy if exists "own feed select" on public.calendar_feeds;
+drop policy if exists "own feed insert" on public.calendar_feeds;
+drop policy if exists "own feed update" on public.calendar_feeds;
+drop policy if exists "own feed delete" on public.calendar_feeds;
+create policy "own feed select" on public.calendar_feeds for select to authenticated using ((select auth.uid()) = user_id);
+create policy "own feed insert" on public.calendar_feeds for insert to authenticated with check ((select auth.uid()) = user_id);
+create policy "own feed update" on public.calendar_feeds for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+create policy "own feed delete" on public.calendar_feeds for delete to authenticated using ((select auth.uid()) = user_id);
+grant select, insert, update, delete on public.calendar_feeds to authenticated;
+
+-- Returns one user's data for a valid feed token (null otherwise).
+-- SECURITY DEFINER so the public feed URL works without a login, but it
+-- only ever reveals the rows of the user who owns that exact token.
+create or replace function public.calendar_feed(p_token text) returns json
+language sql stable security definer set search_path = public as $$
+  with f as (
+    select user_id, timezone from public.calendar_feeds
+    where token = p_token and char_length(p_token) >= 32
+  )
+  select case when not exists (select 1 from f) then null else json_build_object(
+    'timezone', (select timezone from f),
+    'goals', coalesce((
+      select json_agg(json_build_object('id', g.id, 'title', g.title, 'color', g.color))
+      from public.goals g where g.user_id = (select user_id from f)), '[]'::json),
+    'items', coalesce((
+      select json_agg(i) from public.items i where i.user_id = (select user_id from f)), '[]'::json),
+    'completions', coalesce((
+      select json_agg(json_build_object('item_id', c.item_id, 'date', c.date))
+      from public.completions c
+      where c.user_id = (select user_id from f) and c.date >= current_date - 60), '[]'::json),
+    'overrides', coalesce((
+      select json_agg(json_build_object('item_id', o.item_id, 'from_date', o.from_date, 'to_date', o.to_date))
+      from public.overrides o where o.user_id = (select user_id from f)), '[]'::json)
+  ) end;
+$$;
+
+revoke all on function public.calendar_feed(text) from public;
+grant execute on function public.calendar_feed(text) to anon, authenticated;

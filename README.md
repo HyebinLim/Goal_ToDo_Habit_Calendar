@@ -46,6 +46,9 @@ git add . && git commit -m "Initial app" && git push
 - **PC (Chrome/Edge):** click the install icon in the address bar
 - The in-app **설정 → 앱 설치** section has the same guide plus an install button.
 
+## Google Calendar sync (Android widget)
+설정 → **구글 캘린더 연동 · 위젯** → *구독 주소 만들기* creates a private iCal feed (`/api/calendar/<token>.ics`) with all todos & habits (from 30 days ago to 120 days ahead). Subscribe to it in Google Calendar and use Google Calendar's Android widgets. The feed is read-only, and Google refreshes subscribed calendars only every few hours.
+
 ## Notes
 - Reminders fire while the app or tab is open or running in the background. A missed reminder still fires if you open the app within 15 minutes. True server push with the app fully closed would need Web Push (VAPID) and a scheduled job. That is not included.
 - Icons can be regenerated with `node scripts/generate-icons.mjs` (requires Playwright).
