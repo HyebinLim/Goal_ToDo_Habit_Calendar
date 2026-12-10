@@ -1,0 +1,324 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useRouter } from "next/navigation";
+import type { AppData, Goal, Item, Occurrence } from "@/lib/types";
+import { LocalRepo, SupabaseRepo, type Repo } from "@/lib/repo";
+import { getSupabase } from "@/lib/supabase/client";
+import { buildIndex, occurrencesOn, type DataIndex } from "@/lib/recurrence";
+import { useToast } from "./ToastProvider";
+
+export interface AppUser {
+  id: string;
+  email: string;
+  name: string;
+  avatarUrl: string | null;
+  demo: boolean;
+}
+
+interface DataCtx {
+  user: AppUser | null;
+  ready: boolean;
+  data: AppData;
+  index: DataIndex;
+  goalsById: Map<string, Goal>;
+  occurrencesOn: (date: string) => Occurrence[];
+  isDone: (itemId: string, date: string) => boolean;
+  saveGoal: (goal: Goal) => Promise<void>;
+  removeGoal: (id: string) => Promise<void>;
+  saveItem: (item: Item) => Promise<void>;
+  removeItem: (id: string) => Promise<void>;
+  setDone: (itemId: string, date: string, done: boolean) => Promise<void>;
+  /** Move one occurrence (or a one-off item) to another date. */
+  postpone: (occ: Pick<Occurrence, "item" | "date" | "origin">, toDate: string) => Promise<void>;
+  reload: () => Promise<void>;
+  signOut: () => Promise<void>;
+}
+
+const EMPTY: AppData = { goals: [], items: [], completions: [], overrides: [] };
+
+const DataContext = createContext<DataCtx | null>(null);
+
+export function useData() {
+  const ctx = useContext(DataContext);
+  if (!ctx) throw new Error("useData must be used inside DataProvider");
+  return ctx;
+}
+
+export const DEMO_FLAG = "gthc:demo-user";
+
+export function DataProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [user, setUser] = useState<AppUser | null>(null);
+  const [ready, setReady] = useState(false);
+  const [data, setData] = useState<AppData>(EMPTY);
+  const repoRef = useRef<Repo | null>(null);
+  const pending = useRef(0);
+  const staleWhilePending = useRef(false);
+
+  const reload = useCallback(async () => {
+    const repo = repoRef.current;
+    if (!repo) return;
+    try {
+      const fresh = await repo.load();
+      // Don't clobber optimistic updates with a snapshot taken mid-write.
+      if (pending.current > 0) {
+        staleWhilePending.current = true;
+        return;
+      }
+      setData(fresh);
+    } catch (e) {
+      toast({ kind: "error", title: "데이터를 불러오지 못했어요", body: String(e) });
+    }
+  }, [toast]);
+
+  // Resolve the signed-in user and choose a backend.
+  useEffect(() => {
+    let cancelled = false;
+    const sb = getSupabase();
+    if (!sb) {
+      if (localStorage.getItem(DEMO_FLAG) !== "1") {
+        router.replace("/login");
+        return;
+      }
+      repoRef.current = new LocalRepo();
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time session bootstrap
+      setUser({
+        id: "demo",
+        email: "로컬 체험 모드",
+        name: "체험 사용자",
+        avatarUrl: null,
+        demo: true,
+      });
+      return;
+    }
+    sb.auth.getUser().then(({ data: { user: u } }) => {
+      if (cancelled) return;
+      if (!u) {
+        router.replace("/login");
+        return;
+      }
+      repoRef.current = new SupabaseRepo(sb, u.id);
+      const meta = u.user_metadata ?? {};
+      setUser({
+        id: u.id,
+        email: u.email ?? "",
+        name: meta.full_name ?? meta.name ?? u.email ?? "",
+        avatarUrl: meta.avatar_url ?? meta.picture ?? null,
+        demo: false,
+      });
+    });
+    const { data: sub } = sb.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") router.replace("/login");
+    });
+    return () => {
+      cancelled = true;
+      sub.subscription.unsubscribe();
+    };
+  }, [router]);
+
+  // Initial load + realtime + refresh when the app comes back to the foreground.
+  useEffect(() => {
+    if (!user || !repoRef.current) return;
+    const repo = repoRef.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void reload(), 250);
+    };
+    reload().then(() => setReady(true));
+    const unsubscribe = repo.subscribe(schedule);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") schedule();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", schedule);
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", schedule);
+    };
+  }, [user, reload]);
+
+  /** Apply an optimistic local change, then persist it. */
+  const run = useCallback(
+    async (optimistic: (d: AppData) => AppData, op: (repo: Repo) => Promise<void>) => {
+      const repo = repoRef.current;
+      if (!repo) return;
+      setData(optimistic);
+      pending.current++;
+      try {
+        await op(repo);
+      } catch (e) {
+        toast({ kind: "error", title: "저장하지 못했어요", body: String(e) });
+        staleWhilePending.current = true;
+      } finally {
+        pending.current--;
+        if (pending.current === 0 && staleWhilePending.current) {
+          staleWhilePending.current = false;
+          void reload();
+        }
+      }
+    },
+    [reload, toast],
+  );
+
+  const saveGoal = useCallback(
+    (goal: Goal) =>
+      run(
+        (d) => ({
+          ...d,
+          goals: d.goals.some((g) => g.id === goal.id)
+            ? d.goals.map((g) => (g.id === goal.id ? goal : g))
+            : [...d.goals, goal],
+        }),
+        (r) => r.upsertGoal(goal),
+      ),
+    [run],
+  );
+
+  const removeGoal = useCallback(
+    (id: string) =>
+      run(
+        (d) => ({
+          ...d,
+          goals: d.goals.filter((g) => g.id !== id),
+          items: d.items.map((i) => (i.goal_id === id ? { ...i, goal_id: null } : i)),
+        }),
+        (r) => r.deleteGoal(id),
+      ),
+    [run],
+  );
+
+  const saveItem = useCallback(
+    (item: Item) =>
+      run(
+        (d) => ({
+          ...d,
+          items: d.items.some((i) => i.id === item.id)
+            ? d.items.map((i) => (i.id === item.id ? item : i))
+            : [...d.items, item],
+        }),
+        (r) => r.upsertItem(item),
+      ),
+    [run],
+  );
+
+  const removeItem = useCallback(
+    (id: string) =>
+      run(
+        (d) => ({
+          ...d,
+          items: d.items.filter((i) => i.id !== id),
+          completions: d.completions.filter((c) => c.item_id !== id),
+          overrides: d.overrides.filter((o) => o.item_id !== id),
+        }),
+        (r) => r.deleteItem(id),
+      ),
+    [run],
+  );
+
+  const setDone = useCallback(
+    (itemId: string, date: string, done: boolean) =>
+      run(
+        (d) => {
+          const rest = d.completions.filter((c) => !(c.item_id === itemId && c.date === date));
+          return { ...d, completions: done ? [...rest, { item_id: itemId, date }] : rest };
+        },
+        (r) => r.setCompletion(itemId, date, done),
+      ),
+    [run],
+  );
+
+  const postpone = useCallback(
+    async (occ: Pick<Occurrence, "item" | "date" | "origin">, toDate: string) => {
+      const { item, origin } = occ;
+      if (item.recurrence === "none") {
+        await saveItem({ ...item, date: toDate });
+        return;
+      }
+      if (toDate === origin) {
+        await run(
+          (d) => ({
+            ...d,
+            overrides: d.overrides.filter(
+              (o) => !(o.item_id === item.id && o.from_date === origin),
+            ),
+          }),
+          (r) => r.deleteOverride(item.id, origin),
+        );
+        return;
+      }
+      const o = { item_id: item.id, from_date: origin, to_date: toDate };
+      await run(
+        (d) => ({
+          ...d,
+          overrides: [
+            ...d.overrides.filter((x) => !(x.item_id === item.id && x.from_date === origin)),
+            o,
+          ],
+        }),
+        (r) => r.upsertOverride(o),
+      );
+    },
+    [run, saveItem],
+  );
+
+  const signOut = useCallback(async () => {
+    const sb = getSupabase();
+    if (sb) await sb.auth.signOut();
+    localStorage.removeItem(DEMO_FLAG);
+    setUser(null);
+    router.replace("/login");
+  }, [router]);
+
+  const index = useMemo(() => buildIndex(data), [data]);
+  const goalsById = useMemo(() => new Map(data.goals.map((g) => [g.id, g])), [data.goals]);
+
+  const value = useMemo<DataCtx>(
+    () => ({
+      user,
+      ready,
+      data,
+      index,
+      goalsById,
+      occurrencesOn: (date: string) => occurrencesOn(data, index, date),
+      isDone: (itemId: string, date: string) => index.done.has(`${itemId}|${date}`),
+      saveGoal,
+      removeGoal,
+      saveItem,
+      removeItem,
+      setDone,
+      postpone,
+      reload,
+      signOut,
+    }),
+    [
+      user,
+      ready,
+      data,
+      index,
+      goalsById,
+      saveGoal,
+      removeGoal,
+      saveItem,
+      removeItem,
+      setDone,
+      postpone,
+      reload,
+      signOut,
+    ],
+  );
+
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
+}

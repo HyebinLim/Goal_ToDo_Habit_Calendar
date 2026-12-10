@@ -1,0 +1,461 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import type { Item, ItemKind, Recurrence } from "@/lib/types";
+import {
+  addDays,
+  dayOfWeek,
+  formatKoreanDate,
+  minutesToTime,
+  relativeLabel,
+  timeToMinutes,
+  todayKey,
+  WEEKDAYS_KO,
+} from "@/lib/date";
+import { RECURRENCE_LABELS, nextOccurrence } from "@/lib/recurrence";
+import { useData } from "./providers/DataProvider";
+import { useToast } from "./providers/ToastProvider";
+import { Field, GoalDot, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
+import { IconArrowRight, IconBell, IconClock, IconRepeat, IconTrash } from "./icons";
+
+export interface ItemEditorRequest {
+  item?: Item;
+  /** The occurrence being edited (for postponing a recurring item). */
+  occurrence?: { date: string; origin: string };
+  defaults?: Partial<Item>;
+}
+
+const RECURRENCES: Recurrence[] = ["none", "daily", "weekdays", "custom", "weekly", "monthly"];
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+export function ItemModal({
+  request,
+  onClose,
+}: {
+  request: ItemEditorRequest;
+  onClose: () => void;
+}) {
+  const { data, saveItem, removeItem, postpone, index } = useData();
+  const toast = useToast();
+  const editing = request.item;
+  const today = todayKey();
+
+  const init: Item = useMemo(() => {
+    if (editing) return editing;
+    const kind: ItemKind = request.defaults?.kind ?? "todo";
+    return {
+      id: crypto.randomUUID(),
+      kind,
+      title: "",
+      note: null,
+      goal_id: null,
+      date: today,
+      recurrence: kind === "habit" ? "daily" : "none",
+      recur_days: [],
+      end_date: null,
+      start_time: null,
+      end_time: null,
+      reminder_time: null,
+      ...request.defaults,
+    };
+  }, [editing, request.defaults, today]);
+
+  const [form, setForm] = useState<Item>(init);
+  const [recurrenceTouched, setRecurrenceTouched] = useState(Boolean(editing));
+  const [timeOn, setTimeOn] = useState(Boolean(init.start_time));
+  const [reminderOn, setReminderOn] = useState(Boolean(init.reminder_time));
+  const [endDateOn, setEndDateOn] = useState(Boolean(init.end_date));
+  const [customDate, setCustomDate] = useState(addDays(request.occurrence?.date ?? init.date, 1));
+
+  const set = <K extends keyof Item>(k: K, v: Item[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  const occurrence = useMemo(() => {
+    if (!editing) return null;
+    if (request.occurrence) return request.occurrence;
+    if (editing.recurrence === "none") return { date: editing.date, origin: editing.date };
+    const next = nextOccurrence(editing, index, today);
+    return next ? { date: next, origin: next } : null;
+  }, [editing, request.occurrence, index, today]);
+
+  const startMin = timeToMinutes(form.start_time);
+  const endMin = timeToMinutes(form.end_time);
+  const timeError =
+    timeOn && startMin !== null && endMin !== null && endMin <= startMin
+      ? "끝 시간은 시작 시간보다 늦어야 해요"
+      : null;
+  const customError =
+    form.recurrence === "custom" && form.recur_days.length === 0 ? "요일을 하나 이상 선택하세요" : null;
+  const canSave = form.title.trim().length > 0 && !timeError && !customError;
+
+  async function ensureNotificationPermission() {
+    if (typeof Notification === "undefined") return;
+    if (Notification.permission === "default") {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  async function handleSave() {
+    if (!canSave) return;
+    const item: Item = {
+      ...form,
+      title: form.title.trim(),
+      note: form.note?.trim() ? form.note.trim() : null,
+      recur_days: form.recurrence === "custom" ? form.recur_days : [],
+      end_date: form.recurrence !== "none" && endDateOn ? form.end_date : null,
+      start_time: timeOn ? form.start_time : null,
+      end_time: timeOn && form.start_time ? form.end_time : null,
+      reminder_time: reminderOn ? form.reminder_time : null,
+    };
+    onClose();
+    await saveItem(item);
+    toast({ kind: "info", title: editing ? "수정했어요" : "추가했어요", body: item.title });
+  }
+
+  async function handleDelete() {
+    if (!editing) return;
+    if (!window.confirm(`'${editing.title}'을(를) 삭제할까요?`)) return;
+    onClose();
+    await removeItem(editing.id);
+    toast({ kind: "info", title: "삭제했어요" });
+  }
+
+  async function handlePostpone(to: string) {
+    if (!editing || !occurrence) return;
+    onClose();
+    await postpone({ item: editing, ...occurrence }, to);
+    toast({ kind: "info", title: `${relativeLabel(to)}로 미뤘어요`, body: editing.title });
+  }
+
+  const tomorrowTarget = addDays(
+    occurrence && occurrence.date > today ? occurrence.date : today,
+    1,
+  );
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={editing ? (form.kind === "todo" ? "할 일 편집" : "습관 편집") : "새로 만들기"}
+      footer={
+        <div className="flex items-center gap-2">
+          {editing && (
+            <button type="button" className={btn.danger} onClick={handleDelete}>
+              <IconTrash width={16} height={16} /> 삭제
+            </button>
+          )}
+          <div className="ml-auto flex gap-2">
+            <button type="button" className={btn.ghost} onClick={onClose}>
+              취소
+            </button>
+            <button type="button" className={btn.primary} disabled={!canSave} onClick={handleSave}>
+              저장
+            </button>
+          </div>
+        </div>
+      }
+    >
+      <form
+        className="space-y-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleSave();
+        }}
+      >
+        {!editing && (
+          <Segmented
+            className="w-full"
+            value={form.kind}
+            onChange={(k) => {
+              setForm((f) => ({
+                ...f,
+                kind: k,
+                recurrence: recurrenceTouched ? f.recurrence : k === "habit" ? "daily" : "none",
+              }));
+            }}
+            options={[
+              { value: "todo", label: "할 일 (Todo)" },
+              { value: "habit", label: "습관 (Habit)" },
+            ]}
+          />
+        )}
+
+        <input
+          autoFocus={!editing}
+          className="w-full border-0 border-b border-line bg-transparent px-1 py-2 text-lg font-semibold outline-none placeholder:text-muted/60 focus:border-accent"
+          placeholder={form.kind === "todo" ? "무엇을 해야 하나요?" : "어떤 습관을 만들까요?"}
+          value={form.title}
+          onChange={(e) => set("title", e.target.value)}
+        />
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="목표 선택">
+            <div className="relative">
+              <select
+                className={cx(inputCls, "appearance-none pl-7")}
+                value={form.goal_id ?? ""}
+                onChange={(e) => set("goal_id", e.target.value || null)}
+              >
+                <option value="">목표 없음</option>
+                {data.goals
+                  .filter((g) => !g.archived || g.id === form.goal_id)
+                  .map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.title}
+                    </option>
+                  ))}
+              </select>
+              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2">
+                <GoalDot
+                  color={data.goals.find((g) => g.id === form.goal_id)?.color ?? "var(--line)"}
+                  size={9}
+                />
+              </span>
+            </div>
+          </Field>
+          <Field label={form.recurrence === "none" ? "날짜" : "시작일"}>
+            <input
+              type="date"
+              className={inputCls}
+              value={form.date}
+              onChange={(e) => e.target.value && set("date", e.target.value)}
+            />
+          </Field>
+        </div>
+
+        {/* Recurrence */}
+        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
+          <div className="flex items-center gap-2 text-sm font-medium">
+            <IconRepeat width={17} height={17} className="text-muted" /> 반복
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {RECURRENCES.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => {
+                  setRecurrenceTouched(true);
+                  setForm((f) => ({
+                    ...f,
+                    recurrence: r,
+                    recur_days:
+                      r === "custom" && f.recur_days.length === 0
+                        ? [dayOfWeek(f.date)]
+                        : f.recur_days,
+                  }));
+                }}
+                className={cx(
+                  "rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition",
+                  form.recurrence === r
+                    ? "bg-accent text-white ring-accent"
+                    : "bg-surface text-muted ring-line hover:text-fg",
+                )}
+              >
+                {RECURRENCE_LABELS[r]}
+              </button>
+            ))}
+          </div>
+          {form.recurrence === "custom" && (
+            <div className="flex gap-1.5">
+              {WEEK_ORDER.map((d) => {
+                const on = form.recur_days.includes(d);
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() =>
+                      set(
+                        "recur_days",
+                        on ? form.recur_days.filter((x) => x !== d) : [...form.recur_days, d],
+                      )
+                    }
+                    className={cx(
+                      "grid h-9 w-9 place-items-center rounded-full text-xs font-semibold ring-1 transition",
+                      on ? "bg-accent text-white ring-accent" : "bg-surface ring-line",
+                      d === 0 && !on && "text-red-500",
+                      d === 6 && !on && "text-blue-500",
+                    )}
+                  >
+                    {WEEKDAYS_KO[d]}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {customError && <p className="text-xs text-red-500">{customError}</p>}
+          {form.recurrence === "weekly" && (
+            <p className="text-xs text-muted">
+              시작일 요일 기준 · 매주 {WEEKDAYS_KO[dayOfWeek(form.date)]}요일
+            </p>
+          )}
+          {form.recurrence === "monthly" && (
+            <p className="text-xs text-muted">
+              시작일 기준 · 매월 {Number(form.date.slice(8))}일
+            </p>
+          )}
+          {form.recurrence !== "none" && (
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <span className="text-xs text-muted">종료일 설정</span>
+              <div className="flex items-center gap-2">
+                {endDateOn && (
+                  <input
+                    type="date"
+                    className={cx(inputCls, "w-auto py-1")}
+                    min={form.date}
+                    value={form.end_date ?? ""}
+                    onChange={(e) => set("end_date", e.target.value || null)}
+                  />
+                )}
+                <Switch
+                  checked={endDateOn}
+                  label="종료일"
+                  onChange={(v) => {
+                    setEndDateOn(v);
+                    if (v && !form.end_date) set("end_date", addDays(form.date, 30));
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Time span */}
+        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <IconClock width={17} height={17} className="text-muted" /> 시간 설정
+              <span className="text-xs font-normal text-muted">시작시간 ~ 끝시간</span>
+            </div>
+            <Switch
+              checked={timeOn}
+              label="시간 설정"
+              onChange={(v) => {
+                setTimeOn(v);
+                if (v && !form.start_time) {
+                  setForm((f) => ({ ...f, start_time: "09:00", end_time: "10:00" }));
+                }
+              }}
+            />
+          </div>
+          {timeOn && (
+            <div className="flex items-center gap-2">
+              <input
+                type="time"
+                className={inputCls}
+                value={form.start_time ?? ""}
+                onChange={(e) => {
+                  const v = e.target.value || null;
+                  setForm((f) => {
+                    // Keep the duration when moving the start time.
+                    const oldS = timeToMinutes(f.start_time);
+                    const oldE = timeToMinutes(f.end_time);
+                    const newS = timeToMinutes(v);
+                    const end =
+                      oldS !== null && oldE !== null && newS !== null
+                        ? minutesToTime(Math.min(newS + (oldE - oldS), 23 * 60 + 59))
+                        : f.end_time;
+                    return { ...f, start_time: v, end_time: end };
+                  });
+                }}
+              />
+              <span className="text-muted">~</span>
+              <input
+                type="time"
+                className={inputCls}
+                value={form.end_time ?? ""}
+                onChange={(e) => set("end_time", e.target.value || null)}
+              />
+            </div>
+          )}
+          {timeError && <p className="text-xs text-red-500">{timeError}</p>}
+        </div>
+
+        {/* Reminder */}
+        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <IconBell width={17} height={17} className="text-muted" /> 알림
+            </div>
+            <Switch
+              checked={reminderOn}
+              label="알림"
+              onChange={(v) => {
+                setReminderOn(v);
+                if (v) {
+                  void ensureNotificationPermission();
+                  if (!form.reminder_time) set("reminder_time", form.start_time ?? "09:00");
+                }
+              }}
+            />
+          </div>
+          {reminderOn && (
+            <div className="flex items-center gap-2">
+              <input
+                type="time"
+                className={cx(inputCls, "w-auto")}
+                value={form.reminder_time ?? ""}
+                onChange={(e) => set("reminder_time", e.target.value || null)}
+              />
+              <span className="text-xs text-muted">에 알림 (앱 알림 + 브라우저 알림)</span>
+            </div>
+          )}
+        </div>
+
+        {/* Postpone */}
+        {editing && occurrence && (
+          <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <IconArrowRight width={17} height={17} className="text-muted" /> 연기
+              <span className="text-xs font-normal text-muted">
+                {formatKoreanDate(occurrence.date)}
+                {editing.recurrence !== "none" && " 일정만"}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className={btn.outline}
+                onClick={() => handlePostpone(tomorrowTarget)}
+              >
+                내일로 미루기
+              </button>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  className={cx(inputCls, "w-auto py-1.5")}
+                  value={customDate}
+                  onChange={(e) => setCustomDate(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className={btn.outline}
+                  disabled={!customDate || customDate === occurrence.date}
+                  onClick={() => handlePostpone(customDate)}
+                >
+                  이동
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <Field label="메모">
+          <textarea
+            className={cx(inputCls, "min-h-[72px] resize-y")}
+            placeholder="메모 (선택)"
+            value={form.note ?? ""}
+            onChange={(e) => set("note", e.target.value)}
+          />
+        </Field>
+
+        {editing && editing.recurrence !== "none" && (
+          <p className="text-xs text-muted">※ 반복 설정·시간 변경은 모든 반복 일정에 적용돼요.</p>
+        )}
+        <button type="submit" className="hidden" />
+      </form>
+    </Modal>
+  );
+}

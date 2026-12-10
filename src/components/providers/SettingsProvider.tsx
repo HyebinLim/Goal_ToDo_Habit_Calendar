@@ -1,0 +1,97 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+
+export type ThemeMode = "system" | "light" | "dark";
+export type TodaySort = "time" | "goal";
+export type CalendarView = "day" | "week" | "month";
+export type CalendarFilter = "all" | "todo" | "habit";
+
+export interface Settings {
+  theme: ThemeMode;
+  todaySort: TodaySort;
+  calendarView: CalendarView;
+  calendarFilter: CalendarFilter;
+  weekStart: 0 | 1;
+  notifications: boolean;
+  showCompleted: boolean;
+}
+
+const DEFAULTS: Settings = {
+  theme: "system",
+  todaySort: "time",
+  calendarView: "week",
+  calendarFilter: "all",
+  weekStart: 0,
+  notifications: true,
+  showCompleted: true,
+};
+
+const KEY = "gthc:settings";
+
+interface Ctx {
+  settings: Settings;
+  loaded: boolean;
+  update: (patch: Partial<Settings>) => void;
+}
+
+const SettingsContext = createContext<Ctx>({
+  settings: DEFAULTS,
+  loaded: false,
+  update: () => {},
+});
+
+export function useSettings() {
+  return useContext(SettingsContext);
+}
+
+export function applyTheme(theme: ThemeMode) {
+  const dark =
+    theme === "dark" ||
+    (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("dark", dark);
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", dark ? "#0b0b0f" : "#ffffff");
+}
+
+export function SettingsProvider({ children }: { children: React.ReactNode }) {
+  const [settings, setSettings] = useState<Settings>(DEFAULTS);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    let stored: Partial<Settings> = {};
+    try {
+      stored = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    } catch {
+      /* ignore */
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage after mount
+    setSettings({ ...DEFAULTS, ...stored });
+    setLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    applyTheme(settings.theme);
+    if (settings.theme !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyTheme("system");
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [settings.theme, loaded]);
+
+  const update = useCallback((patch: Partial<Settings>) => {
+    setSettings((s) => {
+      const next = { ...s, ...patch };
+      localStorage.setItem(KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  return (
+    <SettingsContext.Provider value={{ settings, loaded, update }}>
+      {children}
+    </SettingsContext.Provider>
+  );
+}

@@ -1,0 +1,62 @@
+"use client";
+
+import { createContext, useCallback, useContext, useRef, useState } from "react";
+
+type ToastKind = "info" | "error" | "reminder";
+interface Toast {
+  id: number;
+  kind: ToastKind;
+  title: string;
+  body?: string;
+}
+
+const ToastContext = createContext<(t: Omit<Toast, "id">) => void>(() => {});
+
+export function useToast() {
+  return useContext(ToastContext);
+}
+
+export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const seq = useRef(0);
+
+  const dismiss = useCallback((id: number) => {
+    setToasts((ts) => ts.filter((t) => t.id !== id));
+  }, []);
+
+  const push = useCallback(
+    (t: Omit<Toast, "id">) => {
+      const id = ++seq.current;
+      setToasts((ts) => [...ts.slice(-3), { ...t, id }]);
+      setTimeout(() => dismiss(id), t.kind === "reminder" ? 15000 : 3500);
+    },
+    [dismiss],
+  );
+
+  return (
+    <ToastContext.Provider value={push}>
+      {children}
+      <div className="pointer-events-none fixed inset-x-0 top-3 z-[100] flex flex-col items-center gap-2 px-3 md:top-auto md:bottom-6 md:right-6 md:left-auto md:items-end">
+        {toasts.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => dismiss(t.id)}
+            className={`pop-in pointer-events-auto w-full max-w-sm rounded-2xl px-4 py-3 text-left shadow-lg ring-1 backdrop-blur ${
+              t.kind === "error"
+                ? "bg-red-50/95 text-red-800 ring-red-200 dark:bg-red-950/90 dark:text-red-100 dark:ring-red-900"
+                : t.kind === "reminder"
+                  ? "bg-accent text-white ring-accent"
+                  : "bg-surface/95 text-fg ring-line"
+            }`}
+          >
+            <div className="text-sm font-semibold">
+              {t.kind === "reminder" ? "🔔 " : ""}
+              {t.title}
+            </div>
+            {t.body && <div className="mt-0.5 text-xs opacity-80">{t.body}</div>}
+          </button>
+        ))}
+      </div>
+    </ToastContext.Provider>
+  );
+}

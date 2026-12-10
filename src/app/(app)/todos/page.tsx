@@ -1,0 +1,144 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import type { Item } from "@/lib/types";
+import { addDays, todayKey } from "@/lib/date";
+import { nextOccurrence } from "@/lib/recurrence";
+import { useData } from "@/components/providers/DataProvider";
+import { useEditor } from "@/components/providers/EditorProvider";
+import { ItemRow } from "@/components/ItemRow";
+import { GoalFilter, matchesGoal } from "@/components/GoalFilter";
+import { EmptyState, PageHeader, SectionHeader, Segmented, Switch, btn } from "@/components/ui";
+
+interface Entry {
+  item: Item;
+  date: string;
+  origin: string;
+  done: boolean;
+}
+
+export default function TodosPage() {
+  const { data, index, goalsById } = useData();
+  const { openItem } = useEditor();
+  const [group, setGroup] = useState<"date" | "goal">("date");
+  const [goalFilter, setGoalFilter] = useState("all");
+  const [showDone, setShowDone] = useState(false);
+  const today = todayKey();
+
+  const entries = useMemo<Entry[]>(() => {
+    const out: Entry[] = [];
+    for (const item of data.items) {
+      if (item.kind !== "todo" || !matchesGoal(item.goal_id, goalFilter)) continue;
+      if (item.recurrence === "none") {
+        out.push({ item, date: item.date, origin: item.date, done: index.done.has(`${item.id}|${item.date}`) });
+      } else {
+        // Recurring: show the occurrence moved onto today, else the next scheduled one.
+        const movedToday = (index.movedTo.get(today) ?? []).find((o) => o.item_id === item.id);
+        if (movedToday) {
+          out.push({ item, date: today, origin: movedToday.from_date, done: index.done.has(`${item.id}|${today}`) });
+          continue;
+        }
+        const next = nextOccurrence(item, index, today);
+        if (next) out.push({ item, date: next, origin: next, done: index.done.has(`${item.id}|${next}`) });
+      }
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date) || (a.item.start_time ?? "99").localeCompare(b.item.start_time ?? "99"));
+  }, [data.items, index, goalFilter, today]);
+
+  const open = entries.filter((e) => !e.done);
+  const done = entries.filter((e) => e.done && e.item.recurrence === "none").reverse().slice(0, 50);
+  const doneRecurringToday = entries.filter((e) => e.done && e.item.recurrence !== "none");
+
+  const sections = useMemo(() => {
+    const active = [...open, ...doneRecurringToday];
+    if (group === "date") {
+      const week = addDays(today, 7);
+      const s = [
+        { key: "overdue", title: "밀린 할 일", color: "#ef4444", list: active.filter((e) => e.date < today && e.item.recurrence === "none") },
+        { key: "today", title: "오늘", color: undefined, list: active.filter((e) => e.date === today) },
+        { key: "tomorrow", title: "내일", color: undefined, list: active.filter((e) => e.date === addDays(today, 1)) },
+        { key: "week", title: "이번 주", color: undefined, list: active.filter((e) => e.date > addDays(today, 1) && e.date <= week) },
+        { key: "later", title: "나중에", color: undefined, list: active.filter((e) => e.date > week) },
+      ];
+      return s.filter((x) => x.list.length > 0);
+    }
+    const map = new Map<string, Entry[]>();
+    for (const e of active) {
+      const k = e.item.goal_id && goalsById.has(e.item.goal_id) ? e.item.goal_id : "none";
+      map.set(k, [...(map.get(k) ?? []), e]);
+    }
+    const out = data.goals
+      .filter((g) => map.has(g.id))
+      .map((g) => ({ key: g.id, title: g.title, color: g.color as string | undefined, list: map.get(g.id)! }));
+    if (map.has("none")) out.push({ key: "none", title: "목표 없음", color: "var(--line)", list: map.get("none")! });
+    return out;
+  }, [open, doneRecurringToday, group, today, goalsById, data.goals]);
+
+  return (
+    <div>
+      <PageHeader
+        title="할 일"
+        subtitle={`남은 할 일 ${open.length}개`}
+        right={
+          <Segmented
+            value={group}
+            onChange={setGroup}
+            options={[
+              { value: "date", label: "날짜별" },
+              { value: "goal", label: "목표별" },
+            ]}
+          />
+        }
+      />
+      <GoalFilter value={goalFilter} onChange={setGoalFilter} />
+
+      {sections.length === 0 ? (
+        <EmptyState
+          title="할 일이 없어요"
+          body="새 할 일을 추가해 보세요."
+          action={
+            <button type="button" className={btn.primary} onClick={() => openItem({ defaults: { kind: "todo", goal_id: matchesGoal(null, goalFilter) ? null : goalFilter } })}>
+              할 일 추가
+            </button>
+          }
+        />
+      ) : (
+        <div className="space-y-6">
+          {sections.map((s) => (
+            <section key={s.key}>
+              <SectionHeader title={s.title} count={s.list.length} color={s.color} />
+              <div className="space-y-2">
+                {s.list.map((e) => (
+                  <ItemRow
+                    key={`${e.item.id}|${e.origin}`}
+                    item={e.item}
+                    date={e.date}
+                    origin={e.origin}
+                    done={e.done}
+                    showDate
+                    overdue={e.date < today}
+                    hideGoal={group === "goal"}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-8 flex items-center justify-between px-1">
+        <span className="text-[13px] font-semibold text-muted">완료한 할 일 보기</span>
+        <Switch checked={showDone} onChange={setShowDone} label="완료한 할 일 보기" />
+      </div>
+      {showDone && (
+        <div className="mt-3 space-y-2">
+          {done.length === 0 ? (
+            <p className="px-1 text-xs text-muted">아직 완료한 할 일이 없어요.</p>
+          ) : (
+            done.map((e) => <ItemRow key={e.item.id} item={e.item} date={e.date} done showDate />)
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,223 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { promptInstall, showSystemNotification, useInstallState } from "@/lib/pwa";
+import { useData } from "@/components/providers/DataProvider";
+import {
+  useSettings,
+  type CalendarView,
+  type ThemeMode,
+  type TodaySort,
+} from "@/components/providers/SettingsProvider";
+import { useToast } from "@/components/providers/ToastProvider";
+import { Avatar } from "@/components/AppShell";
+import { PageHeader, Segmented, Switch, btn, cx } from "@/components/ui";
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="mb-5">
+      <h2 className="mb-2 px-1 text-[13px] font-semibold text-muted">{title}</h2>
+      <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface ring-1 ring-line/70">{children}</div>
+    </section>
+  );
+}
+
+function Row({ label, desc, children }: { label: string; desc?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+      <div className="min-w-0">
+        <div className="text-sm font-medium">{label}</div>
+        {desc && <div className="mt-0.5 text-xs text-muted">{desc}</div>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+type Perm = NotificationPermission | "unsupported";
+
+export default function SettingsPage() {
+  const { user, signOut, data } = useData();
+  const { settings, update } = useSettings();
+  const toast = useToast();
+  const { canInstall, standalone } = useInstallState();
+  const [perm, setPerm] = useState<Perm>("default");
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read browser capability after mount
+    setPerm(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
+  }, []);
+
+  async function requestPermission() {
+    if (typeof Notification === "undefined") return;
+    const p = await Notification.requestPermission();
+    setPerm(p);
+    if (p === "granted") {
+      update({ notifications: true });
+      toast({ kind: "info", title: "알림이 허용됐어요" });
+    }
+  }
+
+  async function testNotification() {
+    toast({ kind: "reminder", title: "테스트 알림", body: "앱 안 알림은 이렇게 표시돼요." });
+    const ok = await showSystemNotification("테스트 알림", "브라우저 알림이 정상적으로 동작해요.", "test");
+    if (!ok && perm === "granted") toast({ kind: "error", title: "시스템 알림을 표시하지 못했어요" });
+  }
+
+  const permLabel: Record<Perm, string> = {
+    granted: "허용됨",
+    denied: "차단됨 — 브라우저 사이트 설정에서 허용해 주세요",
+    default: "아직 요청하지 않음",
+    unsupported: "이 브라우저는 알림을 지원하지 않아요",
+  };
+
+  return (
+    <div className="max-w-2xl">
+      <PageHeader title="설정" />
+
+      <Card title="계정">
+        <div className="flex items-center gap-3 px-4 py-4">
+          {user && <Avatar name={user.name} url={user.avatarUrl} size={44} />}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold">{user?.name}</div>
+            <div className="truncate text-xs text-muted">
+              {user?.demo ? "로컬 체험 모드 · 이 브라우저에만 저장돼요" : `Google · ${user?.email}`}
+            </div>
+          </div>
+          <button type="button" className={btn.outline} onClick={() => void signOut()}>
+            {user?.demo ? "체험 종료" : "로그아웃"}
+          </button>
+        </div>
+        <Row
+          label="동기화"
+          desc={
+            user?.demo
+              ? "Supabase를 연결하면 모든 기기에서 실시간 동기화돼요."
+              : "Supabase Realtime으로 휴대폰·PC 간 실시간 동기화 중"
+          }
+        >
+          <span className={cx("inline-flex items-center gap-1.5 text-xs font-medium", user?.demo ? "text-amber-500" : "text-emerald-500")}>
+            <span className={cx("h-2 w-2 rounded-full", user?.demo ? "bg-amber-500" : "bg-emerald-500")} />
+            {user?.demo ? "로컬" : "연결됨"}
+          </span>
+        </Row>
+        <Row label="데이터" desc={`목표 ${data.goals.length} · 할 일 ${data.items.filter((i) => i.kind === "todo").length} · 습관 ${data.items.filter((i) => i.kind === "habit").length}`} />
+      </Card>
+
+      <Card title="알림">
+        <Row label="브라우저 알림 권한" desc={permLabel[perm]}>
+          {perm === "default" && (
+            <button type="button" className={btn.primary} onClick={requestPermission}>
+              알림 허용
+            </button>
+          )}
+        </Row>
+        <Row label="시스템 알림 사용" desc="끄면 앱 안 알림(배너)만 표시돼요">
+          <Switch checked={settings.notifications} onChange={(v) => update({ notifications: v })} label="시스템 알림" />
+        </Row>
+        <Row label="알림 테스트">
+          <button type="button" className={btn.outline} onClick={testNotification}>
+            보내기
+          </button>
+        </Row>
+        <div className="px-4 py-3 text-xs leading-relaxed text-muted">
+          알림은 앱(또는 브라우저 탭)이 열려 있거나 백그라운드에서 실행 중일 때 설정한 시간에 표시돼요. 앱을
+          완전히 종료하면 다음에 열 때 15분 이내에 놓친 알림이 표시됩니다.
+        </div>
+      </Card>
+
+      <Card title="화면">
+        <Row label="테마">
+          <Segmented<ThemeMode>
+            size="sm"
+            value={settings.theme}
+            onChange={(v) => update({ theme: v })}
+            options={[
+              { value: "system", label: "시스템" },
+              { value: "light", label: "라이트" },
+              { value: "dark", label: "다크" },
+            ]}
+          />
+        </Row>
+        <Row label="오늘 탭 기본 정렬">
+          <Segmented<TodaySort>
+            size="sm"
+            value={settings.todaySort}
+            onChange={(v) => update({ todaySort: v })}
+            options={[
+              { value: "time", label: "시간순" },
+              { value: "goal", label: "목표별" },
+            ]}
+          />
+        </Row>
+        <Row label="캘린더 기본 보기">
+          <Segmented<CalendarView>
+            size="sm"
+            value={settings.calendarView}
+            onChange={(v) => update({ calendarView: v })}
+            options={[
+              { value: "day", label: "일" },
+              { value: "week", label: "주" },
+              { value: "month", label: "월" },
+            ]}
+          />
+        </Row>
+        <Row label="한 주의 시작">
+          <Segmented<"0" | "1">
+            size="sm"
+            value={String(settings.weekStart) as "0" | "1"}
+            onChange={(v) => update({ weekStart: Number(v) as 0 | 1 })}
+            options={[
+              { value: "0", label: "일요일" },
+              { value: "1", label: "월요일" },
+            ]}
+          />
+        </Row>
+        <Row label="완료한 항목 표시" desc="오늘 탭에서 완료한 항목을 보여줘요">
+          <Switch checked={settings.showCompleted} onChange={(v) => update({ showCompleted: v })} label="완료 항목 표시" />
+        </Row>
+      </Card>
+
+      <Card title="앱 설치 (PWA)">
+        <Row
+          label={standalone ? "앱으로 실행 중이에요 ✓" : "홈 화면에 설치"}
+          desc={standalone ? "설치된 앱에서 사용 중이에요." : "설치하면 일반 앱처럼 전체 화면으로 빠르게 열 수 있어요."}
+        >
+          {canInstall && !standalone && (
+            <button type="button" className={btn.primary} onClick={() => void promptInstall()}>
+              지금 설치
+            </button>
+          )}
+        </Row>
+        <div className="space-y-4 px-4 py-4 text-sm">
+          <div>
+            <div className="mb-1.5 font-semibold">📱 Android (Chrome)</div>
+            <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed text-muted">
+              <li>Chrome으로 이 사이트(배포된 https 주소)에 접속해 Google로 로그인해요.</li>
+              <li>오른쪽 위 <b>⋮ 메뉴</b>를 눌러요.</li>
+              <li><b>‘홈 화면에 추가’</b> 또는 <b>‘앱 설치’</b>를 선택해요.</li>
+              <li><b>설치</b>를 누르면 홈 화면에 아이콘이 생겨요.</li>
+              <li>처음 실행할 때 알림 권한을 <b>허용</b>해 주세요.</li>
+            </ol>
+          </div>
+          <div>
+            <div className="mb-1.5 font-semibold">💻 PC (Chrome / Edge)</div>
+            <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed text-muted">
+              <li>주소창 오른쪽의 <b>설치 아이콘(⊕ 모니터 모양)</b>을 클릭해요.</li>
+              <li>또는 메뉴 → <b>‘앱으로 설치’ / ‘이 사이트를 앱으로 설치’</b>를 선택해요.</li>
+              <li>같은 Google 계정으로 로그인하면 휴대폰과 실시간으로 동기화돼요.</li>
+            </ol>
+          </div>
+          <div>
+            <div className="mb-1.5 font-semibold">🍎 iPhone (Safari)</div>
+            <p className="text-xs leading-relaxed text-muted">
+              공유 버튼 → <b>‘홈 화면에 추가’</b>. (iOS 16.4 이상에서 설치된 앱의 알림을 지원해요.)
+            </p>
+          </div>
+        </div>
+      </Card>
+
+      <p className="px-1 pb-4 text-center text-[11px] text-muted">목표 · 할 일 · 습관 · v1.0</p>
+    </div>
+  );
+}

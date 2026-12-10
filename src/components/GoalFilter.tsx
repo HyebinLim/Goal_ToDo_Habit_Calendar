@@ -1,0 +1,38 @@
+"use client";
+
+import { useData } from "./providers/DataProvider";
+import { GoalDot, cx } from "./ui";
+
+/** Horizontal chip row: "전체", each goal, "목표 없음". value: "all" | goal id | "none" */
+export function GoalFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { data } = useData();
+  const goals = data.goals.filter((g) => !g.archived);
+  const chip = (key: string, label: string, color?: string) => (
+    <button
+      key={key}
+      type="button"
+      onClick={() => onChange(key)}
+      className={cx(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition",
+        value === key ? "bg-fg text-bg ring-fg" : "bg-surface text-muted ring-line hover:text-fg",
+      )}
+    >
+      {color && <GoalDot color={color} size={7} />}
+      {label}
+    </button>
+  );
+  if (goals.length === 0) return null;
+  return (
+    <div className="no-scrollbar -mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+      {chip("all", "전체")}
+      {goals.map((g) => chip(g.id, g.title, g.color))}
+      {chip("none", "목표 없음", "var(--line)")}
+    </div>
+  );
+}
+
+export function matchesGoal(goalId: string | null, filter: string) {
+  if (filter === "all") return true;
+  if (filter === "none") return !goalId;
+  return goalId === filter;
+}

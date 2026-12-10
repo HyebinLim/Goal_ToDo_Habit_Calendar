@@ -1,0 +1,257 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { AppData, Completion, Goal, Item, Override } from "./types";
+import { normTime } from "./date";
+
+export interface Repo {
+  load(): Promise<AppData>;
+  upsertGoal(goal: Goal): Promise<void>;
+  deleteGoal(id: string): Promise<void>;
+  upsertItem(item: Item): Promise<void>;
+  deleteItem(id: string): Promise<void>;
+  setCompletion(itemId: string, date: string, done: boolean): Promise<void>;
+  upsertOverride(o: Override): Promise<void>;
+  deleteOverride(itemId: string, fromDate: string): Promise<void>;
+  /** Calls `onChange` whenever data changes elsewhere (other devices/tabs). */
+  subscribe(onChange: () => void): () => void;
+}
+
+const EMPTY: AppData = { goals: [], items: [], completions: [], overrides: [] };
+
+function normalizeItem(row: Record<string, unknown>): Item {
+  const r = row as unknown as Item;
+  return {
+    ...r,
+    note: r.note ?? null,
+    goal_id: r.goal_id ?? null,
+    end_date: r.end_date ?? null,
+    recur_days: (r.recur_days ?? []).map(Number),
+    start_time: normTime(r.start_time),
+    end_time: normTime(r.end_time),
+    reminder_time: normTime(r.reminder_time),
+  };
+}
+
+function itemPayload(item: Item, userId: string) {
+  return {
+    id: item.id,
+    user_id: userId,
+    kind: item.kind,
+    title: item.title,
+    note: item.note,
+    goal_id: item.goal_id,
+    date: item.date,
+    recurrence: item.recurrence,
+    recur_days: item.recur_days,
+    end_date: item.end_date,
+    start_time: item.start_time,
+    end_time: item.end_time,
+    reminder_time: item.reminder_time,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Supabase (PostgreSQL + Realtime)                                    */
+/* ------------------------------------------------------------------ */
+
+export class SupabaseRepo implements Repo {
+  constructor(
+    private sb: SupabaseClient,
+    private userId: string,
+  ) {}
+
+  private check(error: { message: string } | null) {
+    if (error) throw new Error(error.message);
+  }
+
+  async load(): Promise<AppData> {
+    const since = new Date();
+    since.setDate(since.getDate() - 400);
+    const sinceKey = since.toISOString().slice(0, 10);
+    const [g, i, c, o] = await Promise.all([
+      this.sb.from("goals").select("*").order("created_at"),
+      this.sb.from("items").select("*").order("created_at"),
+      this.sb.from("completions").select("item_id,date").gte("date", sinceKey),
+      this.sb.from("overrides").select("item_id,from_date,to_date"),
+    ]);
+    this.check(g.error);
+    this.check(i.error);
+    this.check(c.error);
+    this.check(o.error);
+    return {
+      goals: (g.data ?? []) as Goal[],
+      items: (i.data ?? []).map(normalizeItem),
+      completions: (c.data ?? []) as Completion[],
+      overrides: (o.data ?? []) as Override[],
+    };
+  }
+
+  async upsertGoal(goal: Goal) {
+    const { error } = await this.sb.from("goals").upsert({
+      id: goal.id,
+      user_id: this.userId,
+      title: goal.title,
+      description: goal.description,
+      color: goal.color,
+      target_date: goal.target_date,
+      archived: goal.archived,
+    });
+    this.check(error);
+  }
+
+  async deleteGoal(id: string) {
+    const { error } = await this.sb.from("goals").delete().eq("id", id);
+    this.check(error);
+  }
+
+  async upsertItem(item: Item) {
+    const { error } = await this.sb.from("items").upsert(itemPayload(item, this.userId));
+    this.check(error);
+  }
+
+  async deleteItem(id: string) {
+    const { error } = await this.sb.from("items").delete().eq("id", id);
+    this.check(error);
+  }
+
+  async setCompletion(itemId: string, date: string, done: boolean) {
+    if (done) {
+      const { error } = await this.sb
+        .from("completions")
+        .upsert({ item_id: itemId, date, user_id: this.userId });
+      this.check(error);
+    } else {
+      const { error } = await this.sb
+        .from("completions")
+        .delete()
+        .eq("item_id", itemId)
+        .eq("date", date);
+      this.check(error);
+    }
+  }
+
+  async upsertOverride(o: Override) {
+    const { error } = await this.sb.from("overrides").upsert({ ...o, user_id: this.userId });
+    this.check(error);
+  }
+
+  async deleteOverride(itemId: string, fromDate: string) {
+    const { error } = await this.sb
+      .from("overrides")
+      .delete()
+      .eq("item_id", itemId)
+      .eq("from_date", fromDate);
+    this.check(error);
+  }
+
+  subscribe(onChange: () => void) {
+    const channel = this.sb.channel(`sync-${this.userId}`);
+    for (const table of ["goals", "items", "completions", "overrides"]) {
+      channel.on(
+        "postgres_changes",
+        { event: "*", schema: "public", table, filter: `user_id=eq.${this.userId}` },
+        () => onChange(),
+      );
+    }
+    channel.subscribe();
+    return () => {
+      void this.sb.removeChannel(channel);
+    };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Local demo mode (localStorage) – used when Supabase isn't set up     */
+/* ------------------------------------------------------------------ */
+
+const LOCAL_KEY = "gthc:demo-data";
+
+export class LocalRepo implements Repo {
+  private read(): AppData {
+    try {
+      const raw = localStorage.getItem(LOCAL_KEY);
+      return raw ? { ...EMPTY, ...JSON.parse(raw) } : { ...EMPTY };
+    } catch {
+      return { ...EMPTY };
+    }
+  }
+
+  private write(data: AppData) {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(data));
+  }
+
+  private mutate(fn: (d: AppData) => AppData) {
+    this.write(fn(this.read()));
+  }
+
+  async load() {
+    return this.read();
+  }
+
+  async upsertGoal(goal: Goal) {
+    this.mutate((d) => ({
+      ...d,
+      goals: d.goals.some((g) => g.id === goal.id)
+        ? d.goals.map((g) => (g.id === goal.id ? goal : g))
+        : [...d.goals, goal],
+    }));
+  }
+
+  async deleteGoal(id: string) {
+    this.mutate((d) => ({
+      ...d,
+      goals: d.goals.filter((g) => g.id !== id),
+      items: d.items.map((i) => (i.goal_id === id ? { ...i, goal_id: null } : i)),
+    }));
+  }
+
+  async upsertItem(item: Item) {
+    this.mutate((d) => ({
+      ...d,
+      items: d.items.some((i) => i.id === item.id)
+        ? d.items.map((i) => (i.id === item.id ? item : i))
+        : [...d.items, item],
+    }));
+  }
+
+  async deleteItem(id: string) {
+    this.mutate((d) => ({
+      ...d,
+      items: d.items.filter((i) => i.id !== id),
+      completions: d.completions.filter((c) => c.item_id !== id),
+      overrides: d.overrides.filter((o) => o.item_id !== id),
+    }));
+  }
+
+  async setCompletion(itemId: string, date: string, done: boolean) {
+    this.mutate((d) => {
+      const rest = d.completions.filter((c) => !(c.item_id === itemId && c.date === date));
+      return { ...d, completions: done ? [...rest, { item_id: itemId, date }] : rest };
+    });
+  }
+
+  async upsertOverride(o: Override) {
+    this.mutate((d) => ({
+      ...d,
+      overrides: [
+        ...d.overrides.filter((x) => !(x.item_id === o.item_id && x.from_date === o.from_date)),
+        o,
+      ],
+    }));
+  }
+
+  async deleteOverride(itemId: string, fromDate: string) {
+    this.mutate((d) => ({
+      ...d,
+      overrides: d.overrides.filter((x) => !(x.item_id === itemId && x.from_date === fromDate)),
+    }));
+  }
+
+  subscribe(onChange: () => void) {
+    // Sync between tabs of the same browser.
+    const handler = (e: StorageEvent) => {
+      if (e.key === LOCAL_KEY) onChange();
+    };
+    window.addEventListener("storage", handler);
+    return () => window.removeEventListener("storage", handler);
+  }
+}

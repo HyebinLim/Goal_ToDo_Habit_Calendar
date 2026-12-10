@@ -1,0 +1,64 @@
+export type ItemKind = "todo" | "habit";
+
+export type Recurrence =
+  | "none"
+  | "daily"
+  | "weekdays"
+  | "custom"
+  | "weekly"
+  | "monthly";
+
+export interface Goal {
+  id: string;
+  user_id?: string;
+  title: string;
+  description: string | null;
+  color: string;
+  target_date: string | null; // YYYY-MM-DD
+  archived: boolean;
+  created_at?: string;
+}
+
+export interface Item {
+  id: string;
+  user_id?: string;
+  kind: ItemKind;
+  title: string;
+  note: string | null;
+  goal_id: string | null;
+  date: string; // YYYY-MM-DD (due date, or start date for recurring)
+  recurrence: Recurrence;
+  recur_days: number[]; // 0=Sun..6=Sat, used when recurrence === "custom"
+  end_date: string | null; // last day for recurring items
+  start_time: string | null; // HH:MM
+  end_time: string | null; // HH:MM
+  reminder_time: string | null; // HH:MM
+  created_at?: string;
+}
+
+export interface Completion {
+  item_id: string;
+  date: string;
+}
+
+/** Moves a single occurrence of a recurring item to another date. */
+export interface Override {
+  item_id: string;
+  from_date: string;
+  to_date: string;
+}
+
+/** A concrete instance of an item on a specific date. */
+export interface Occurrence {
+  item: Item;
+  date: string; // the date it is shown on
+  origin: string; // the date the recurrence rule produced (== date unless postponed)
+  done: boolean;
+}
+
+export interface AppData {
+  goals: Goal[];
+  items: Item[];
+  completions: Completion[];
+  overrides: Override[];
+}
