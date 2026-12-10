@@ -32,7 +32,7 @@ export default function TodayPage() {
   const { openItem } = useEditor();
   const today = todayKey();
 
-  const occurrences = useMemo(() => occurrencesOn(today).sort(byTime), [occurrencesOn, today]);
+  const occurrences = useMemo(() => occurrencesOn(today).sort((a, b) => Number(a.done) - Number(b.done) || byTime(a, b)), [occurrencesOn, today]);
 
   const overdue = useMemo(
     () =>

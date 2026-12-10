@@ -52,9 +52,21 @@ function GoalCard({ goal }: { goal: Goal }) {
   const s = computeStats(goal, data.items, index, today);
   const dday = goal.target_date ? diffDays(goal.target_date, today) : null;
 
+  const lineDate = (i: Item) => (i.recurrence === "none" ? i.date : (nextOccurrence(i, index, today) ?? today));
+  const lineDone = (i: Item) => index.done.has(`${i.id}|${lineDate(i)}`);
+  const lineTime = (i: Item) => i.start_time ?? i.reminder_time ?? "99";
+  // Undone first, completed at the bottom; each half by date, then time.
+  const ordered = (list: Item[]) =>
+    [...list].sort(
+      (a, b) =>
+        Number(lineDone(a)) - Number(lineDone(b)) ||
+        lineDate(a).localeCompare(lineDate(b)) ||
+        lineTime(a).localeCompare(lineTime(b)),
+    );
+
   const itemLine = (i: Item) => {
-    const date = i.recurrence === "none" ? i.date : (nextOccurrence(i, index, today) ?? today);
-    const done = index.done.has(`${i.id}|${date}`);
+    const date = lineDate(i);
+    const done = lineDone(i);
     return (
       <li key={i.id} className="flex items-center gap-3 py-1.5">
         <CheckCircle checked={done} color={goal.color} size={18} onChange={(v) => void setDone(i.id, date, v)} />
@@ -146,13 +158,13 @@ function GoalCard({ goal }: { goal: Goal }) {
             {s.todos.length > 0 && (
               <div>
                 <div className="mb-1 text-[11px] font-semibold text-muted">할 일</div>
-                <ul>{s.todos.map(itemLine)}</ul>
+                <ul>{ordered(s.todos).map(itemLine)}</ul>
               </div>
             )}
             {s.habits.length > 0 && (
               <div>
                 <div className="mb-1 text-[11px] font-semibold text-muted">습관</div>
-                <ul>{s.habits.map(itemLine)}</ul>
+                <ul>{ordered(s.habits).map(itemLine)}</ul>
               </div>
             )}
           </div>

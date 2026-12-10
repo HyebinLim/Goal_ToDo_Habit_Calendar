@@ -42,7 +42,8 @@ export default function TodosPage() {
         if (next) out.push({ item, date: next, origin: next, done: index.done.has(`${item.id}|${next}`) });
       }
     }
-    return out.sort((a, b) => a.date.localeCompare(b.date) || (a.item.start_time ?? "99").localeCompare(b.item.start_time ?? "99"));
+    const t = (e: Entry) => e.item.start_time ?? e.item.reminder_time ?? "99";
+    return out.sort((a, b) => a.date.localeCompare(b.date) || t(a).localeCompare(t(b)));
   }, [data.items, index, goalFilter, today]);
 
   const open = entries.filter((e) => !e.done);
@@ -50,7 +51,8 @@ export default function TodosPage() {
   const doneRecurringToday = entries.filter((e) => e.done && e.item.recurrence !== "none");
 
   const sections = useMemo(() => {
-    const active = [...open, ...doneRecurringToday];
+    // Completed entries sink to the bottom of each section; the stable sort keeps date/time order within each half.
+    const active = [...open, ...doneRecurringToday].sort((a, b) => Number(a.done) - Number(b.done));
     if (group === "date") {
       const week = addDays(today, 7);
       const s = [

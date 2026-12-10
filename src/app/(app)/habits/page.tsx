@@ -65,8 +65,16 @@ export default function HabitsPage() {
   const finished = habits.filter(ended);
 
   const sections = (() => {
+    const isDoneToday = (h: Item) => {
+      const occ = todayOcc.get(h.id);
+      return occ ? index.done.has(`${h.id}|${occ.date}`) : false;
+    };
+    const time = (h: Item) => h.start_time ?? h.reminder_time ?? "99";
+    // Habits already completed today go to the bottom; everything else stays in time order.
     const sortFn = (a: Item, b: Item) =>
-      Number(todayOcc.has(b.id)) - Number(todayOcc.has(a.id)) || (a.start_time ?? "99").localeCompare(b.start_time ?? "99");
+      Number(isDoneToday(a)) - Number(isDoneToday(b)) ||
+      Number(todayOcc.has(b.id)) - Number(todayOcc.has(a.id)) ||
+      time(a).localeCompare(time(b));
     if (group === "all") {
       return [
         { key: "today", title: "오늘 할 습관", color: undefined as string | undefined, list: active.filter((h) => todayOcc.has(h.id)).sort(sortFn) },

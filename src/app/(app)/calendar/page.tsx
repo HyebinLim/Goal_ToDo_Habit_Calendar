@@ -530,7 +530,9 @@ function MonthView({
   const cells = rangeKeys(gridStart, 42);
   const weekdayOrder = Array.from({ length: 7 }, (_, i) => (i + weekStart) % 7);
   const selected = getOcc(cursor).sort(
-    (a, b) => (timeToMinutes(a.item.start_time) ?? 9999) - (timeToMinutes(b.item.start_time) ?? 9999),
+    (a, b) =>
+      Number(a.done) - Number(b.done) ||
+      (timeToMinutes(a.item.start_time) ?? 9999) - (timeToMinutes(b.item.start_time) ?? 9999),
   );
 
   return (
