@@ -47,7 +47,7 @@ git add . && git commit -m "Initial app" && git push
 - The in-app **설정 → 앱 설치** section has the same guide plus an install button.
 
 ## Google Calendar sync (Android widget)
-설정 → **구글 캘린더 연동 · 위젯** → *구독 주소 만들기* creates a private iCal feed (`/api/calendar/<token>.ics`) with all todos & habits (from 30 days ago to 120 days ahead). Subscribe to it in Google Calendar and use Google Calendar's Android widgets. The feed is read-only, and Google refreshes subscribed calendars only every few hours.
+설정 → **구글 캘린더 연동 · 위젯** → *구독 주소 만들기* creates a private iCal feed (`/api/calendar/<token>.ics`) with all todos & habits. Recurring items are sent as repeat rules (RRULE), so they show for their whole lifetime with no date range limit; ✅ completion marks cover the last 365 days. Subscribe to it in Google Calendar and use Google Calendar's Android widgets. The feed is read-only, and Google refreshes subscribed calendars only every few hours.
 
 ## Notes
 - Reminders fire while the app or tab is open or running in the background. A missed reminder still fires if you open the app within 15 minutes. True server push with the app fully closed would need Web Push (VAPID) and a scheduled job. That is not included.

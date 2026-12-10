@@ -201,7 +201,7 @@ language sql stable security definer set search_path = public as $$
     'completions', coalesce((
       select json_agg(json_build_object('item_id', c.item_id, 'date', c.date))
       from public.completions c
-      where c.user_id = (select user_id from f) and c.date >= current_date - 60), '[]'::json),
+      where c.user_id = (select user_id from f) and c.date >= current_date - 366), '[]'::json),
     'overrides', coalesce((
       select json_agg(json_build_object('item_id', o.item_id, 'from_date', o.from_date, 'to_date', o.to_date))
       from public.overrides o where o.user_id = (select user_id from f)), '[]'::json)

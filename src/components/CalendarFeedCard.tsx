@@ -98,7 +98,8 @@ export function CalendarFeedCard() {
     <div className="space-y-3 px-4 py-4">
       <p className="text-xs leading-relaxed text-muted">
         할 일과 습관을 구글 캘린더에 표시해요. 휴대폰의 <b>구글 캘린더 위젯</b>(일정 목록·월간 달력)으로 홈
-        화면에서 바로 볼 수 있어요. 지난 30일부터 앞으로 120일까지의 일정이 들어가요.
+        화면에서 바로 볼 수 있어요. 반복 일정은 시작일부터 끝까지 기간 제한 없이 표시되고, 완료(✅) 표시는
+        최근 1년치가 들어가요.
       </p>
 
       {loading ? (

@@ -1,10 +1,13 @@
 import type { AppData, Item } from "./types";
-import { addDays, minutesToTime, timeToMinutes } from "./date";
-import { buildIndex, occurrencesOn, recurrenceText } from "./recurrence";
+import { addDays, dayOfWeek, fromKey, minutesToTime, timeToMinutes } from "./date";
+import { recurrenceText, ruleOccurs } from "./recurrence";
 
-/** Days of history / future included in the feed. */
-export const FEED_PAST_DAYS = 30;
-export const FEED_FUTURE_DAYS = 120;
+/**
+ * How far back ✅ marks are written. Recurring items themselves are sent as
+ * repeat rules (RRULE), so they appear for their whole lifetime with no range
+ * limit; only the per-day "done" exceptions are bounded to keep the feed small.
+ */
+export const DONE_HISTORY_DAYS = 365;
 
 /** "YYYY-MM-DD" for "now" in an IANA time zone (server runs in UTC). */
 export function todayInZone(timeZone: string): string {
@@ -20,8 +23,39 @@ export function todayInZone(timeZone: string): string {
   }
 }
 
+/** UTC instant for a wall-clock date/time in `timeZone`. */
+function zonedToUtc(dateKey: string, hhmm: string, timeZone: string): Date {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const [hh, mm] = hhmm.split(":").map(Number);
+  const guess = Date.UTC(y, m - 1, d, hh, mm, 59);
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        hourCycle: "h23",
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        hour: "numeric",
+        minute: "numeric",
+        second: "numeric",
+      })
+        .formatToParts(new Date(guess))
+        .map((p) => [p.type, p.value]),
+    );
+    const asLocal = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+    return new Date(guess - (asLocal - guess));
+  } catch {
+    return new Date(guess);
+  }
+}
+
 function escapeText(s: string): string {
-  return s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  return s
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\r?\n/g, "\\n");
 }
 
 /** Fold lines longer than 75 octets (RFC 5545 §3.1) without splitting UTF-8 characters. */
@@ -48,9 +82,46 @@ function fold(line: string): string {
 
 const compactDate = (key: string) => key.replace(/-/g, "");
 const compactTime = (hhmm: string) => `${hhmm.replace(":", "")}00`;
+const utcStamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 
-function utcStamp(d = new Date()): string {
-  return d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+const BYDAY = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+
+/** RRULE matching `ruleOccurs` in recurrence.ts (null for one-off items). */
+function rrule(item: Item, timeZone: string): string | null {
+  let rule: string;
+  switch (item.recurrence) {
+    case "none":
+      return null;
+    case "daily":
+      rule = "FREQ=DAILY";
+      break;
+    case "weekdays":
+      rule = "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR";
+      break;
+    case "custom":
+      if (item.recur_days.length === 0) return null;
+      rule = `FREQ=WEEKLY;BYDAY=${[...item.recur_days].sort().map((d) => BYDAY[d]).join(",")}`;
+      break;
+    case "weekly":
+      rule = `FREQ=WEEKLY;BYDAY=${BYDAY[dayOfWeek(item.date)]}`;
+      break;
+    case "monthly": {
+      const day = fromKey(item.date).getDate();
+      // Day 29–31: fall back to the month's last day in shorter months (as the app does).
+      rule =
+        day <= 28
+          ? `FREQ=MONTHLY;BYMONTHDAY=${day}`
+          : `FREQ=MONTHLY;BYMONTHDAY=${Array.from({ length: day - 27 }, (_, i) => 28 + i).join(",")};BYSETPOS=-1`;
+      break;
+    }
+  }
+  if (item.end_date) {
+    // Timed events need UNTIL in UTC; all-day events use a plain date.
+    rule += item.start_time
+      ? `;UNTIL=${utcStamp(zonedToUtc(item.end_date, "23:59", timeZone))}`
+      : `;UNTIL=${compactDate(item.end_date)}`;
+  }
+  return rule;
 }
 
 export interface FeedOptions {
@@ -64,10 +135,11 @@ export function buildIcs(
   goalTitles: Map<string, string>,
   { timeZone, appUrl, calendarName = "목표 · 할 일 · 습관" }: FeedOptions,
 ): string {
-  const index = buildIndex(data);
   const today = todayInZone(timeZone);
-  const stamp = utcStamp();
-  const lines: string[] = [
+  const historyStart = addDays(today, -DONE_HISTORY_DAYS);
+  const stamp = utcStamp(new Date());
+  const done = new Set(data.completions.map((c) => `${c.item_id}|${c.date}`));
+  const out: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//goal-todo-habit//KO",
@@ -79,39 +151,83 @@ export function buildIcs(
     "X-PUBLISHED-TTL:PT1H",
   ];
 
-  const describe = (item: Item) => {
+  for (const item of data.items) {
+    const uid = `${item.id}@goal-todo-habit`;
+    const start = timeToMinutes(item.start_time);
+    const timed = start !== null;
+    const end = timed ? (timeToMinutes(item.end_time) ?? Math.min(start + 30, 24 * 60 - 1)) : 0;
+
+    const when = (date: string, prop: "DTSTART" | "DTEND" | "RECURRENCE-ID") => {
+      if (timed) {
+        const t = prop === "DTEND" ? end : start;
+        return `${prop};TZID=${timeZone}:${compactDate(date)}T${compactTime(minutesToTime(t))}`;
+      }
+      return `${prop};VALUE=DATE:${compactDate(prop === "DTEND" ? addDays(date, 1) : date)}`;
+    };
+
+    const title = (isDone: boolean) =>
+      escapeText((isDone ? "✅ " : item.kind === "habit" ? "🔁 " : "") + item.title);
+
     const parts = [item.kind === "todo" ? "할 일" : "습관"];
     if (item.goal_id && goalTitles.has(item.goal_id)) parts.push(`목표: ${goalTitles.get(item.goal_id)}`);
     if (item.recurrence !== "none") parts.push(`반복: ${recurrenceText(item)}`);
-    return [parts.join(" · "), item.note ?? "", `${appUrl}/`].filter(Boolean).join("\n");
-  };
+    const description = escapeText([parts.join(" · "), item.note ?? "", `${appUrl}/`].filter(Boolean).join("\n"));
 
-  for (let i = -FEED_PAST_DAYS; i <= FEED_FUTURE_DAYS; i++) {
-    const date = addDays(today, i);
-    for (const occ of occurrencesOn(data, index, date)) {
-      const { item } = occ;
-      const prefix = occ.done ? "✅ " : item.kind === "habit" ? "🔁 " : "";
-      lines.push("BEGIN:VEVENT");
-      // Keyed by the rule date, so a postponed occurrence moves instead of duplicating.
-      lines.push(`UID:${item.id}-${compactDate(occ.origin)}@goal-todo-habit`);
-      lines.push(`DTSTAMP:${stamp}`);
-      const start = timeToMinutes(item.start_time);
-      if (start !== null) {
-        const endMin = timeToMinutes(item.end_time) ?? Math.min(start + 30, 24 * 60 - 1);
-        lines.push(`DTSTART;TZID=${timeZone}:${compactDate(date)}T${compactTime(minutesToTime(start))}`);
-        lines.push(`DTEND;TZID=${timeZone}:${compactDate(date)}T${compactTime(minutesToTime(endMin))}`);
-      } else {
-        lines.push(`DTSTART;VALUE=DATE:${compactDate(date)}`);
-        lines.push(`DTEND;VALUE=DATE:${compactDate(addDays(date, 1))}`);
+    const event = (lines: string[]) => {
+      out.push(
+        "BEGIN:VEVENT",
+        `UID:${uid}`,
+        `DTSTAMP:${stamp}`,
+        ...lines,
+        `DESCRIPTION:${description}`,
+        `CATEGORIES:${item.kind === "todo" ? "할 일" : "습관"}`,
+        "TRANSP:TRANSPARENT", // don't mark the time as "busy"
+        "END:VEVENT",
+      );
+    };
+
+    const rule = rrule(item, timeZone);
+    if (!rule) {
+      event([when(item.date, "DTSTART"), when(item.date, "DTEND"), `SUMMARY:${title(done.has(`${item.id}|${item.date}`))}`]);
+      continue;
+    }
+
+    // The series starts on its first real occurrence: calendar apps always show
+    // DTSTART itself, even on a day the rule wouldn't produce (e.g. a Tuesday
+    // start for a Mon/Wed/Fri habit).
+    let first: string | null = null;
+    for (let d = item.date, i = 0; i < 400; i++, d = addDays(d, 1)) {
+      if (ruleOccurs(item, d)) {
+        first = d;
+        break;
       }
-      lines.push(`SUMMARY:${escapeText(prefix + item.title)}`);
-      lines.push(`DESCRIPTION:${escapeText(describe(item))}`);
-      lines.push(`CATEGORIES:${item.kind === "todo" ? "할 일" : "습관"}`);
-      lines.push("TRANSP:TRANSPARENT"); // don't mark the time as "busy"
-      lines.push("END:VEVENT");
+    }
+    if (!first) continue;
+
+    // The series itself: appears for the item's whole lifetime.
+    event([when(first, "DTSTART"), when(first, "DTEND"), `RRULE:${rule}`, `SUMMARY:${title(false)}`]);
+
+    // Postponed occurrences: move that one instance to its new date.
+    const moved = new Set<string>();
+    for (const o of data.overrides) {
+      if (o.item_id !== item.id || !ruleOccurs(item, o.from_date)) continue;
+      moved.add(o.from_date);
+      event([
+        when(o.from_date, "RECURRENCE-ID"),
+        when(o.to_date, "DTSTART"),
+        when(o.to_date, "DTEND"),
+        `SUMMARY:${title(done.has(`${item.id}|${o.to_date}`))}`,
+      ]);
+    }
+
+    // Completed occurrences (recent history): replace that instance with a ✅ title.
+    for (const c of data.completions) {
+      if (c.item_id !== item.id || c.date < historyStart || moved.has(c.date)) continue;
+      if (!ruleOccurs(item, c.date)) continue;
+      event([when(c.date, "RECURRENCE-ID"), when(c.date, "DTSTART"), when(c.date, "DTEND"), `SUMMARY:${title(true)}`]);
     }
   }
 
-  lines.push("END:VCALENDAR");
-  return lines.map(fold).join("\r\n") + "\r\n";
+  out.push("END:VCALENDAR");
+  return out.map(fold).join("\r\n") + "\r\n";
 }
