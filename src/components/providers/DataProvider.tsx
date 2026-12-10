@@ -36,6 +36,8 @@ interface DataCtx {
   removeGoal: (id: string) => Promise<void>;
   saveItem: (item: Item) => Promise<void>;
   removeItem: (id: string) => Promise<void>;
+  /** Insert or replace many items at once (used by imports). */
+  saveItems: (items: Item[]) => Promise<void>;
   setDone: (itemId: string, date: string, done: boolean) => Promise<void>;
   /** Move one occurrence (or a one-off item) to another date. */
   postpone: (occ: Pick<Occurrence, "item" | "date" | "origin">, toDate: string) => Promise<void>;
@@ -214,6 +216,18 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [run],
   );
 
+  const saveItems = useCallback(
+    (items: Item[]) =>
+      run(
+        (d) => {
+          const ids = new Set(items.map((i) => i.id));
+          return { ...d, items: [...d.items.filter((i) => !ids.has(i.id)), ...items] };
+        },
+        (r) => r.upsertItems(items),
+      ),
+    [run],
+  );
+
   const removeItem = useCallback(
     (id: string) =>
       run(
@@ -298,6 +312,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       removeGoal,
       saveItem,
       removeItem,
+      saveItems,
       setDone,
       postpone,
       reload,
@@ -313,6 +328,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       removeGoal,
       saveItem,
       removeItem,
+      saveItems,
       setDone,
       postpone,
       reload,

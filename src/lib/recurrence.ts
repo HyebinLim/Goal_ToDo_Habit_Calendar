@@ -1,5 +1,5 @@
 import type { AppData, Item, Occurrence, Override, Recurrence } from "./types";
-import { addDays, dayOfWeek, fromKey, WEEKDAYS_KO } from "./date";
+import { addDays, dayOfWeek, diffDays, fromKey, WEEKDAYS_KO } from "./date";
 
 export const RECURRENCE_LABELS: Record<Recurrence, string> = {
   none: "반복 안 함",
@@ -8,6 +8,7 @@ export const RECURRENCE_LABELS: Record<Recurrence, string> = {
   custom: "요일 지정",
   weekly: "매주",
   monthly: "매월",
+  interval: "N일마다",
 };
 
 export function recurrenceText(item: Item): string {
@@ -27,6 +28,8 @@ export function recurrenceText(item: Item): string {
       return `매주 ${WEEKDAYS_KO[dayOfWeek(item.date)]}요일`;
     case "monthly":
       return `매월 ${fromKey(item.date).getDate()}일`;
+    case "interval":
+      return `${item.recur_interval ?? 2}일마다`;
   }
 }
 
@@ -53,6 +56,8 @@ export function ruleOccurs(item: Item, date: string): boolean {
       const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
       return d.getDate() === Math.min(target, last);
     }
+    case "interval":
+      return diffDays(date, item.date) % Math.max(1, item.recur_interval ?? 1) === 0;
   }
 }
 

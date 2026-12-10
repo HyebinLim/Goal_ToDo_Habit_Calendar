@@ -7,6 +7,7 @@ export interface Repo {
   upsertGoal(goal: Goal): Promise<void>;
   deleteGoal(id: string): Promise<void>;
   upsertItem(item: Item): Promise<void>;
+  upsertItems(items: Item[]): Promise<void>;
   deleteItem(id: string): Promise<void>;
   setCompletion(itemId: string, date: string, done: boolean): Promise<void>;
   upsertOverride(o: Override): Promise<void>;
@@ -25,6 +26,7 @@ function normalizeItem(row: Record<string, unknown>): Item {
     goal_id: r.goal_id ?? null,
     end_date: r.end_date ?? null,
     recur_days: (r.recur_days ?? []).map(Number),
+    recur_interval: r.recur_interval == null ? null : Number(r.recur_interval),
     start_time: normTime(r.start_time),
     end_time: normTime(r.end_time),
     reminder_time: normTime(r.reminder_time),
@@ -42,6 +44,7 @@ function itemPayload(item: Item, userId: string) {
     date: item.date,
     recurrence: item.recurrence,
     recur_days: item.recur_days,
+    recur_interval: item.recur_interval,
     end_date: item.end_date,
     start_time: item.start_time,
     end_time: item.end_time,
@@ -110,6 +113,15 @@ export class SupabaseRepo implements Repo {
   async upsertItem(item: Item) {
     const { error } = await this.sb.from("items").upsert(itemPayload(item, this.userId));
     this.check(error);
+  }
+
+  async upsertItems(items: Item[]) {
+    for (let i = 0; i < items.length; i += 500) {
+      const { error } = await this.sb
+        .from("items")
+        .upsert(items.slice(i, i + 500).map((it) => itemPayload(it, this.userId)));
+      this.check(error);
+    }
   }
 
   async deleteItem(id: string) {
@@ -215,6 +227,13 @@ export class LocalRepo implements Repo {
         ? d.items.map((i) => (i.id === item.id ? item : i))
         : [...d.items, item],
     }));
+  }
+
+  async upsertItems(items: Item[]) {
+    this.mutate((d) => {
+      const ids = new Set(items.map((i) => i.id));
+      return { ...d, items: [...d.items.filter((i) => !ids.has(i.id)), ...items] };
+    });
   }
 
   async deleteItem(id: string) {

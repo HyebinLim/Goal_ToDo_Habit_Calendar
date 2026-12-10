@@ -34,8 +34,9 @@ create table if not exists public.items (
   goal_id       uuid references public.goals (id) on delete set null,
   date          date not null default current_date,      -- due date / recurrence start
   recurrence    text not null default 'none'
-                check (recurrence in ('none', 'daily', 'weekdays', 'custom', 'weekly', 'monthly')),
+                check (recurrence in ('none', 'daily', 'weekdays', 'custom', 'weekly', 'monthly', 'interval')),
   recur_days    smallint[] not null default '{}',         -- 0=Sun … 6=Sat (for 'custom')
+  recur_interval smallint check (recur_interval between 1 and 365), -- every N days (for 'interval')
   end_date      date,                                     -- optional end of recurrence
   start_time    time,                                     -- optional time span
   end_time      time,
@@ -45,6 +46,13 @@ create table if not exists public.items (
   constraint items_time_span check (end_time is null or start_time is null or end_time > start_time)
 );
 create index if not exists items_user_idx on public.items (user_id);
+
+-- Upgrades for databases created with an earlier version of this file.
+alter table public.items add column if not exists recur_interval smallint
+  check (recur_interval between 1 and 365);
+alter table public.items drop constraint if exists items_recurrence_check;
+alter table public.items add constraint items_recurrence_check
+  check (recurrence in ('none', 'daily', 'weekdays', 'custom', 'weekly', 'monthly', 'interval'));
 create index if not exists items_goal_idx on public.items (goal_id);
 
 -- ---------------------------------------------------------------------

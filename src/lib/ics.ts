@@ -105,6 +105,9 @@ function rrule(item: Item, timeZone: string): string | null {
     case "weekly":
       rule = `FREQ=WEEKLY;BYDAY=${BYDAY[dayOfWeek(item.date)]}`;
       break;
+    case "interval":
+      rule = `FREQ=DAILY;INTERVAL=${Math.max(1, item.recur_interval ?? 1)}`;
+      break;
     case "monthly": {
       const day = fromKey(item.date).getDate();
       // Day 29–31: fall back to the month's last day in shorter months (as the app does).

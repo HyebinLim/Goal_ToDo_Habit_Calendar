@@ -6,7 +6,8 @@ export type Recurrence =
   | "weekdays"
   | "custom"
   | "weekly"
-  | "monthly";
+  | "monthly"
+  | "interval";
 
 export interface Goal {
   id: string;
@@ -29,6 +30,7 @@ export interface Item {
   date: string; // YYYY-MM-DD (due date, or start date for recurring)
   recurrence: Recurrence;
   recur_days: number[]; // 0=Sun..6=Sat, used when recurrence === "custom"
+  recur_interval: number | null; // every N days, used when recurrence === "interval"
   end_date: string | null; // last day for recurring items
   start_time: string | null; // HH:MM
   end_time: string | null; // HH:MM

@@ -25,7 +25,7 @@ export interface ItemEditorRequest {
   defaults?: Partial<Item>;
 }
 
-const RECURRENCES: Recurrence[] = ["none", "daily", "weekdays", "custom", "weekly", "monthly"];
+const RECURRENCES: Recurrence[] = ["none", "daily", "weekdays", "custom", "weekly", "monthly", "interval"];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export function ItemModal({
@@ -52,6 +52,7 @@ export function ItemModal({
       date: today,
       recurrence: kind === "habit" ? "daily" : "none",
       recur_days: [],
+      recur_interval: null,
       end_date: null,
       start_time: null,
       end_time: null,
@@ -85,7 +86,12 @@ export function ItemModal({
       : null;
   const customError =
     form.recurrence === "custom" && form.recur_days.length === 0 ? "요일을 하나 이상 선택하세요" : null;
-  const canSave = form.title.trim().length > 0 && !timeError && !customError;
+  const intervalError =
+    form.recurrence === "interval" &&
+    !(Number.isInteger(form.recur_interval) && (form.recur_interval ?? 0) >= 2 && (form.recur_interval ?? 0) <= 365)
+      ? "2~365 사이의 숫자를 입력하세요"
+      : null;
+  const canSave = form.title.trim().length > 0 && !timeError && !customError && !intervalError;
 
   async function ensureNotificationPermission() {
     if (typeof Notification === "undefined") return;
@@ -105,6 +111,7 @@ export function ItemModal({
       title: form.title.trim(),
       note: form.note?.trim() ? form.note.trim() : null,
       recur_days: form.recurrence === "custom" ? form.recur_days : [],
+      recur_interval: form.recurrence === "interval" ? form.recur_interval : null,
       end_date: form.recurrence !== "none" && endDateOn ? form.end_date : null,
       start_time: timeOn ? form.start_time : null,
       end_time: timeOn && form.start_time ? form.end_time : null,
@@ -241,6 +248,7 @@ export function ItemModal({
                   setForm((f) => ({
                     ...f,
                     recurrence: r,
+                    recur_interval: r === "interval" && !f.recur_interval ? 2 : f.recur_interval,
                     recur_days:
                       r === "custom" && f.recur_days.length === 0
                         ? [dayOfWeek(f.date)]
@@ -286,6 +294,22 @@ export function ItemModal({
             </div>
           )}
           {customError && <p className="text-xs text-red-500">{customError}</p>}
+          {form.recurrence === "interval" && (
+            <div className="flex items-center gap-2 text-sm">
+              <span className="whitespace-nowrap text-muted">시작일부터</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={2}
+                max={365}
+                className={cx(inputCls, "!w-20 shrink-0 py-1.5 text-center")}
+                value={form.recur_interval ?? ""}
+                onChange={(e) => set("recur_interval", e.target.value === "" ? null : Number(e.target.value))}
+              />
+              <span className="whitespace-nowrap text-muted">일마다</span>
+            </div>
+          )}
+          {intervalError && <p className="text-xs text-red-500">{intervalError}</p>}
           {form.recurrence === "weekly" && (
             <p className="text-xs text-muted">
               시작일 요일 기준 · 매주 {WEEKDAYS_KO[dayOfWeek(form.date)]}요일
@@ -417,7 +441,7 @@ export function ItemModal({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                className={btn.outline}
+                className={cx(btn.outline, "whitespace-nowrap")}
                 onClick={() => handlePostpone(tomorrowTarget)}
               >
                 내일로 미루기
@@ -431,7 +455,7 @@ export function ItemModal({
                 />
                 <button
                   type="button"
-                  className={btn.outline}
+                  className={cx(btn.outline, "whitespace-nowrap")}
                   disabled={!customDate || customDate === occurrence.date}
                   onClick={() => handlePostpone(customDate)}
                 >
