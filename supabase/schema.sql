@@ -91,6 +91,15 @@ create trigger items_updated_at before update on public.items
   for each row execute function public.set_updated_at();
 
 -- ---------------------------------------------------------------------
+-- Table privileges for signed-in users (newer Supabase projects don't
+-- grant these automatically). RLS below still limits rows to their owner.
+-- ---------------------------------------------------------------------
+grant usage on schema public to authenticated;
+grant select, insert, update, delete
+  on public.goals, public.items, public.completions, public.overrides
+  to authenticated;
+
+-- ---------------------------------------------------------------------
 -- Row Level Security: every user only sees their own rows
 -- ---------------------------------------------------------------------
 alter table public.goals       enable row level security;

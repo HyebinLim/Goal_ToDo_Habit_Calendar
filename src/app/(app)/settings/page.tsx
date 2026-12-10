@@ -7,7 +7,6 @@ import {
   useSettings,
   type CalendarView,
   type ThemeMode,
-  type TodaySort,
 } from "@/components/providers/SettingsProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/AppShell";
@@ -136,17 +135,6 @@ export default function SettingsPage() {
               { value: "system", label: "시스템" },
               { value: "light", label: "라이트" },
               { value: "dark", label: "다크" },
-            ]}
-          />
-        </Row>
-        <Row label="오늘 탭 기본 정렬">
-          <Segmented<TodaySort>
-            size="sm"
-            value={settings.todaySort}
-            onChange={(v) => update({ todaySort: v })}
-            options={[
-              { value: "time", label: "시간순" },
-              { value: "goal", label: "목표별" },
             ]}
           />
         </Row>
