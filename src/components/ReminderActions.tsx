@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CompletionStatus } from "@/lib/types";
 import { addDays, formatKoreanDate, relativeLabel, todayKey } from "@/lib/date";
+import { countOf, targetOf } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
 import { Modal, btn, cx, inputCls } from "./ui";
@@ -44,7 +45,7 @@ function parse(raw: unknown): Request | null {
  * fail, or pick a date to postpone to.
  */
 export function ReminderActions() {
-  const { ready, data, setStatus, postpone, reload } = useData();
+  const { ready, data, index, setStatus, checkIn, postpone, reload } = useData();
   const toast = useToast();
   const [queue, setQueue] = useState<Request[]>([]);
   const [sheet, setSheet] = useState<ReminderRef | null>(null);
@@ -90,14 +91,18 @@ export function ReminderActions() {
       toast({ kind: "error", title: "항목을 찾지 못했어요", body: "삭제되었을 수 있어요." });
       return;
     }
-    if (next.action === "done" || next.action === "fail") {
-      const status: CompletionStatus = next.action === "done" ? "done" : "failed";
-      void setStatus(item.id, next.date, status);
-      toast({ kind: "info", title: status === "done" ? "완료로 기록했어요" : "실패로 기록했어요", body: item.title });
+    if (next.action === "done") {
+      void checkIn(item.id, next.date);
+      toast({ kind: "info", title: targetOf(item) > 1 ? "1회 기록했어요" : "완료로 기록했어요", body: item.title });
+      return;
+    }
+    if (next.action === "fail") {
+      void setStatus(item.id, next.date, "failed");
+      toast({ kind: "info", title: "실패로 기록했어요", body: item.title });
       return;
     }
     setSheet({ itemId: next.itemId, date: next.date, origin: next.origin });
-  }, [ready, queue, data.items, setStatus, toast]);
+  }, [ready, queue, data.items, setStatus, checkIn, toast]);
 
   const item = sheet ? data.items.find((i) => i.id === sheet.itemId) : undefined;
   return (
@@ -107,10 +112,20 @@ export function ReminderActions() {
           key={`${sheet.itemId}|${sheet.date}`}
           title={item.title}
           sheet={sheet}
+          doneLabel={
+            targetOf(item) > 1
+              ? `✅ +1회 (${Math.min(countOf(index, item, sheet.date) + 1, targetOf(item))}/${targetOf(item)})`
+              : "✅ 완료"
+          }
           onStatus={async (status) => {
             setSheet(null);
-            await setStatus(item.id, sheet.date, status);
-            toast({ kind: "info", title: status === "done" ? "완료로 기록했어요" : "실패로 기록했어요", body: item.title });
+            if (status === "done") await checkIn(item.id, sheet.date);
+            else await setStatus(item.id, sheet.date, status);
+            toast({
+              kind: "info",
+              title: status === "failed" ? "실패로 기록했어요" : targetOf(item) > 1 ? "1회 기록했어요" : "완료로 기록했어요",
+              body: item.title,
+            });
           }}
           onPostpone={async (to) => {
             setSheet(null);
@@ -125,11 +140,13 @@ export function ReminderActions() {
 
 function ReminderSheet({
   title,
+  doneLabel,
   sheet,
   onStatus,
   onPostpone,
 }: {
   title: string;
+  doneLabel: string;
   sheet: ReminderRef;
   onStatus: (s: CompletionStatus) => void;
   onPostpone: (to: string) => void;
@@ -151,7 +168,7 @@ function ReminderSheet({
 
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className={btn.primary} onClick={() => onStatus("done")}>
-          ✅ 완료
+          {doneLabel}
         </button>
         <button
           type="button"

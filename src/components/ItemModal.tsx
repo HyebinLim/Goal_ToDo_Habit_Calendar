@@ -13,11 +13,11 @@ import {
   todayKey,
   WEEKDAYS_KO,
 } from "@/lib/date";
-import { RECURRENCE_LABELS, nextOccurrence } from "@/lib/recurrence";
+import { INTERVAL_LIMITS, RECURRENCE_LABELS, nextOccurrence } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
 import { Field, GoalDot, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
-import { IconArrowRight, IconBell, IconClock, IconPlus, IconRepeat, IconTrash, IconX } from "./icons";
+import { IconArrowRight, IconBell, IconCheck, IconClock, IconPlus, IconRepeat, IconTrash, IconX } from "./icons";
 
 export interface ItemEditorRequest {
   item?: Item;
@@ -26,7 +26,7 @@ export interface ItemEditorRequest {
   defaults?: Partial<Item>;
 }
 
-const RECURRENCES: Recurrence[] = ["none", "daily", "weekdays", "custom", "weekly", "monthly", "interval"];
+const RECURRENCES: Recurrence[] = ["none", "daily", "weekdays", "custom", "weekly", "monthly", "interval", "weeks", "months"];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export function ItemModal({
@@ -54,6 +54,7 @@ export function ItemModal({
       recurrence: kind === "habit" ? "daily" : "none",
       recur_days: [],
       recur_interval: null,
+      target_count: null,
       end_date: null,
       start_time: null,
       end_time: null,
@@ -66,6 +67,7 @@ export function ItemModal({
   const [form, setForm] = useState<Item>(init);
   const [recurrenceTouched, setRecurrenceTouched] = useState(Boolean(editing));
   const [timeOn, setTimeOn] = useState(Boolean(init.start_time));
+  const [countOn, setCountOn] = useState(Boolean(init.target_count && init.target_count > 1));
   const [reminderOn, setReminderOn] = useState(init.reminder_times.length > 0);
   // Editable list of reminder times (may hold blanks while the user is typing).
   const [reminders, setReminders] = useState<string[]>(init.reminder_times);
@@ -90,12 +92,21 @@ export function ItemModal({
       : null;
   const customError =
     form.recurrence === "custom" && form.recur_days.length === 0 ? "요일을 하나 이상 선택하세요" : null;
+  const limits = INTERVAL_LIMITS[form.recurrence];
   const intervalError =
-    form.recurrence === "interval" &&
-    !(Number.isInteger(form.recur_interval) && (form.recur_interval ?? 0) >= 2 && (form.recur_interval ?? 0) <= 365)
-      ? "2~365 사이의 숫자를 입력하세요"
+    limits &&
+    !(
+      Number.isInteger(form.recur_interval) &&
+      (form.recur_interval ?? 0) >= limits.min &&
+      (form.recur_interval ?? 0) <= limits.max
+    )
+      ? `${limits.min}~${limits.max} 사이의 숫자를 입력하세요`
       : null;
-  const canSave = form.title.trim().length > 0 && !timeError && !customError && !intervalError;
+  const countError =
+    countOn && !(Number.isInteger(form.target_count) && (form.target_count ?? 0) >= 2 && (form.target_count ?? 0) <= 99)
+      ? "2~99 사이의 숫자를 입력하세요"
+      : null;
+  const canSave = form.title.trim().length > 0 && !timeError && !customError && !intervalError && !countError;
 
   async function ensureNotificationPermission() {
     if (typeof Notification === "undefined") return;
@@ -115,7 +126,8 @@ export function ItemModal({
       title: form.title.trim(),
       note: form.note?.trim() ? form.note.trim() : null,
       recur_days: form.recurrence === "custom" ? form.recur_days : [],
-      recur_interval: form.recurrence === "interval" ? form.recur_interval : null,
+      recur_interval: INTERVAL_LIMITS[form.recurrence] ? form.recur_interval : null,
+      target_count: countOn ? form.target_count : null,
       end_date: form.recurrence !== "none" && endDateOn ? form.end_date : null,
       start_time: timeOn ? form.start_time : null,
       end_time: timeOn && form.start_time ? form.end_time : null,
@@ -255,7 +267,11 @@ export function ItemModal({
                   setForm((f) => ({
                     ...f,
                     recurrence: r,
-                    recur_interval: r === "interval" && !f.recur_interval ? 2 : f.recur_interval,
+                    recur_interval:
+                      INTERVAL_LIMITS[r] &&
+                      !(f.recur_interval && f.recur_interval >= INTERVAL_LIMITS[r].min && f.recur_interval <= INTERVAL_LIMITS[r].max)
+                        ? 2
+                        : f.recur_interval,
                     recur_days:
                       r === "custom" && f.recur_days.length === 0
                         ? [dayOfWeek(f.date)]
@@ -301,19 +317,26 @@ export function ItemModal({
             </div>
           )}
           {customError && <p className="text-xs text-red-500">{customError}</p>}
-          {form.recurrence === "interval" && (
-            <div className="flex items-center gap-2 text-sm">
+          {limits && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="whitespace-nowrap text-muted">시작일부터</span>
               <input
                 type="number"
                 inputMode="numeric"
-                min={2}
-                max={365}
+                aria-label="반복 간격"
+                min={limits.min}
+                max={limits.max}
                 className={cx(inputCls, "!w-20 shrink-0 py-1.5 text-center")}
                 value={form.recur_interval ?? ""}
                 onChange={(e) => set("recur_interval", e.target.value === "" ? null : Number(e.target.value))}
               />
-              <span className="whitespace-nowrap text-muted">일마다</span>
+              <span className="whitespace-nowrap text-muted">{limits.unit}</span>
+              {form.recurrence === "weeks" && (
+                <span className="text-xs whitespace-nowrap text-muted">· {WEEKDAYS_KO[dayOfWeek(form.date)]}요일</span>
+              )}
+              {form.recurrence === "months" && (
+                <span className="text-xs whitespace-nowrap text-muted">· {Number(form.date.slice(8))}일</span>
+              )}
             </div>
           )}
           {intervalError && <p className="text-xs text-red-500">{intervalError}</p>}
@@ -404,6 +427,40 @@ export function ItemModal({
           {timeError && <p className="text-xs text-red-500">{timeError}</p>}
         </div>
 
+        {/* Target count */}
+        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <IconCheck width={17} height={17} className="text-muted" /> 횟수 목표
+            </div>
+            <Switch
+              checked={countOn}
+              label="횟수 목표"
+              onChange={(v) => {
+                setCountOn(v);
+                if (v && !form.target_count) set("target_count", Math.max(2, reminders.length));
+              }}
+            />
+          </div>
+          {countOn && (
+            <div className="flex items-center gap-2 text-sm">
+              <span className="whitespace-nowrap text-muted">하루에</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                aria-label="목표 횟수"
+                min={2}
+                max={99}
+                className={cx(inputCls, "!w-20 shrink-0 py-1.5 text-center")}
+                value={form.target_count ?? ""}
+                onChange={(e) => set("target_count", e.target.value === "" ? null : Number(e.target.value))}
+              />
+              <span className="whitespace-nowrap text-muted">번 채우면 완료</span>
+            </div>
+          )}
+          {countError && <p className="text-xs text-red-500">{countError}</p>}
+        </div>
+
         {/* Reminder */}
         <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
           <div className="flex items-center justify-between">
@@ -461,9 +518,6 @@ export function ItemModal({
                   <IconPlus width={14} height={14} /> 알림 시간 추가
                 </button>
               )}
-              <p className="text-[11px] text-muted">
-                알림을 펼치면 완료 · 실패 버튼이 있고, 알림을 누르면 미룰 날짜를 고를 수 있어요.
-              </p>
             </div>
           )}
         </div>

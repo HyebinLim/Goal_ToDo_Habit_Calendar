@@ -71,11 +71,12 @@ export function periodStats(
   return { scheduled, done, extra, bestStreak };
 }
 
-type CellState = "done" | "failed" | "missed" | "due" | "rest" | "future";
+type CellState = "done" | "partial" | "failed" | "missed" | "due" | "rest" | "future";
 
 function cellState(item: Item, index: DataIndex, d: string, today: string): CellState {
   if (index.done.has(`${item.id}|${d}`)) return "done";
   if (index.failed.has(`${item.id}|${d}`)) return "failed";
+  if (index.counts.get(`${item.id}|${d}`)) return "partial";
   if (d > today) return "future";
   if (!ruleOccurs(item, d)) return "rest";
   return d === today ? "due" : "missed";
@@ -177,6 +178,8 @@ function cellStyle(state: CellState, color: string): React.CSSProperties {
   switch (state) {
     case "done":
       return { background: color, color: "white" };
+    case "partial":
+      return { background: `color-mix(in srgb, ${color} 38%, var(--surface))`, color: "var(--fg)" };
     case "failed":
       return { background: "color-mix(in srgb, #ef4444 16%, var(--surface))", color: "#ef4444", boxShadow: "inset 0 0 0 1.5px #ef444499" };
     case "due":
@@ -193,6 +196,7 @@ function cellStyle(state: CellState, color: string): React.CSSProperties {
 const STATE_LABEL: Record<CellState, string> = {
   done: "완료",
   failed: "실패",
+  partial: "일부 달성",
   due: "오늘 예정",
   missed: "미완료",
   rest: "쉬는 날",
@@ -358,6 +362,8 @@ function YearHeatmap({
                     ? { background: color }
                     : state === "failed"
                       ? { background: "#ef4444b3" }
+                      : state === "partial"
+                        ? { background: `color-mix(in srgb, ${color} 45%, var(--surface-2))` }
                       : state === "missed"
                       ? { background: `color-mix(in srgb, ${color} 14%, var(--surface-2))` }
                       : state === "due"

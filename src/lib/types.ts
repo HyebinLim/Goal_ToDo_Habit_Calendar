@@ -7,7 +7,9 @@ export type Recurrence =
   | "custom"
   | "weekly"
   | "monthly"
-  | "interval";
+  | "interval"
+  | "weeks"
+  | "months";
 
 export interface Goal {
   id: string;
@@ -34,6 +36,8 @@ export interface Item {
   end_date: string | null; // last day for recurring items
   start_time: string | null; // HH:MM
   end_time: string | null; // HH:MM
+  /** Optional: how many check-ins on a day count as complete (2+). null = one check. */
+  target_count: number | null;
   /** All reminder times (HH:MM), sorted. */
   reminder_times: string[];
   /** Earliest reminder (== reminder_times[0]); kept for sorting and older clients. */
@@ -48,6 +52,8 @@ export interface Completion {
   date: string;
   /** Missing means "done" (rows written before the failed state existed). */
   status?: CompletionStatus;
+  /** Check-ins so far, for items with a target_count. Missing/null = fully done. */
+  count?: number | null;
 }
 
 /** Moves a single occurrence of a recurring item to another date. */
@@ -64,6 +70,8 @@ export interface Occurrence {
   origin: string; // the date the recurrence rule produced (== date unless postponed)
   done: boolean;
   failed: boolean;
+  /** Check-ins so far (0 … target). */
+  count: number;
 }
 
 export interface AppData {

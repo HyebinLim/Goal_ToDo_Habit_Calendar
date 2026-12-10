@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "@/lib/types";
 import { addDays, formatTimeRange, relativeLabel, todayKey } from "@/lib/date";
-import { recurrenceText } from "@/lib/recurrence";
+import { countOf, recurrenceText, targetOf } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { useToast } from "./providers/ToastProvider";
@@ -39,9 +39,11 @@ export function ItemRow({
   streak,
   overdue,
 }: ItemRowProps) {
-  const { goalsById, setDone, setStatus, postpone, removeItem, index } = useData();
+  const { goalsById, setDone, setStatus, setCount, checkIn, postpone, removeItem, index } = useData();
   const failed = !done && index.failed.has(`${item.id}|${date}`);
   const handled = done || failed;
+  const target = targetOf(item);
+  const count = countOf(index, item, date);
   const { openItem } = useEditor();
   const toast = useToast();
   const goal = item.goal_id ? goalsById.get(item.goal_id) : undefined;
@@ -84,6 +86,27 @@ export function ItemRow({
         >
           <span className="grid h-[22px] w-[22px] place-items-center rounded-full bg-red-500/15 text-red-500 ring-2 ring-red-500/70">
             <IconX width={13} height={13} strokeWidth={3} />
+          </span>
+        </button>
+      ) : target > 1 && !done ? (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={count > 0 ? "mixed" : false}
+          aria-label={`${item.title} ${count}/${target}회 · 눌러서 1회 추가`}
+          onClick={() => void checkIn(item.id, date)}
+          className="grid shrink-0 place-items-center rounded-full transition-transform active:scale-90"
+          style={{ width: 34, height: 34, margin: -6 }}
+        >
+          <span
+            className="grid h-[22px] w-[22px] place-items-center rounded-full"
+            style={{
+              background: `conic-gradient(${color} ${(count / target) * 360}deg, color-mix(in srgb, ${color} 22%, transparent) 0)`,
+            }}
+          >
+            <span className="grid h-[16px] w-[16px] place-items-center rounded-full bg-surface text-[9.5px] font-bold" style={{ color }}>
+              {count}
+            </span>
           </span>
         </button>
       ) : (
@@ -140,6 +163,11 @@ export function ItemRow({
                 : item.reminder_times.join(", ")}
             </span>
           )}
+          {target > 1 && !failed && (
+            <span className="font-semibold" style={{ color }}>
+              {count}/{target}회
+            </span>
+          )}
           {failed && <span className="font-semibold text-red-500">실패</span>}
           {moved && <span className="text-amber-600 dark:text-amber-400">↪ {relativeLabel(origin!)}에서 이동</span>}
           {!hideGoal && goal && (
@@ -172,6 +200,18 @@ export function ItemRow({
             {!handled && (
               <button type="button" className="block w-full px-3.5 py-2 text-left hover:bg-surface-2" onClick={toTomorrow}>
                 내일로 미루기
+              </button>
+            )}
+            {target > 1 && count > 0 && (
+              <button
+                type="button"
+                className="block w-full px-3.5 py-2 text-left hover:bg-surface-2"
+                onClick={() => {
+                  setMenu(false);
+                  void setCount(item.id, date, count - 1);
+                }}
+              >
+                1회 취소 ({count - 1}/{target})
               </button>
             )}
             <button

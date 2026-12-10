@@ -13,7 +13,7 @@ import { useRouter } from "next/navigation";
 import type { AppData, CompletionStatus, Goal, Item, Occurrence } from "@/lib/types";
 import { LocalRepo, SupabaseRepo, type Repo } from "@/lib/repo";
 import { getSupabase } from "@/lib/supabase/client";
-import { buildIndex, occurrencesOn, type DataIndex } from "@/lib/recurrence";
+import { buildIndex, countOf, occurrencesOn, targetOf, type DataIndex } from "@/lib/recurrence";
 import { useToast } from "./ToastProvider";
 
 export interface AppUser {
@@ -39,6 +39,10 @@ interface DataCtx {
   /** Insert or replace many items at once (used by imports). */
   saveItems: (items: Item[]) => Promise<void>;
   setDone: (itemId: string, date: string, done: boolean) => Promise<void>;
+  /** Set the number of check-ins for an item with a target count (0 clears it). */
+  setCount: (itemId: string, date: string, count: number) => Promise<void>;
+  /** One more check-in: +1 toward the target, or plain "done" for items without one. */
+  checkIn: (itemId: string, date: string) => Promise<void>;
   /** Mark an occurrence done, failed, or clear it (null). */
   setStatus: (itemId: string, date: string, status: CompletionStatus | null) => Promise<void>;
   /** Move one occurrence (or a one-off item) to another date. */
@@ -256,6 +260,44 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [run],
   );
 
+  const writeCompletion = useCallback(
+    (itemId: string, date: string, status: CompletionStatus | null, count: number | null) =>
+      run(
+        (d) => {
+          const rest = d.completions.filter((c) => !(c.item_id === itemId && c.date === date));
+          return { ...d, completions: status ? [...rest, { item_id: itemId, date, status, count }] : rest };
+        },
+        (r) => r.setCompletion(itemId, date, status, count),
+      ),
+    [run],
+  );
+
+  // Latest data for actions that depend on the current count.
+  const dataRef = useRef(data);
+  useEffect(() => {
+    dataRef.current = data;
+  });
+
+  const setCount = useCallback(
+    (itemId: string, date: string, count: number) => {
+      const item = dataRef.current.items.find((i) => i.id === itemId);
+      const target = targetOf(item);
+      const n = Math.max(0, Math.min(target, Math.round(count)));
+      return writeCompletion(itemId, date, n === 0 ? null : "done", n === 0 ? null : n);
+    },
+    [writeCompletion],
+  );
+
+  const checkIn = useCallback(
+    (itemId: string, date: string) => {
+      const d = dataRef.current;
+      const item = d.items.find((i) => i.id === itemId);
+      if (!item || targetOf(item) <= 1) return writeCompletion(itemId, date, "done", null);
+      return setCount(itemId, date, countOf(buildIndex(d), item, date) + 1);
+    },
+    [writeCompletion, setCount],
+  );
+
   const setDone = useCallback(
     (itemId: string, date: string, done: boolean) => setStatus(itemId, date, done ? "done" : null),
     [setStatus],
@@ -322,6 +364,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       saveItems,
       setDone,
       setStatus,
+      setCount,
+      checkIn,
       postpone,
       reload,
       signOut,
@@ -339,6 +383,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       saveItems,
       setDone,
       setStatus,
+      setCount,
+      checkIn,
       postpone,
       reload,
       signOut,

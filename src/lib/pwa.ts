@@ -110,7 +110,6 @@ export async function showSystemNotification(
           { action: "fail", title: "❌ 실패" },
           { action: "postpone", title: "📅 연기" },
         ].slice(0, Math.max(0, max));
-        options.body = `${body}\n${max >= 3 ? "" : "알림을 누르면 미룰 날짜를 고를 수 있어요"}`.trim();
       }
       await reg.showNotification(title, options);
       return true;

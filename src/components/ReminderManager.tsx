@@ -7,6 +7,7 @@ import { useData } from "./providers/DataProvider";
 import { useSettings } from "./providers/SettingsProvider";
 import { useToast } from "./providers/ToastProvider";
 import { openReminderSheet } from "./ReminderActions";
+import { targetOf } from "@/lib/recurrence";
 
 const FIRED_KEY = "gthc:fired-reminders";
 /** Reminders missed by up to this many minutes (e.g. app was closed) still fire. */
@@ -24,24 +25,24 @@ function loadFired(): Record<string, number> {
  * Fires reminders while the app is open (foreground or background tab / installed PWA).
  * Shows an in-app toast and, when permitted, a system notification with 완료 / 실패 / 연기.
  *
- * An item can have several reminder times a day. Items with a single reminder stay
- * quiet once completed; items with several keep nudging at each time (e.g. "물 8잔"),
- * unless the day was marked as failed.
+ * An item can have several reminder times a day. Once the day is complete (or failed)
+ * reminders stop — except items with several reminders but no count target, which keep
+ * nudging at each time. With a count target, ✅ adds one check-in.
  */
 export function ReminderManager() {
-  const { occurrencesOn, ready, user, setStatus } = useData();
+  const { occurrencesOn, ready, user, setStatus, checkIn } = useData();
   const { settings } = useSettings();
   const toast = useToast();
-  const latest = useRef({ occurrencesOn, settings, toast, user, setStatus });
+  const latest = useRef({ occurrencesOn, settings, toast, user, setStatus, checkIn });
 
   useEffect(() => {
-    latest.current = { occurrencesOn, settings, toast, user, setStatus };
+    latest.current = { occurrencesOn, settings, toast, user, setStatus, checkIn };
   });
 
   useEffect(() => {
     if (!ready) return;
     const tick = () => {
-      const { occurrencesOn, settings, toast, user, setStatus } = latest.current;
+      const { occurrencesOn, settings, toast, user, setStatus, checkIn } = latest.current;
       const today = todayKey();
       const now = nowMinutes();
       const fired = loadFired();
@@ -49,7 +50,8 @@ export function ReminderManager() {
       for (const occ of occurrencesOn(today)) {
         const { item } = occ;
         if (occ.failed) continue;
-        if (occ.done && item.reminder_times.length <= 1) continue;
+        // Done: stop, unless the item has several reminders and no count target to reach.
+        if (occ.done && (item.reminder_times.length <= 1 || targetOf(item) > 1)) continue;
         item.reminder_times.forEach((time, i) => {
           const t = timeToMinutes(time);
           if (t === null) return;
@@ -58,7 +60,12 @@ export function ReminderManager() {
           fired[key] = Date.now();
           changed = true;
           const label = item.kind === "todo" ? "할 일" : "습관";
-          const count = item.reminder_times.length > 1 ? ` (${i + 1}/${item.reminder_times.length})` : "";
+          const count =
+            targetOf(item) > 1
+              ? ` · ${occ.count}/${targetOf(item)}회`
+              : item.reminder_times.length > 1
+                ? ` (${i + 1}/${item.reminder_times.length})`
+                : "";
           const body = item.start_time
             ? `${label} · ${item.start_time}${item.end_time ? `~${item.end_time}` : ""}${count}`
             : `${label} 알림${count}`;
@@ -67,7 +74,10 @@ export function ReminderManager() {
             title: item.title,
             body,
             actions: [
-              { label: "✅ 완료", onClick: () => void setStatus(item.id, occ.date, "done") },
+              {
+                label: targetOf(item) > 1 ? `✅ +1회 (${occ.count + 1}/${targetOf(item)})` : "✅ 완료",
+                onClick: () => void checkIn(item.id, occ.date),
+              },
               { label: "❌ 실패", onClick: () => void setStatus(item.id, occ.date, "failed") },
               { label: "📅 연기", onClick: () => openReminderSheet({ itemId: item.id, date: occ.date, origin: occ.origin }) },
             ],

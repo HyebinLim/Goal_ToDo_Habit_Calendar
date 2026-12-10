@@ -1,6 +1,6 @@
 import type { AppData, Item } from "./types";
 import { addDays, dayOfWeek, fromKey, minutesToTime, timeToMinutes } from "./date";
-import { recurrenceText, ruleOccurs } from "./recurrence";
+import { recurrenceText, ruleOccurs, targetOf } from "./recurrence";
 
 /**
  * How far back ✅ marks are written. Recurring items themselves are sent as
@@ -108,13 +108,18 @@ function rrule(item: Item, timeZone: string): string | null {
     case "interval":
       rule = `FREQ=DAILY;INTERVAL=${Math.max(1, item.recur_interval ?? 1)}`;
       break;
-    case "monthly": {
+    case "weeks":
+      rule = `FREQ=WEEKLY;INTERVAL=${Math.max(1, item.recur_interval ?? 1)};BYDAY=${BYDAY[dayOfWeek(item.date)]}`;
+      break;
+    case "monthly":
+    case "months": {
       const day = fromKey(item.date).getDate();
+      const every = item.recurrence === "months" ? `;INTERVAL=${Math.max(1, item.recur_interval ?? 1)}` : "";
       // Day 29–31: fall back to the month's last day in shorter months (as the app does).
       rule =
         day <= 28
-          ? `FREQ=MONTHLY;BYMONTHDAY=${day}`
-          : `FREQ=MONTHLY;BYMONTHDAY=${Array.from({ length: day - 27 }, (_, i) => 28 + i).join(",")};BYSETPOS=-1`;
+          ? `FREQ=MONTHLY${every};BYMONTHDAY=${day}`
+          : `FREQ=MONTHLY${every};BYMONTHDAY=${Array.from({ length: day - 27 }, (_, i) => 28 + i).join(",")};BYSETPOS=-1`;
       break;
     }
   }
@@ -141,8 +146,12 @@ export function buildIcs(
   const today = todayInZone(timeZone);
   const historyStart = addDays(today, -DONE_HISTORY_DAYS);
   const stamp = utcStamp(new Date());
-  // `${item_id}|${date}` -> 'done' | 'failed'
-  const status = new Map(data.completions.map((c) => [`${c.item_id}|${c.date}`, c.status ?? "done"] as const));
+  // `${item_id}|${date}` -> 'done' | 'failed' (days short of an item's target count are left out)
+  const targets = new Map(data.items.map((i) => [i.id, targetOf(i)]));
+  const completions = data.completions.filter(
+    (c) => c.status === "failed" || c.count == null || c.count >= (targets.get(c.item_id) ?? 1),
+  );
+  const status = new Map(completions.map((c) => [`${c.item_id}|${c.date}`, c.status ?? "done"] as const));
   const out: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -225,7 +234,7 @@ export function buildIcs(
     }
 
     // Completed / failed occurrences (recent history): replace that instance with a ✅ / ❌ title.
-    for (const c of data.completions) {
+    for (const c of completions) {
       if (c.item_id !== item.id || c.date < historyStart || moved.has(c.date)) continue;
       if (!ruleOccurs(item, c.date)) continue;
       event([when(c.date, "RECURRENCE-ID"), when(c.date, "DTSTART"), when(c.date, "DTEND"), `SUMMARY:${title(c.status ?? "done")}`]);

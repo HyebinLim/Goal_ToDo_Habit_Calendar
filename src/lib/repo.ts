@@ -10,7 +10,7 @@ export interface Repo {
   upsertItems(items: Item[]): Promise<void>;
   deleteItem(id: string): Promise<void>;
   /** status null removes the record (not done, not failed). */
-  setCompletion(itemId: string, date: string, status: CompletionStatus | null): Promise<void>;
+  setCompletion(itemId: string, date: string, status: CompletionStatus | null, count?: number | null): Promise<void>;
   upsertOverride(o: Override): Promise<void>;
   deleteOverride(itemId: string, fromDate: string): Promise<void>;
   /** Calls `onChange` whenever data changes elsewhere (other devices/tabs). */
@@ -28,6 +28,7 @@ function normalizeItem(row: Record<string, unknown>): Item {
     end_date: r.end_date ?? null,
     recur_days: (r.recur_days ?? []).map(Number),
     recur_interval: r.recur_interval == null ? null : Number(r.recur_interval),
+    target_count: r.target_count == null ? null : Number(r.target_count),
     start_time: normTime(r.start_time),
     end_time: normTime(r.end_time),
     ...withReminders(r.reminder_times, r.reminder_time),
@@ -52,6 +53,7 @@ function itemPayload(item: Item, userId: string) {
     recurrence: item.recurrence,
     recur_days: item.recur_days,
     recur_interval: item.recur_interval,
+    target_count: item.target_count,
     end_date: item.end_date,
     start_time: item.start_time,
     end_time: item.end_time,
@@ -94,7 +96,7 @@ export class SupabaseRepo implements Repo {
     const [goals, items, completions, overrides] = await Promise.all([
       this.fetchAll<Goal>("goals", "*", ["created_at", "id"]),
       this.fetchAll<Record<string, unknown>>("items", "*", ["created_at", "id"]),
-      this.fetchAll<Completion>("completions", "item_id,date,status", ["item_id", "date"]),
+      this.fetchAll<Completion>("completions", "item_id,date,status,count", ["item_id", "date"]),
       this.fetchAll<Override>("overrides", "item_id,from_date,to_date", ["item_id", "from_date"]),
     ]);
     return { goals, items: items.map(normalizeItem), completions, overrides };
@@ -137,11 +139,11 @@ export class SupabaseRepo implements Repo {
     this.check(error);
   }
 
-  async setCompletion(itemId: string, date: string, status: CompletionStatus | null) {
+  async setCompletion(itemId: string, date: string, status: CompletionStatus | null, count: number | null = null) {
     if (status) {
       const { error } = await this.sb
         .from("completions")
-        .upsert({ item_id: itemId, date, user_id: this.userId, status });
+        .upsert({ item_id: itemId, date, user_id: this.userId, status, count });
       this.check(error);
     } else {
       const { error } = await this.sb
@@ -209,7 +211,7 @@ export class LocalRepo implements Repo {
 
   async load() {
     const d = this.read();
-    return { ...d, items: d.items.map((i) => ({ ...i, ...withReminders(i.reminder_times, i.reminder_time) })) };
+    return { ...d, items: d.items.map((i) => ({ ...i, target_count: i.target_count ?? null, ...withReminders(i.reminder_times, i.reminder_time) })) };
   }
 
   async upsertGoal(goal: Goal) {
@@ -254,10 +256,10 @@ export class LocalRepo implements Repo {
     }));
   }
 
-  async setCompletion(itemId: string, date: string, status: CompletionStatus | null) {
+  async setCompletion(itemId: string, date: string, status: CompletionStatus | null, count: number | null = null) {
     this.mutate((d) => {
       const rest = d.completions.filter((c) => !(c.item_id === itemId && c.date === date));
-      return { ...d, completions: status ? [...rest, { item_id: itemId, date, status }] : rest };
+      return { ...d, completions: status ? [...rest, { item_id: itemId, date, status, count }] : rest };
     });
   }
 
