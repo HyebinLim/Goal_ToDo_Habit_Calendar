@@ -23,7 +23,8 @@ import {
 } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
-import { Field, GoalDot, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
+import { GoalMultiSelect } from "./GoalMultiSelect";
+import { Field, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
 import { IconArrowRight, IconBell, IconCheck, IconClock, IconPlus, IconRepeat, IconTrash, IconX } from "./icons";
 
 export interface ItemEditorRequest {
@@ -298,33 +299,13 @@ export function ItemModal({
           onChange={(e) => set("title", e.target.value)}
         />
 
-        <Field label="목표 (여러 개 선택 가능)">
+        <Field label="목표">
           {data.goals.some((g) => !g.archived || form.goal_ids.includes(g.id)) ? (
-            <div className="flex flex-wrap gap-1.5">
-              {data.goals
-                .filter((g) => !g.archived || form.goal_ids.includes(g.id))
-                .map((g) => {
-                  const on = form.goal_ids.includes(g.id);
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() =>
-                        set("goal_ids", on ? form.goal_ids.filter((x) => x !== g.id) : [...form.goal_ids, g.id])
-                      }
-                      className={cx(
-                        "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition",
-                        on ? "text-white" : "bg-surface text-muted ring-line hover:text-fg",
-                      )}
-                      style={on ? { background: g.color, ["--tw-ring-color" as string]: g.color } : undefined}
-                    >
-                      {on ? <IconCheck width={12} height={12} strokeWidth={3} /> : <GoalDot color={g.color} size={7} />}
-                      {g.title}
-                    </button>
-                  );
-                })}
-            </div>
+            <GoalMultiSelect
+              goals={data.goals.filter((g) => !g.archived || form.goal_ids.includes(g.id))}
+              value={form.goal_ids}
+              onChange={(ids) => set("goal_ids", ids)}
+            />
           ) : (
             <p className="text-xs text-muted">목표 탭에서 목표를 만들면 여기서 연결할 수 있어요.</p>
           )}
