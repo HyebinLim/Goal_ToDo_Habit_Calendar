@@ -13,8 +13,9 @@ import { useRouter } from "next/navigation";
 import type { AppData, CompletionStatus, Goal, Item, Occurrence } from "@/lib/types";
 import { LocalRepo, SupabaseRepo, withGoals, type Repo } from "@/lib/repo";
 import { getSupabase } from "@/lib/supabase/client";
-import { buildIndex, countOf, occurrencesOn, targetOf, type DataIndex } from "@/lib/recurrence";
+import { buildIndex, dayCountOf, occurrencesOn, targetOf, type DataIndex } from "@/lib/recurrence";
 import { useToast } from "./ToastProvider";
+import { useSettings } from "./SettingsProvider";
 
 export interface AppUser {
   id: string;
@@ -162,8 +163,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   // Latest data for actions that read current state (counts, goal links).
   const dataRef = useRef(data);
+  const { settings } = useSettings();
+  const weekStart = settings.weekStart;
+  const weekStartRef = useRef(weekStart);
   useEffect(() => {
     dataRef.current = data;
+    weekStartRef.current = weekStart;
   });
 
   /** Apply an optimistic local change, then persist it. */
@@ -310,7 +315,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       const d = dataRef.current;
       const item = d.items.find((i) => i.id === itemId);
       if (!item || targetOf(item) <= 1) return writeCompletion(itemId, date, "done", null);
-      return setCount(itemId, date, countOf(buildIndex(d), item, date) + 1);
+      return setCount(itemId, date, dayCountOf(buildIndex(d, weekStartRef.current), item, date) + 1);
     },
     [writeCompletion, setCount],
   );
@@ -362,7 +367,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     router.replace("/login");
   }, [router]);
 
-  const index = useMemo(() => buildIndex(data), [data]);
+  const index = useMemo(() => buildIndex(data, weekStart), [data, weekStart]);
   const goalsById = useMemo(() => new Map(data.goals.map((g) => [g.id, g])), [data.goals]);
 
   const value = useMemo<DataCtx>(

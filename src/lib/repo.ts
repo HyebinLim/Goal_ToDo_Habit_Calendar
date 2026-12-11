@@ -29,6 +29,7 @@ function normalizeItem(row: Record<string, unknown>): Item {
     recur_days: (r.recur_days ?? []).map(Number),
     recur_interval: r.recur_interval == null ? null : Number(r.recur_interval),
     target_count: r.target_count == null ? null : Number(r.target_count),
+    target_period: r.target_period && r.target_period !== "day" ? r.target_period : null,
     recur_month_mode: r.recur_month_mode ?? null,
     start_time: normTime(r.start_time),
     end_time: normTime(r.end_time),
@@ -62,6 +63,7 @@ function itemPayload(item: Item, userId: string) {
     recur_days: item.recur_days,
     recur_interval: item.recur_interval,
     target_count: item.target_count,
+    target_period: item.target_period,
     recur_month_mode: item.recur_month_mode,
     end_date: item.end_date,
     start_time: item.start_time,
@@ -211,6 +213,7 @@ export class LocalRepo implements Repo {
         items: d.items.map((i) => ({
           ...i,
           target_count: i.target_count ?? null,
+          target_period: i.target_period ?? null,
           recur_month_mode: i.recur_month_mode ?? null,
           ...withGoals(i.goal_ids, i.goal_id),
           ...withReminders(i.reminder_times, i.reminder_time),

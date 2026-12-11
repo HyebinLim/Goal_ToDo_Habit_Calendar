@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Item, ItemKind, MonthMode, Recurrence } from "@/lib/types";
+import type { Item, ItemKind, MonthMode, Recurrence, TargetPeriod } from "@/lib/types";
 import {
   addDays,
   dayOfWeek,
@@ -15,9 +15,8 @@ import {
 } from "@/lib/date";
 import {
   INTERVAL_LIMITS,
-  RECURRENCE_LABELS,
+  PERIOD_LABELS,
   isLastWeekOfMonth,
-  recurrenceText,
   monthModeText,
   nextOccurrence,
   nthOfMonth,
@@ -34,7 +33,13 @@ export interface ItemEditorRequest {
   defaults?: Partial<Item>;
 }
 
-const RECURRENCES: Recurrence[] = ["none", "custom", "interval", "weeks", "months"];
+const PERIODIC = ["interval", "weeks", "months"] as const;
+const UNIT_LABELS: Record<(typeof PERIODIC)[number], string> = { interval: "일", weeks: "주", months: "개월" };
+const RECURRENCE_CHIPS: { value: Recurrence | "periodic"; label: string }[] = [
+  { value: "none", label: "반복 안 함" },
+  { value: "custom", label: "요일 지정" },
+  { value: "periodic", label: "주기 반복" },
+];
 
 /** Older rule types are shown (and saved) as their equivalent in the current editor. */
 function modernize(item: Item): Item {
@@ -91,6 +96,7 @@ export function ItemModal({
       recur_interval: kind === "habit" ? 1 : null,
       recur_month_mode: null,
       target_count: null,
+      target_period: null,
       end_date: null,
       start_time: null,
       end_time: null,
@@ -112,6 +118,21 @@ export function ItemModal({
   const [pickDateOn, setPickDateOn] = useState(false);
 
   const set = <K extends keyof Item>(k: K, v: Item[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const periodic = (PERIODIC as readonly Recurrence[]).includes(form.recurrence);
+
+  function selectRecurrence(r: Recurrence) {
+    setRecurrenceTouched(true);
+    setForm((f) => ({
+      ...f,
+      recurrence: r,
+      recur_interval:
+        INTERVAL_LIMITS[r] &&
+        !(f.recur_interval && f.recur_interval >= INTERVAL_LIMITS[r].min && f.recur_interval <= INTERVAL_LIMITS[r].max)
+          ? 1
+          : f.recur_interval,
+      recur_days: (r === "custom" || r === "weeks") && f.recur_days.length === 0 ? [dayOfWeek(f.date)] : f.recur_days,
+    }));
+  }
 
   const occurrence = useMemo(() => {
     if (!editing) return null;
@@ -150,9 +171,10 @@ export function ItemModal({
     )
       ? `${limits.min}~${limits.max} 사이의 숫자를 입력하세요`
       : null;
+  const minCount = form.target_period ? 1 : 2;
   const countError =
-    countOn && !(Number.isInteger(form.target_count) && (form.target_count ?? 0) >= 2 && (form.target_count ?? 0) <= 99)
-      ? "2~99 사이의 숫자를 입력하세요"
+    countOn && !(Number.isInteger(form.target_count) && (form.target_count ?? 0) >= minCount && (form.target_count ?? 0) <= 99)
+      ? `${minCount}~99 사이의 숫자를 입력하세요`
       : null;
   const canSave = form.title.trim().length > 0 && !timeError && !customError && !intervalError && !countError;
 
@@ -177,6 +199,7 @@ export function ItemModal({
       recur_month_mode: form.recurrence === "months" ? monthMode : null,
       recur_interval: INTERVAL_LIMITS[form.recurrence] ? form.recur_interval : null,
       target_count: countOn ? form.target_count : null,
+      target_period: countOn ? form.target_period : null,
       goal_ids: form.goal_ids.filter((g) => data.goals.some((x) => x.id === g)),
       goal_id: form.goal_ids.find((g) => data.goals.some((x) => x.id === g)) ?? null,
       end_date: form.recurrence !== "none" && endDateOn ? form.end_date : null,
@@ -316,76 +339,29 @@ export function ItemModal({
           />
         </Field>
 
-        {/* Target count */}
-        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <IconCheck width={17} height={17} className="text-muted" /> 목표 횟수
-            </div>
-            <Switch
-              checked={countOn}
-              label="목표 횟수"
-              onChange={(v) => {
-                setCountOn(v);
-                if (v && !form.target_count) set("target_count", Math.max(2, reminders.length));
-              }}
-            />
-          </div>
-          {countOn && (
-            <div className="flex items-center gap-2 text-sm">
-              <span className="whitespace-nowrap text-muted">하루에</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                aria-label="목표 횟수"
-                min={2}
-                max={99}
-                className={cx(inputCls, "!w-20 shrink-0 py-1.5 text-center")}
-                value={form.target_count ?? ""}
-                onChange={(e) => set("target_count", e.target.value === "" ? null : Number(e.target.value))}
-              />
-              <span className="whitespace-nowrap text-muted">번 채우면 완료</span>
-            </div>
-          )}
-          {countError && <p className="text-xs text-red-500">{countError}</p>}
-        </div>
-
         {/* Recurrence */}
         <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
           <div className="flex items-center gap-2 text-sm font-medium">
             <IconRepeat width={17} height={17} className="text-muted" /> 반복
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {RECURRENCES.map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => {
-                  setRecurrenceTouched(true);
-                  setForm((f) => ({
-                    ...f,
-                    recurrence: r,
-                    recur_interval:
-                      INTERVAL_LIMITS[r] &&
-                      !(f.recur_interval && f.recur_interval >= INTERVAL_LIMITS[r].min && f.recur_interval <= INTERVAL_LIMITS[r].max)
-                        ? 1
-                        : f.recur_interval,
-                    recur_days:
-                      (r === "custom" || r === "weeks") && f.recur_days.length === 0
-                        ? [dayOfWeek(f.date)]
-                        : f.recur_days,
-                  }));
-                }}
-                className={cx(
-                  "rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition",
-                  form.recurrence === r
-                    ? "bg-accent text-white ring-accent"
-                    : "bg-surface text-muted ring-line hover:text-fg",
-                )}
-              >
-                {RECURRENCE_LABELS[r]}
-              </button>
-            ))}
+            {RECURRENCE_CHIPS.map(({ value, label }) => {
+              const active = value === "periodic" ? periodic : form.recurrence === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => !active && selectRecurrence(value === "periodic" ? "interval" : value)}
+                  className={cx(
+                    "rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition",
+                    active ? "bg-accent text-white ring-accent" : "bg-surface text-muted ring-line hover:text-fg",
+                  )}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
           {limits && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -399,7 +375,13 @@ export function ItemModal({
                 value={form.recur_interval ?? ""}
                 onChange={(e) => set("recur_interval", e.target.value === "" ? null : Number(e.target.value))}
               />
-              <span className="whitespace-nowrap text-muted">{limits.unit}</span>
+              <Segmented
+                size="sm"
+                value={form.recurrence}
+                onChange={(r) => selectRecurrence(r)}
+                options={PERIODIC.map((r) => ({ value: r, label: UNIT_LABELS[r] }))}
+              />
+              <span className="whitespace-nowrap text-muted">마다</span>
             </div>
           )}
           {intervalError && <p className="text-xs text-red-500">{intervalError}</p>}
@@ -450,11 +432,6 @@ export function ItemModal({
               <span className="self-center text-[11px] text-muted">시작일 기준</span>
             </div>
           )}
-          {form.recurrence !== "none" && !customError && !intervalError && (
-            <p className="text-xs font-medium text-accent">
-              → {recurrenceText({ ...form, recur_month_mode: monthMode })}
-            </p>
-          )}
           {form.recurrence !== "none" && (
             <div className="flex items-center justify-between gap-3 pt-1">
               <span className="text-xs text-muted">종료일 설정</span>
@@ -481,11 +458,65 @@ export function ItemModal({
           )}
         </div>
 
+        {/* Target count */}
+        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <IconCheck width={17} height={17} className="text-muted" /> 목표 횟수
+            </div>
+            <Switch
+              checked={countOn}
+              label="목표 횟수"
+              onChange={(v) => {
+                setCountOn(v);
+                if (v && !form.target_count) set("target_count", Math.max(2, reminders.length));
+              }}
+            />
+          </div>
+          {countOn && (
+            <div className="flex items-center gap-2 text-sm">
+              <select
+                aria-label="목표 기간"
+                className={cx(inputCls, "!w-auto shrink-0 py-1.5")}
+                value={form.target_period ?? "day"}
+                onChange={(e) => {
+                  const v = e.target.value as TargetPeriod;
+                  setForm((f) => ({
+                    ...f,
+                    target_period: v === "day" ? null : v,
+                    // "하루에 1번" is just a plain check, so per-day targets start at 2.
+                    target_count: v === "day" && (f.target_count ?? 0) < 2 ? 2 : f.target_count,
+                  }));
+                }}
+              >
+                {(Object.keys(PERIOD_LABELS) as TargetPeriod[]).map((p) => (
+                  <option key={p} value={p}>
+                    {PERIOD_LABELS[p]}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                inputMode="numeric"
+                aria-label="목표 횟수"
+                min={minCount}
+                max={99}
+                className={cx(inputCls, "!w-20 shrink-0 py-1.5 text-center")}
+                value={form.target_count ?? ""}
+                onChange={(e) => set("target_count", e.target.value === "" ? null : Number(e.target.value))}
+              />
+              <span className="whitespace-nowrap text-muted">번 채우면 완료</span>
+            </div>
+          )}
+          {countError && <p className="text-xs text-red-500">{countError}</p>}
+        </div>
+
         {/* Time span */}
         <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-medium">
               <IconClock width={17} height={17} className="text-muted" /> 시작 및 종료 시간
+              <span className="text-xs font-normal text-muted">캘린더에 블록됩니다</span>
             </div>
             <Switch
               checked={timeOn}
@@ -607,10 +638,6 @@ export function ItemModal({
           <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
             <div className="flex items-center gap-2 text-sm font-medium">
               <IconArrowRight width={17} height={17} className="text-muted" /> 연기
-              <span className="text-xs font-normal text-muted">
-                {formatKoreanDate(occurrence.date)}
-                {editing.recurrence !== "none" && " 일정만"}
-              </span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               <button

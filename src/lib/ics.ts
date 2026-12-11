@@ -1,6 +1,6 @@
 import type { AppData, Item } from "./types";
 import { addDays, dayOfWeek, fromKey, minutesToTime, timeToMinutes } from "./date";
-import { nthOfMonth, recurrenceText, ruleOccurs, targetOf } from "./recurrence";
+import { isPeriodTarget, nthOfMonth, recurrenceText, ruleOccurs, targetOf } from "./recurrence";
 
 /**
  * How far back ✅ marks are written. Recurring items themselves are sent as
@@ -155,7 +155,8 @@ export function buildIcs(
   const historyStart = addDays(today, -DONE_HISTORY_DAYS);
   const stamp = utcStamp(new Date());
   // `${item_id}|${date}` -> 'done' | 'failed' (days short of an item's target count are left out)
-  const targets = new Map(data.items.map((i) => [i.id, targetOf(i)]));
+  // Period targets ("주에 3번") mark each day a check-in happened.
+  const targets = new Map(data.items.map((i) => [i.id, isPeriodTarget(i) ? 1 : targetOf(i)]));
   const completions = data.completions.filter(
     (c) => c.status === "failed" || c.count == null || c.count >= (targets.get(c.item_id) ?? 1),
   );

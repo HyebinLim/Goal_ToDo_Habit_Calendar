@@ -39,14 +39,17 @@ export async function POST(request: Request) {
   let count: number | null = null;
   if (status === "done") {
     const [{ data: item }, { data: existing }] = await Promise.all([
-      sb.from("items").select("target_count").eq("id", itemId).maybeSingle(),
+      sb.from("items").select("*").eq("id", itemId).maybeSingle(),
       sb.from("completions").select("status,count").eq("item_id", itemId).eq("date", date).maybeSingle(),
     ]);
     if (!item) return Response.json({ error: "not found" }, { status: 404 });
-    const target = item.target_count && item.target_count > 1 ? Number(item.target_count) : 1;
-    if (target > 1) {
+    const tc = item.target_count == null ? null : Number(item.target_count);
+    // Period targets ("주에 3번"): every check-in counts on the day it happens.
+    const period = Boolean(tc && item.target_period && item.target_period !== "day");
+    const target = period ? Math.max(1, tc!) : tc && tc > 1 ? tc : 1;
+    if (target > 1 || period) {
       const current =
-        !existing || existing.status === "failed" ? 0 : existing.count == null ? target : Number(existing.count);
+        !existing || existing.status === "failed" ? 0 : existing.count == null ? (period ? 1 : target) : Number(existing.count);
       count = Math.min(target, current + 1);
     }
   }

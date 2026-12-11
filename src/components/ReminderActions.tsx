@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CompletionStatus } from "@/lib/types";
 import { addDays, formatKoreanDate, relativeLabel, todayKey } from "@/lib/date";
-import { countOf, targetOf } from "@/lib/recurrence";
+import { countOf, nextOccurrence, targetOf } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
 import { Modal, btn, cx, inputCls } from "./ui";
@@ -112,6 +112,7 @@ export function ReminderActions() {
           key={`${sheet.itemId}|${sheet.date}`}
           title={item.title}
           sheet={sheet}
+          nextDate={item.recurrence === "none" ? null : nextOccurrence(item, index, addDays(sheet.date, 1))}
           doneLabel={
             targetOf(item) > 1
               ? `✅ +1회 (${Math.min(countOf(index, item, sheet.date) + 1, targetOf(item))}/${targetOf(item)})`
@@ -130,7 +131,8 @@ export function ReminderActions() {
           onPostpone={async (to) => {
             setSheet(null);
             await postpone({ item, date: sheet.date, origin: sheet.origin }, to);
-            toast({ kind: "info", title: `${relativeLabel(to)}로 미뤘어요`, body: item.title });
+            const next = item.recurrence !== "none" && to === nextOccurrence(item, index, addDays(sheet.date, 1));
+            toast({ kind: "info", title: `${next ? "다음 일정" : relativeLabel(to)}로 미뤘어요`, body: item.title });
           }}
         />
       )}
@@ -142,23 +144,22 @@ function ReminderSheet({
   title,
   doneLabel,
   sheet,
+  nextDate,
   onStatus,
   onPostpone,
 }: {
   title: string;
   doneLabel: string;
   sheet: ReminderRef;
+  nextDate: string | null;
   onStatus: (s: CompletionStatus) => void;
   onPostpone: (to: string) => void;
 }) {
   const today = todayKey();
   const base = sheet.date > today ? sheet.date : today;
   const [custom, setCustom] = useState(addDays(base, 1));
-  const quick = [
-    { label: "내일", to: addDays(base, 1) },
-    { label: "모레", to: addDays(base, 2) },
-    { label: "다음 주", to: addDays(base, 7) },
-  ];
+  const [pickDate, setPickDate] = useState(false);
+  const chip = "justify-center px-2 whitespace-nowrap";
   return (
     <div className="space-y-4">
       <div>
@@ -181,36 +182,45 @@ function ReminderSheet({
 
       <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
         <div className="text-sm font-medium">📅 연기</div>
-        <div className="flex flex-wrap gap-2">
-          {quick.map((q) => (
-            <button
-              key={q.label}
-              type="button"
-              className="rounded-full bg-surface px-3 py-1.5 text-xs font-medium whitespace-nowrap ring-1 ring-line hover:ring-accent"
-              onClick={() => onPostpone(q.to)}
-            >
-              {q.label} · {formatKoreanDate(q.to, false)}
+        <div className="grid grid-cols-3 gap-1.5">
+          <button type="button" className={cx(btn.outline, chip)} onClick={() => onPostpone(addDays(base, 1))}>
+            내일
+          </button>
+          {nextDate !== null && (
+            <button type="button" className={cx(btn.outline, chip)} onClick={() => onPostpone(nextDate)}>
+              다음 일정
             </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <input
-            type="date"
-            aria-label="미룰 날짜"
-            className={cx(inputCls, "min-w-0 flex-1")}
-            value={custom}
-            min={addDays(today, 0)}
-            onChange={(e) => setCustom(e.target.value)}
-          />
+          )}
           <button
             type="button"
-            className={cx(btn.outline, "shrink-0 whitespace-nowrap")}
-            disabled={!DATE.test(custom) || custom === sheet.date}
-            onClick={() => onPostpone(custom)}
+            aria-expanded={pickDate}
+            className={cx(btn.outline, chip, pickDate && "border-accent bg-accent-soft text-accent")}
+            onClick={() => setPickDate((v) => !v)}
           >
-            이 날짜로 미루기
+            날짜 선택
           </button>
         </div>
+        {nextDate && <p className="text-xs text-muted">다음 일정: {formatKoreanDate(nextDate)}</p>}
+        {pickDate && (
+          <div className="flex items-center gap-1.5">
+            <input
+              type="date"
+              aria-label="미룰 날짜"
+              className={cx(inputCls, "min-w-0 flex-1 py-1.5")}
+              value={custom}
+              min={addDays(sheet.date, 1)}
+              onChange={(e) => setCustom(e.target.value)}
+            />
+            <button
+              type="button"
+              className={cx(btn.primary, "shrink-0 whitespace-nowrap")}
+              disabled={!DATE.test(custom) || custom === sheet.date}
+              onClick={() => onPostpone(custom)}
+            >
+              이동
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
-import type { AppData, Item, Occurrence, Override, Recurrence } from "./types";
-import { addDays, dayOfWeek, diffDays, fromKey, startOfWeek, WEEKDAYS_KO } from "./date";
+import type { AppData, Item, Occurrence, Override, Recurrence, TargetPeriod } from "./types";
+import { addDays, addMonths, dayOfWeek, diffDays, fromKey, startOfWeek, WEEKDAYS_KO } from "./date";
 
 export const RECURRENCE_LABELS: Record<Recurrence, string> = {
   none: "반복 안 함",
@@ -125,41 +125,93 @@ function monthDayMatches(start: string, date: string): boolean {
   return d.getDate() === Math.min(target, last);
 }
 
-/** Check-ins needed on a day for the item to count as complete. */
-export function targetOf(item: Pick<Item, "target_count"> | undefined): number {
+/** True when the item's count target spans a week / month / year rather than a single day. */
+export function isPeriodTarget(item: Pick<Item, "target_count" | "target_period"> | undefined): boolean {
+  return Boolean(item?.target_count && item.target_period && item.target_period !== "day");
+}
+
+/** Check-ins needed (per day, or per target_period) for the item to count as complete. */
+export function targetOf(item: Pick<Item, "target_count" | "target_period"> | undefined): number {
+  if (isPeriodTarget(item)) return Math.max(1, item!.target_count!);
   return item?.target_count && item.target_count > 1 ? item.target_count : 1;
 }
 
-/** Check-ins recorded for an occurrence (0 … target). */
-export function countOf(idx: DataIndex, item: Item, date: string): number {
+export const PERIOD_LABELS: Record<TargetPeriod, string> = { day: "하루에", week: "주에", month: "월에", year: "연에" };
+const PERIOD_NOW: Record<TargetPeriod, string> = { day: "오늘", week: "이번 주", month: "이번 달", year: "올해" };
+
+/** "이번 주" etc. for a period target, else null. */
+export function periodNowLabel(item: Item): string | null {
+  return isPeriodTarget(item) ? PERIOD_NOW[item.target_period!] : null;
+}
+
+/** First and last day of the target period that contains `date`. */
+export function periodRange(period: TargetPeriod, date: string, weekStart: 0 | 1): [string, string] {
+  if (period === "week") {
+    const s = startOfWeek(date, weekStart);
+    return [s, addDays(s, 6)];
+  }
+  if (period === "month") {
+    const s = `${date.slice(0, 7)}-01`;
+    return [s, addDays(addMonths(s, 1), -1)];
+  }
+  if (period === "year") return [`${date.slice(0, 4)}-01-01`, `${date.slice(0, 4)}-12-31`];
+  return [date, date];
+}
+
+/** Check-ins recorded on that very day (0 … target). */
+export function dayCountOf(idx: DataIndex, item: Item, date: string): number {
   const key = `${item.id}|${date}`;
   if (idx.failed.has(key)) return 0;
+  if (isPeriodTarget(item)) return idx.dayCounts.get(key) ?? 0;
   return idx.counts.get(key) ?? (idx.done.has(key) ? targetOf(item) : 0);
+}
+
+/** Progress toward the target: that day's check-ins, or the whole period's for period targets. */
+export function countOf(idx: DataIndex, item: Item, date: string): number {
+  if (!isPeriodTarget(item)) return dayCountOf(idx, item, date);
+  const [s] = periodRange(item.target_period!, date, idx.weekStart);
+  return Math.min(targetOf(item), idx.periodSums.get(`${item.id}|${s}`) ?? 0);
 }
 
 /** Index helpers so occurrence lookups stay O(1) per item/date. */
 export interface DataIndex {
-  done: Set<string>; // `${item_id}|${date}`
+  /** `${item_id}|${date}` complete; for period targets: every day of a period whose target is met. */
+  done: Set<string>;
   failed: Set<string>; // `${item_id}|${date}` marked as failed
-  /** Check-ins per `${item_id}|${date}` (only for items with a target_count, incl. partial days). */
+  /** Check-ins per `${item_id}|${date}` (only for items with a daily target_count, incl. partial days). */
   counts: Map<string, number>;
+  /** Period targets: check-ins on each day, and totals per `${item_id}|${period start}`. */
+  dayCounts: Map<string, number>;
+  periodSums: Map<string, number>;
+  weekStart: 0 | 1;
   movedFrom: Set<string>; // `${item_id}|${from_date}`
   movedTo: Map<string, Override[]>; // to_date -> overrides
   itemsById: Map<string, Item>;
 }
 
-export function buildIndex(data: AppData): DataIndex {
+export function buildIndex(data: AppData, weekStart: 0 | 1 = 0): DataIndex {
   const itemsById = new Map(data.items.map((i) => [i.id, i]));
   const done = new Set<string>();
   const failed = new Set<string>();
   const counts = new Map<string, number>();
+  const dayCounts = new Map<string, number>();
+  const periodSums = new Map<string, number>();
   for (const c of data.completions) {
     const key = `${c.item_id}|${c.date}`;
     if (c.status === "failed") {
       failed.add(key);
       continue;
     }
-    const target = targetOf(itemsById.get(c.item_id));
+    const item = itemsById.get(c.item_id);
+    if (item && isPeriodTarget(item)) {
+      const n = Math.min(c.count == null ? 1 : c.count, targetOf(item));
+      if (n <= 0) continue;
+      dayCounts.set(key, n);
+      const pk = `${item.id}|${periodRange(item.target_period!, c.date, weekStart)[0]}`;
+      periodSums.set(pk, (periodSums.get(pk) ?? 0) + n);
+      continue;
+    }
+    const target = targetOf(item);
     const n = c.count == null ? target : Math.min(c.count, target);
     if (target > 1) counts.set(key, n);
     if (n >= target) done.add(key);
@@ -171,7 +223,15 @@ export function buildIndex(data: AppData): DataIndex {
     arr.push(o);
     movedTo.set(o.to_date, arr);
   }
-  return { done, failed, counts, movedFrom, movedTo, itemsById };
+  // A met period target marks every day of that period as done.
+  for (const [pk, sum] of periodSums) {
+    const [id, start] = pk.split("|");
+    const item = itemsById.get(id)!;
+    if (sum < targetOf(item)) continue;
+    const [, end] = periodRange(item.target_period!, start, weekStart);
+    for (let d = start; d <= end; d = addDays(d, 1)) done.add(`${id}|${d}`);
+  }
+  return { done, failed, counts, dayCounts, periodSums, weekStart, movedFrom, movedTo, itemsById };
 }
 
 export function occurrencesOn(data: AppData, idx: DataIndex, date: string): Occurrence[] {
@@ -204,6 +264,18 @@ export function nextOccurrence(item: Item, idx: DataIndex, from: string): string
 
 /** Consecutive scheduled occurrences completed, counting back from today. */
 export function habitStreak(item: Item, idx: DataIndex, today: string): number {
+  if (isPeriodTarget(item)) {
+    // Consecutive periods whose target was met (the current one counts once it is met).
+    let n = 0;
+    let [s] = periodRange(item.target_period!, today, idx.weekStart);
+    if (!idx.done.has(`${item.id}|${s}`)) s = periodRange(item.target_period!, addDays(s, -1), idx.weekStart)[0];
+    for (let i = 0; i < 520 && s >= periodRange(item.target_period!, item.date, idx.weekStart)[0]; i++) {
+      if (!idx.done.has(`${item.id}|${s}`)) break;
+      n++;
+      s = periodRange(item.target_period!, addDays(s, -1), idx.weekStart)[0];
+    }
+    return n;
+  }
   let streak = 0;
   let d = today;
   // If today isn't done yet, start counting from yesterday.

@@ -11,7 +11,7 @@ import {
   startOfWeek,
   toKey,
 } from "@/lib/date";
-import { ruleOccurs, type DataIndex } from "@/lib/recurrence";
+import { isPeriodTarget, periodRange, ruleOccurs, targetOf, type DataIndex } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { cx } from "./ui";
 
@@ -47,6 +47,7 @@ export function periodStats(
   end: string,
   today: string,
 ): PeriodStats {
+  if (isPeriodTarget(item)) return periodTargetStats(item, index, start, end, today);
   let scheduled = 0;
   let done = 0;
   let extra = 0;
@@ -71,9 +72,38 @@ export function periodStats(
   return { scheduled, done, extra, bestStreak };
 }
 
+/** "주에 3번" style items: progress is counted per target period, not per scheduled day. */
+function periodTargetStats(item: Item, index: DataIndex, start: string, end: string, today: string): PeriodStats {
+  const period = item.target_period!;
+  const target = targetOf(item);
+  const last = end < today ? end : today;
+  let scheduled = 0;
+  let done = 0;
+  let run = 0;
+  let bestStreak = 0;
+  let s = periodRange(period, start < item.date ? item.date : start, index.weekStart)[0];
+  while (s <= last) {
+    const [, e] = periodRange(period, s, index.weekStart);
+    const sum = Math.min(target, index.periodSums.get(`${item.id}|${s}`) ?? 0);
+    scheduled += target;
+    done += sum;
+    if (sum >= target) bestStreak = Math.max(bestStreak, ++run);
+    else if (e < today) run = 0; // the current period isn't over yet
+    s = addDays(e, 1);
+  }
+  return { scheduled, done, extra: 0, bestStreak };
+}
+
 type CellState = "done" | "partial" | "failed" | "missed" | "due" | "rest" | "future";
 
 function cellState(item: Item, index: DataIndex, d: string, today: string): CellState {
+  if (isPeriodTarget(item)) {
+    // Each day just shows whether a check-in happened; there is no "missed" day.
+    if (index.dayCounts.get(`${item.id}|${d}`)) return "done";
+    if (index.failed.has(`${item.id}|${d}`)) return "failed";
+    if (d > today) return "future";
+    return d === today && !index.done.has(`${item.id}|${d}`) ? "due" : "rest";
+  }
   if (index.done.has(`${item.id}|${d}`)) return "done";
   if (index.failed.has(`${item.id}|${d}`)) return "failed";
   if (index.counts.get(`${item.id}|${d}`)) return "partial";
@@ -113,6 +143,7 @@ export function HabitTracker({
     if (d > today) return;
     // Cycle: 미완료 → 완료 → 실패 → 미완료
     const key = `${item.id}|${d}`;
+    if (isPeriodTarget(item)) return void setStatus(item.id, d, index.dayCounts.has(key) ? null : "done");
     void setStatus(item.id, d, index.done.has(key) ? "failed" : index.failed.has(key) ? null : "done");
   };
 
@@ -160,7 +191,12 @@ export function HabitTracker({
             </span>
           )}
         </span>
-        {range !== "week" && stats.bestStreak > 1 && <span>최장 연속 {stats.bestStreak}일</span>}
+        {range !== "week" && stats.bestStreak > 1 && (
+          <span>
+            최장 연속 {stats.bestStreak}
+            {isPeriodTarget(item) ? { day: "일", week: "주", month: "개월", year: "년" }[item.target_period!] : "일"}
+          </span>
+        )}
         {stats.extra > 0 && <span>추가 기록 {stats.extra}회</span>}
       </div>
     </div>

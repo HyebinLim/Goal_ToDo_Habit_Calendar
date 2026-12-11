@@ -24,6 +24,8 @@ export interface Goal {
   created_at?: string;
 }
 
+export type TargetPeriod = "day" | "week" | "month" | "year";
+
 export interface Item {
   id: string;
   user_id?: string;
@@ -43,8 +45,10 @@ export interface Item {
   end_date: string | null; // last day for recurring items
   start_time: string | null; // HH:MM
   end_time: string | null; // HH:MM
-  /** Optional: how many check-ins on a day count as complete (2+). null = one check. */
+  /** Optional: how many check-ins per target_period count as complete. null = one check a day. */
   target_count: number | null;
+  /** Period the target_count is counted over. null / "day" = per day (target 2+). */
+  target_period: TargetPeriod | null;
   /** All reminder times (HH:MM), sorted. */
   reminder_times: string[];
   /** Earliest reminder (== reminder_times[0]); kept for sorting and older clients. */

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "@/lib/types";
 import { addDays, formatTimeRange, relativeLabel, todayKey } from "@/lib/date";
-import { countOf, recurrenceText, targetOf } from "@/lib/recurrence";
+import { countOf, dayCountOf, isPeriodTarget, periodNowLabel, recurrenceText, targetOf } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { useToast } from "./providers/ToastProvider";
@@ -44,6 +44,9 @@ export function ItemRow({
   const handled = done || failed;
   const target = targetOf(item);
   const count = countOf(index, item, date);
+  const periodTarget = isPeriodTarget(item);
+  const dayCount = dayCountOf(index, item, date);
+  const periodNow = periodNowLabel(item);
   const { openItem } = useEditor();
   const toast = useToast();
   const goals = item.goal_ids.map((g) => goalsById.get(g)).filter((g) => g !== undefined);
@@ -113,7 +116,14 @@ export function ItemRow({
         <CheckCircle
           checked={done}
           color={color}
-          onChange={(v) => void setDone(item.id, date, v)}
+          onChange={(v) => {
+            if (!v && periodTarget && dayCount === 0) {
+              toast({ kind: "info", title: `${periodNow} 목표를 이미 채웠어요`, body: "기록한 날의 체크를 취소해 주세요" });
+              return;
+            }
+            if (!v && periodTarget) return void setCount(item.id, date, dayCount - 1);
+            void setDone(item.id, date, v);
+          }}
           label={`${item.title} ${done ? "완료 취소" : "완료"}`}
         />
       )}
@@ -163,8 +173,9 @@ export function ItemRow({
                 : item.reminder_times.join(", ")}
             </span>
           )}
-          {target > 1 && !failed && (
+          {(target > 1 || periodTarget) && !failed && (
             <span className="font-semibold" style={{ color }}>
+              {periodNow ? `${periodNow} ` : ""}
               {count}/{target}회
             </span>
           )}
@@ -180,7 +191,8 @@ export function ItemRow({
           {streak !== undefined && streak > 0 && (
             <span className="inline-flex items-center gap-0.5 font-semibold text-orange-500">
               <IconFlame width={12} height={12} />
-              {streak}일 연속
+              {streak}
+              {periodTarget ? { week: "주", month: "개월", year: "년", day: "일" }[item.target_period!] : "일"} 연속
             </span>
           )}
         </div>
@@ -203,13 +215,13 @@ export function ItemRow({
                 내일로 미루기
               </button>
             )}
-            {target > 1 && count > 0 && (
+            {target > 1 && dayCount > 0 && (
               <button
                 type="button"
                 className="block w-full px-3.5 py-2 text-left hover:bg-surface-2"
                 onClick={() => {
                   setMenu(false);
-                  void setCount(item.id, date, count - 1);
+                  void setCount(item.id, date, dayCount - 1);
                 }}
               >
                 1회 취소 ({count - 1}/{target})

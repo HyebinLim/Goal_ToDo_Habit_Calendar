@@ -42,7 +42,8 @@ create table if not exists public.items (
   end_date      date,                                     -- optional end of recurrence
   start_time    time,                                     -- optional time span
   end_time      time,
-  target_count  smallint check (target_count between 2 and 99), -- optional: check-ins needed per day
+  target_count  smallint check (target_count between 1 and 99), -- optional: check-ins needed per day / target_period
+  target_period text check (target_period in ('week', 'month', 'year')), -- null = per day
   reminder_time time,                                     -- earliest reminder (kept for older clients)
   reminder_times time[] not null default '{}',            -- all reminder times
   created_at    timestamptz not null default now(),
@@ -61,6 +62,10 @@ create index if not exists items_goal_idx on public.items (goal_id);
 alter table public.items add column if not exists reminder_times time[] not null default '{}';
 alter table public.items add column if not exists target_count smallint
   check (target_count between 2 and 99);
+alter table public.items drop constraint if exists items_target_count_check;
+alter table public.items add constraint items_target_count_check check (target_count between 1 and 99);
+alter table public.items add column if not exists target_period text
+  check (target_period in ('week', 'month', 'year'));
 alter table public.items add column if not exists recur_month_mode text
   check (recur_month_mode in ('day', 'nth', 'last'));
 alter table public.items add column if not exists goal_ids uuid[] not null default '{}';
