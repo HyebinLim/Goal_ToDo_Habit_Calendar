@@ -132,7 +132,8 @@ export function ReminderActions() {
             setSheet(null);
             await postpone({ item, date: sheet.date, origin: sheet.origin }, to);
             const next = item.recurrence !== "none" && to === nextOccurrence(item, index, addDays(sheet.date, 1));
-            toast({ kind: "info", title: `${next ? "다음 일정" : relativeLabel(to)}로 미뤘어요`, body: item.title });
+            const verb = to < sheet.date ? "당겼어요" : "미뤘어요";
+            toast({ kind: "info", title: `${next ? "다음 일정" : relativeLabel(to)}로 ${verb}`, body: item.title });
           }}
         />
       )}
@@ -205,10 +206,9 @@ function ReminderSheet({
           <div className="flex items-center gap-1.5">
             <input
               type="date"
-              aria-label="미룰 날짜"
+              aria-label="옮길 날짜"
               className={cx(inputCls, "min-w-0 flex-1 py-1.5")}
               value={custom}
-              min={addDays(sheet.date, 1)}
               onChange={(e) => setCustom(e.target.value)}
             />
             <button

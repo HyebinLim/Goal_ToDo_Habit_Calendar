@@ -413,21 +413,23 @@ function TimeGrid({
                 const color = colorOf(p.occ);
                 const height = Math.max(((end - start) / 60) * HOUR, 20);
                 const compact = height < 40;
+                // Solid until handled; done / failed blocks fade to a pale, desaturated tint.
+                const faded = p.occ.done || p.occ.failed;
                 return (
                   <div
                     key={key}
                     className={cx(
                       "group absolute z-20 overflow-hidden rounded-lg border-l-[3px] px-1.5 py-1 text-left shadow-sm transition-shadow hover:shadow-md",
                       active && "z-30 opacity-90 shadow-lg ring-2 ring-accent",
-                      p.occ.done && "opacity-60",
+                      faded ? "text-muted saturate-[.35]" : "text-white",
                     )}
                     style={{
                       top: (start / 60) * HOUR + 1,
                       height: height - 2,
                       left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
                       width: `calc(${100 / p.cols}% - 4px)`,
-                      background: `color-mix(in srgb, ${color} 16%, var(--surface))`,
-                      borderColor: color,
+                      background: faded ? `color-mix(in srgb, ${color} 14%, var(--surface))` : color,
+                      borderColor: faded ? `color-mix(in srgb, ${color} 45%, var(--surface))` : `color-mix(in srgb, ${color} 70%, #000)`,
                       cursor: "pointer",
                     }}
                     onPointerDown={(e) => startBlockDrag(e, p, "move")}
@@ -443,7 +445,7 @@ function TimeGrid({
                       <span className={cx("mt-px", !single && "hidden md:inline")} onPointerDown={(e) => e.stopPropagation()}>
                         <CheckCircle
                           checked={p.occ.done}
-                          color={color}
+                          color={faded ? color : "#fff"}
                           size={compact ? 11 : 13}
                           onChange={(v) => void setDone(p.occ.item.id, p.occ.date, v)}
                         />
@@ -452,13 +454,13 @@ function TimeGrid({
                         <div
                           className={cx(
                             "truncate text-[11.5px] leading-tight font-semibold",
-                            p.occ.done && "line-through",
+                            faded && "line-through",
                           )}
                         >
                           {p.occ.item.title}
                         </div>
                         {!compact && (
-                          <div className="truncate text-[10px] leading-tight text-muted">
+                          <div className={cx("truncate text-[10px] leading-tight", faded ? "text-muted" : "text-white/85")}>
                             {formatTimeRange(minutesToTime(start), minutesToTime(Math.min(end, 1439)))}
                           </div>
                         )}
@@ -577,9 +579,13 @@ function MonthView({
                       key={`${o.item.id}|${o.origin}`}
                       className={cx(
                         "truncate rounded px-1 py-px text-[10px] leading-tight font-medium md:text-[11px]",
-                        o.done && "line-through opacity-50",
+                        (o.done || o.failed) && "line-through saturate-[.35]",
                       )}
-                      style={{ background: `${color}22`, color: `color-mix(in srgb, ${color} 75%, var(--fg))` }}
+                      style={
+                        o.done || o.failed
+                          ? { background: `color-mix(in srgb, ${color} 14%, var(--surface))`, color: "var(--muted)" }
+                          : { background: color, color: "#fff" }
+                      }
                     >
                       {o.item.title}
                     </span>

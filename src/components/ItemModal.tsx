@@ -110,7 +110,7 @@ export function ItemModal({
   const [form, setForm] = useState<Item>(init);
   const [recurrenceTouched, setRecurrenceTouched] = useState(Boolean(editing));
   const [timeOn, setTimeOn] = useState(Boolean(init.start_time));
-  const [countOn, setCountOn] = useState(Boolean(init.target_count && init.target_count > 1));
+  const [countOn, setCountOn] = useState(Boolean(init.target_count && (init.target_count > 1 || init.target_period)));
   const [reminderOn, setReminderOn] = useState(init.reminder_times.length > 0);
   // Editable list of reminder times (may hold blanks while the user is typing).
   const [reminders, setReminders] = useState<string[]>(init.reminder_times);
@@ -228,7 +228,8 @@ export function ItemModal({
     if (!editing || !occurrence) return;
     onClose();
     await postpone({ item: editing, ...occurrence }, to);
-    toast({ kind: "info", title: `${label ?? relativeLabel(to)}로 미뤘어요`, body: editing.title });
+    const verb = to < occurrence.date ? "당겼어요" : "미뤘어요";
+    toast({ kind: "info", title: `${label ?? relativeLabel(to)}로 ${verb}`, body: editing.title });
   }
 
   // The recurrence's next scheduled date after this occurrence ("다음 일정").
@@ -618,9 +619,19 @@ export function ItemModal({
         {editing && occurrence && (
           <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
             <div className="flex items-center gap-2 text-sm font-medium">
-              <IconArrowRight width={17} height={17} className="text-muted" /> 연기
+              <IconArrowRight width={17} height={17} className="text-muted" /> 날짜 이동
             </div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className={cx("grid gap-1.5", occurrence.date > today && editing.recurrence !== "none" ? "grid-cols-4" : "grid-cols-3")}>
+              {/* A future occurrence can be pulled in and done early. */}
+              {occurrence.date > today && (
+                <button
+                  type="button"
+                  className={cx(btn.outline, "justify-center px-2 whitespace-nowrap")}
+                  onClick={() => handlePostpone(today)}
+                >
+                  오늘
+                </button>
+              )}
               <button
                 type="button"
                 className={cx(btn.outline, "justify-center px-2 whitespace-nowrap")}
@@ -655,10 +666,9 @@ export function ItemModal({
               <div className="flex items-center gap-1.5">
                 <input
                   type="date"
-                  aria-label="미룰 날짜"
+                  aria-label="옮길 날짜"
                   className={cx(inputCls, "py-1.5")}
                   value={customDate}
-                  min={addDays(occurrence.date, 1)}
                   onChange={(e) => setCustomDate(e.target.value)}
                 />
                 <button
