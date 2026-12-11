@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { Occurrence } from "@/lib/types";
 import {
   WEEKDAYS_KO,
@@ -12,7 +13,6 @@ import {
   minutesToTime,
   nowMinutes,
   rangeKeys,
-  relativeLabel,
   startOfWeek,
   timeToMinutes,
   todayKey,
@@ -26,7 +26,6 @@ import {
   type CalendarFilter,
   type CalendarView,
 } from "@/components/providers/SettingsProvider";
-import { ItemRow } from "@/components/ItemRow";
 import { CheckCircle, KIND_COLOR, Segmented, btn, cx } from "@/components/ui";
 import { IconChevronLeft, IconChevronRight } from "@/components/icons";
 
@@ -35,6 +34,13 @@ const SNAP = 15; // minutes
 const DEFAULT_DURATION = 30;
 
 type Getter = (date: string) => Occurrence[];
+
+/** Hold this long on an empty slot to create an item there. */
+const LONG_PRESS_MS = 450;
+/** Touch: hold the resize edge this long before dragging changes the end time. */
+const RESIZE_HOLD_MS = 250;
+/** Pointer movement (px) still treated as "not moved". */
+const MOVE_TOLERANCE = 10;
 
 function useColor() {
   const { goalsById } = useData();
@@ -59,6 +65,7 @@ function weekOfMonth(date: string, weekStart: 0 | 1): { month: string; week: num
 }
 
 export default function CalendarPage() {
+  const router = useRouter();
   const { settings, update } = useSettings();
   const { occurrencesOn } = useData();
   const today = todayKey();
@@ -143,11 +150,7 @@ export default function CalendarPage() {
           cursor={cursor}
           weekStart={settings.weekStart}
           getOcc={getOcc}
-          onSelect={setCursor}
-          onOpenDay={(d) => {
-            setCursor(d);
-            update({ calendarView: "day" });
-          }}
+          onSelect={(d) => router.push(`/?date=${d}`)}
         />
       ) : (
         <TimeGrid
@@ -265,30 +268,51 @@ function TimeGrid({
 
   const defaultKind = filter === "habit" ? "habit" : "todo";
 
-  /* Empty-slot selection (tap = 1h, drag = range) */
+  /* Empty-slot creation: press and hold (≈0.45s) to start; on PC keep holding and drag to pick a range. */
+  const press = useRef<{ day: string; m: number; x: number; y: number; timer: number; active: boolean } | null>(null);
+  const cancelPress = () => {
+    if (press.current) window.clearTimeout(press.current.timer);
+    press.current = null;
+    setSelection(null);
+  };
   function onColumnPointerDown(e: React.PointerEvent<HTMLDivElement>, day: string) {
     if (e.target !== e.currentTarget || e.button !== 0) return;
+    cancelPress();
     const m = Math.floor(yToMin(e.currentTarget, e.clientY) / 30) * 30;
     if (e.pointerType === "mouse") e.currentTarget.setPointerCapture(e.pointerId);
-    setSelection({ day, a: m, b: m + 30 });
+    const timer = window.setTimeout(() => {
+      if (!press.current) return;
+      press.current.active = true;
+      setSelection({ day, a: m, b: Math.min(m + 60, 24 * 60 - 1) });
+      navigator.vibrate?.(15);
+    }, LONG_PRESS_MS);
+    press.current = { day, m, x: e.clientX, y: e.clientY, timer, active: false };
   }
   function onColumnPointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (!selection || e.pointerType !== "mouse") return;
+    const p = press.current;
+    if (!p) return;
+    if (!p.active) {
+      // Moving before the hold completes (scrolling, a stray swipe) creates nothing.
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > MOVE_TOLERANCE) cancelPress();
+      return;
+    }
+    if (e.pointerType !== "mouse") return;
     const m = yToMin(e.currentTarget, e.clientY);
     setSelection((s) => (s ? { ...s, b: Math.max(s.a + SNAP, Math.ceil(m / SNAP) * SNAP) } : s));
   }
   function onColumnPointerUp() {
-    if (!selection) return;
-    const { day, a } = selection;
-    let b = selection.b;
-    if (b - a <= 30) b = Math.min(a + 60, 24 * 60 - 1); // simple tap => 1 hour
+    const p = press.current;
+    const sel = selection;
+    if (p) window.clearTimeout(p.timer);
+    press.current = null;
     setSelection(null);
+    if (!p?.active || !sel) return; // a short tap does nothing
     openItem({
       defaults: {
         kind: defaultKind,
-        date: day,
-        start_time: minutesToTime(a),
-        end_time: minutesToTime(Math.min(b, 24 * 60 - 1)),
+        date: sel.day,
+        start_time: minutesToTime(sel.a),
+        end_time: minutesToTime(Math.min(sel.b, 24 * 60 - 1)),
       },
     });
   }
@@ -300,12 +324,24 @@ function TimeGrid({
     const startY = e.clientY;
     const key = `${p.occ.item.id}|${p.occ.origin}`;
     let moved = false;
+    let aborted = false;
+    const downAt = e.timeStamp;
+    const touch = e.pointerType !== "mouse";
     let cur = { start: p.start, end: p.end };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 
     const onMove = (ev: PointerEvent) => {
+      if (aborted) return;
       const dy = ev.clientY - startY;
-      if (Math.abs(dy) > 4) moved = true;
+      if (!moved && Math.abs(dy) > MOVE_TOLERANCE) {
+        // On touch, resizing needs a short hold first so a quick swipe doesn't change the time.
+        if (touch && ev.timeStamp - downAt < RESIZE_HOLD_MS) {
+          aborted = true;
+          return;
+        }
+        moved = true;
+        navigator.vibrate?.(10);
+      }
       if (!moved) return;
       const dm = snap((dy / HOUR) * 60);
       if (mode === "move") {
@@ -321,6 +357,7 @@ function TimeGrid({
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       setDrag(null);
+      if (aborted) return;
       if (!moved) {
         // A tap without dragging opens the editor, on the resize strip too (short blocks are mostly strip).
         openItem({ item: p.occ.item, occurrence: { date: p.occ.date, origin: p.occ.origin } });
@@ -392,7 +429,8 @@ function TimeGrid({
               onPointerDown={(e) => onColumnPointerDown(e, day)}
               onPointerMove={onColumnPointerMove}
               onPointerUp={onColumnPointerUp}
-              onPointerCancel={() => setSelection(null)}
+              onPointerCancel={cancelPress}
+              onContextMenu={(e) => e.preventDefault()}
             >
               {/* Selection preview */}
               {selection?.day === day && (
@@ -491,8 +529,8 @@ function TimeGrid({
         </div>
       </div>
       <p className="border-t border-line px-3 py-2 text-[11px] text-muted">
-        빈 시간을 탭하면 1시간 일정이 만들어지고, PC에서는 드래그로 시간 범위를 선택할 수 있어요. 블록을
-        드래그해 이동하거나 아래쪽 가장자리를 끌어 길이를 조절하세요.
+        빈 시간을 길게 누르면 일정을 만들 수 있어요 (PC는 누른 채로 끌어 범위 선택). 블록 아래쪽 가장자리를
+        잠깐 누른 뒤 끌면 길이가 바뀌어요.
       </p>
     </div>
   );
@@ -507,28 +545,19 @@ function MonthView({
   weekStart,
   getOcc,
   onSelect,
-  onOpenDay,
 }: {
   cursor: string;
   weekStart: 0 | 1;
   getOcc: Getter;
   onSelect: (d: string) => void;
-  onOpenDay: (d: string) => void;
 }) {
   const colorOf = useColor();
-  const { openItem } = useEditor();
   const today = todayKey();
   const c = fromKey(cursor);
   const first = `${c.getFullYear()}-${String(c.getMonth() + 1).padStart(2, "0")}-01`;
   const gridStart = startOfWeek(first, weekStart);
   const cells = rangeKeys(gridStart, 42);
   const weekdayOrder = Array.from({ length: 7 }, (_, i) => (i + weekStart) % 7);
-  const selected = getOcc(cursor).sort(
-    (a, b) =>
-      Number(a.done || a.failed) - Number(b.done || b.failed) ||
-      (timeToMinutes(a.item.start_time) ?? 9999) - (timeToMinutes(b.item.start_time) ?? 9999),
-  );
-
   return (
     <div>
       <div className="overflow-hidden border-y border-line bg-surface md:rounded-2xl md:border">
@@ -549,19 +578,16 @@ function MonthView({
               (a, b) => (timeToMinutes(a.item.start_time) ?? 9999) - (timeToMinutes(b.item.start_time) ?? 9999),
             );
             const dow = dayOfWeek(d);
-            const isSel = d === cursor;
             return (
               <button
                 key={d}
                 type="button"
                 onClick={() => onSelect(d)}
-                onDoubleClick={() => onOpenDay(d)}
                 className={cx(
                   "flex min-h-[76px] flex-col items-stretch gap-0.5 border-line p-1 text-left transition md:min-h-[108px]",
                   i % 7 !== 0 && "border-l",
                   i >= 7 && "border-t",
                   !inMonth && "bg-surface-2/40",
-                  isSel && "bg-accent-soft/70",
                 )}
               >
                 <span
@@ -598,37 +624,6 @@ function MonthView({
         </div>
       </div>
 
-      {/* Agenda for selected day */}
-      <div className="mt-5 px-4 md:px-0">
-        <div className="mb-2 flex items-center justify-between px-1">
-          <h3 className="text-sm font-semibold">
-            {formatKoreanDate(cursor)} <span className="text-muted">· {relativeLabel(cursor)}</span>
-          </h3>
-          <div className="flex gap-1">
-            <button type="button" className={cx(btn.ghost, "text-xs")} onClick={() => onOpenDay(cursor)}>
-              타임라인 보기
-            </button>
-            <button
-              type="button"
-              className={cx(btn.ghost, "text-xs text-accent")}
-              onClick={() => openItem({ defaults: { kind: "todo", date: cursor } })}
-            >
-              + 추가
-            </button>
-          </div>
-        </div>
-        {selected.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-xs text-muted">
-            이 날은 일정이 없어요.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {selected.map((o) => (
-              <ItemRow key={`${o.item.id}|${o.origin}`} item={o.item} date={o.date} origin={o.origin} done={o.done} showKind />
-            ))}
-          </div>
-        )}
-      </div>
     </div>
   );
 }

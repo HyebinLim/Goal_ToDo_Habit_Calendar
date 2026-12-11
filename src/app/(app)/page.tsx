@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Occurrence } from "@/lib/types";
 import { addDays, formatFullKoreanDate, relativeLabel, timeToMinutes, todayKey } from "@/lib/date";
 import { IconChevronLeft, IconChevronRight } from "@/components/icons";
@@ -33,6 +33,17 @@ export default function TodayPage() {
   const today = todayKey();
   // The day being viewed; ‹ › step through past and future days.
   const [day, setDay] = useState(today);
+
+  // Opened from the month calendar: /?date=YYYY-MM-DD shows that day.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const d = url.searchParams.get("date");
+    if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the URL once after mount
+    setDay(d);
+    url.searchParams.delete("date");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, []);
   const isToday = day === today;
   const dayLabel = relativeLabel(day, today);
 
