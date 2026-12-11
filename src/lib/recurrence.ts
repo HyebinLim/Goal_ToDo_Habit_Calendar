@@ -183,7 +183,8 @@ export function occurrencesOn(data: AppData, idx: DataIndex, date: string): Occu
   }
   for (const o of idx.movedTo.get(date) ?? []) {
     const item = idx.itemsById.get(o.item_id);
-    if (!item) continue;
+    // Moved onto a day it already occurs (e.g. "다음 일정"): the two merge into one.
+    if (!item || out.some((x) => x.item.id === item.id)) continue;
     out.push({ item, date, origin: o.from_date, done: idx.done.has(`${item.id}|${date}`), failed: idx.failed.has(`${item.id}|${date}`), count: 0 });
   }
   for (const o of out) o.count = countOf(idx, o.item, o.date);

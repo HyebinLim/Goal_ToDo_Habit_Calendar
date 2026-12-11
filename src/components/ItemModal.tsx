@@ -109,6 +109,7 @@ export function ItemModal({
   const [reminders, setReminders] = useState<string[]>(init.reminder_times);
   const [endDateOn, setEndDateOn] = useState(Boolean(init.end_date));
   const [customDate, setCustomDate] = useState(addDays(request.occurrence?.date ?? init.date, 1));
+  const [pickDateOn, setPickDateOn] = useState(false);
 
   const set = <K extends keyof Item>(k: K, v: Item[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -199,12 +200,18 @@ export function ItemModal({
     toast({ kind: "info", title: "삭제했어요" });
   }
 
-  async function handlePostpone(to: string) {
+  async function handlePostpone(to: string, label?: string) {
     if (!editing || !occurrence) return;
     onClose();
     await postpone({ item: editing, ...occurrence }, to);
-    toast({ kind: "info", title: `${relativeLabel(to)}로 미뤘어요`, body: editing.title });
+    toast({ kind: "info", title: `${label ?? relativeLabel(to)}로 미뤘어요`, body: editing.title });
   }
+
+  // The recurrence's next scheduled date after this occurrence ("다음 일정").
+  const nextTarget = useMemo(() => {
+    if (!editing || !occurrence || editing.recurrence === "none") return null;
+    return nextOccurrence(editing, index, addDays(occurrence.date, 1));
+  }, [editing, occurrence, index]);
 
   const tomorrowTarget = addDays(
     occurrence && occurrence.date > today ? occurrence.date : today,
@@ -308,6 +315,40 @@ export function ItemModal({
             onChange={(e) => e.target.value && set("date", e.target.value)}
           />
         </Field>
+
+        {/* Target count */}
+        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <IconCheck width={17} height={17} className="text-muted" /> 목표 횟수
+            </div>
+            <Switch
+              checked={countOn}
+              label="목표 횟수"
+              onChange={(v) => {
+                setCountOn(v);
+                if (v && !form.target_count) set("target_count", Math.max(2, reminders.length));
+              }}
+            />
+          </div>
+          {countOn && (
+            <div className="flex items-center gap-2 text-sm">
+              <span className="whitespace-nowrap text-muted">하루에</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                aria-label="목표 횟수"
+                min={2}
+                max={99}
+                className={cx(inputCls, "!w-20 shrink-0 py-1.5 text-center")}
+                value={form.target_count ?? ""}
+                onChange={(e) => set("target_count", e.target.value === "" ? null : Number(e.target.value))}
+              />
+              <span className="whitespace-nowrap text-muted">번 채우면 완료</span>
+            </div>
+          )}
+          {countError && <p className="text-xs text-red-500">{countError}</p>}
+        </div>
 
         {/* Recurrence */}
         <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
@@ -444,12 +485,11 @@ export function ItemModal({
         <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-medium">
-              <IconClock width={17} height={17} className="text-muted" /> 시간 설정
-              <span className="text-xs font-normal text-muted">시작시간 ~ 끝시간</span>
+              <IconClock width={17} height={17} className="text-muted" /> 시작 및 종료 시간
             </div>
             <Switch
               checked={timeOn}
-              label="시간 설정"
+              label="시작 및 종료 시간"
               onChange={(v) => {
                 setTimeOn(v);
                 if (v && !form.start_time) {
@@ -491,40 +531,6 @@ export function ItemModal({
           {timeError && <p className="text-xs text-red-500">{timeError}</p>}
         </div>
 
-        {/* Target count */}
-        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <IconCheck width={17} height={17} className="text-muted" /> 횟수 목표
-            </div>
-            <Switch
-              checked={countOn}
-              label="횟수 목표"
-              onChange={(v) => {
-                setCountOn(v);
-                if (v && !form.target_count) set("target_count", Math.max(2, reminders.length));
-              }}
-            />
-          </div>
-          {countOn && (
-            <div className="flex items-center gap-2 text-sm">
-              <span className="whitespace-nowrap text-muted">하루에</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                aria-label="목표 횟수"
-                min={2}
-                max={99}
-                className={cx(inputCls, "!w-20 shrink-0 py-1.5 text-center")}
-                value={form.target_count ?? ""}
-                onChange={(e) => set("target_count", e.target.value === "" ? null : Number(e.target.value))}
-              />
-              <span className="whitespace-nowrap text-muted">번 채우면 완료</span>
-            </div>
-          )}
-          {countError && <p className="text-xs text-red-500">{countError}</p>}
-        </div>
-
         {/* Reminder */}
         <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
           <div className="flex items-center justify-between">
@@ -544,25 +550,34 @@ export function ItemModal({
             />
           </div>
           {reminderOn && (
-            <div className="space-y-2">
+            <div className="grid grid-cols-4 gap-1.5">
               {reminders.map((t, i) => (
-                <div key={i} className="flex items-center gap-2">
+                <div
+                  key={i}
+                  className="relative flex items-center rounded-lg border border-line bg-surface py-1.5 pr-4 pl-2 text-[13px] tabular-nums focus-within:border-accent"
+                >
+                  <span className={t ? "" : "text-muted"}>{t || "--:--"}</span>
+                  {/* Transparent native input on top: tapping anywhere opens the time picker. */}
                   <input
                     type="time"
                     aria-label={`알림 시간 ${i + 1}`}
-                    className={cx(inputCls, "w-auto")}
+                    className="reminder-time absolute inset-0 h-full w-full cursor-pointer opacity-0"
                     value={t}
+                    onClick={(e) => {
+                      try {
+                        e.currentTarget.showPicker?.();
+                      } catch {}
+                    }}
                     onChange={(e) => setReminders((r) => r.map((x, j) => (j === i ? e.target.value : x)))}
                   />
-                  <span className="text-xs whitespace-nowrap text-muted">에 알림</span>
                   {reminders.length > 1 && (
                     <button
                       type="button"
                       aria-label="이 알림 삭제"
-                      className="ml-auto rounded-full p-1.5 text-muted hover:bg-surface-2 hover:text-red-500"
+                      className="absolute top-1/2 right-0.5 z-10 -translate-y-1/2 rounded-full p-0.5 text-muted hover:text-red-500"
                       onClick={() => setReminders((r) => r.filter((_, j) => j !== i))}
                     >
-                      <IconX width={16} height={16} />
+                      <IconX width={12} height={12} />
                     </button>
                   )}
                 </div>
@@ -570,7 +585,8 @@ export function ItemModal({
               {reminders.length < 12 && (
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-accent hover:bg-accent-soft"
+                  aria-label="알림 시간 추가"
+                  className="inline-flex items-center justify-center gap-0.5 rounded-lg border border-dashed border-line py-1.5 text-xs font-medium text-accent hover:bg-accent-soft"
                   onClick={() =>
                     setReminders((r) => {
                       // Suggest one hour after the latest reminder.
@@ -579,7 +595,7 @@ export function ItemModal({
                     })
                   }
                 >
-                  <IconPlus width={14} height={14} /> 알림 시간 추가
+                  <IconPlus width={13} height={13} /> 추가
                 </button>
               )}
             </div>
@@ -596,31 +612,57 @@ export function ItemModal({
                 {editing.recurrence !== "none" && " 일정만"}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
-                className={cx(btn.outline, "whitespace-nowrap")}
+                className={cx(btn.outline, "justify-center px-2 whitespace-nowrap")}
                 onClick={() => handlePostpone(tomorrowTarget)}
               >
-                내일로 미루기
+                내일
               </button>
+              {editing.recurrence !== "none" && (
+                <button
+                  type="button"
+                  className={cx(btn.outline, "justify-center px-2 whitespace-nowrap")}
+                  disabled={!nextTarget}
+                  title={nextTarget ? formatKoreanDate(nextTarget) : undefined}
+                  onClick={() => nextTarget && handlePostpone(nextTarget, "다음 일정")}
+                >
+                  다음 일정
+                </button>
+              )}
+              <button
+                type="button"
+                aria-expanded={pickDateOn}
+                className={cx(btn.outline, "justify-center px-2 whitespace-nowrap", pickDateOn && "border-accent bg-accent-soft text-accent")}
+                onClick={() => setPickDateOn((v) => !v)}
+              >
+                날짜 선택
+              </button>
+            </div>
+            {nextTarget && editing.recurrence !== "none" && (
+              <p className="text-xs text-muted">다음 일정: {formatKoreanDate(nextTarget)}</p>
+            )}
+            {pickDateOn && (
               <div className="flex items-center gap-1.5">
                 <input
                   type="date"
-                  className={cx(inputCls, "w-auto py-1.5")}
+                  aria-label="미룰 날짜"
+                  className={cx(inputCls, "py-1.5")}
                   value={customDate}
+                  min={addDays(occurrence.date, 1)}
                   onChange={(e) => setCustomDate(e.target.value)}
                 />
                 <button
                   type="button"
-                  className={cx(btn.outline, "whitespace-nowrap")}
+                  className={cx(btn.primary, "whitespace-nowrap")}
                   disabled={!customDate || customDate === occurrence.date}
                   onClick={() => handlePostpone(customDate)}
                 >
                   이동
                 </button>
               </div>
-            </div>
+            )}
           </div>
         )}
 
@@ -633,9 +675,6 @@ export function ItemModal({
           />
         </Field>
 
-        {editing && editing.recurrence !== "none" && (
-          <p className="text-xs text-muted">※ 반복 설정·시간 변경은 모든 반복 일정에 적용돼요.</p>
-        )}
         <button type="submit" className="hidden" />
       </form>
     </Modal>

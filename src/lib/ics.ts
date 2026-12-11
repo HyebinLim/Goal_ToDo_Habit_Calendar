@@ -178,7 +178,7 @@ export function buildIcs(
     const timed = start !== null;
     const end = timed ? (timeToMinutes(item.end_time) ?? Math.min(start + 30, 24 * 60 - 1)) : 0;
 
-    const when = (date: string, prop: "DTSTART" | "DTEND" | "RECURRENCE-ID") => {
+    const when = (date: string, prop: "DTSTART" | "DTEND" | "RECURRENCE-ID" | "EXDATE") => {
       if (timed) {
         const t = prop === "DTEND" ? end : start;
         return `${prop};TZID=${timeZone}:${compactDate(date)}T${compactTime(minutesToTime(t))}`;
@@ -227,13 +227,21 @@ export function buildIcs(
     if (!first) continue;
 
     // The series itself: appears for the item's whole lifetime.
-    event([when(first, "DTSTART"), when(first, "DTEND"), `RRULE:${rule}`, `SUMMARY:${title(undefined)}`]);
+    // Moved onto a date the series already has (e.g. "다음 일정"): that instance is simply dropped.
+    const merged = (o: { item_id: string; from_date: string; to_date: string }) =>
+      o.item_id === item.id &&
+      ruleOccurs(item, o.from_date) &&
+      ruleOccurs(item, o.to_date) &&
+      !data.overrides.some((x) => x.item_id === item.id && x.from_date === o.to_date);
+    const exdates = data.overrides.filter(merged).map((o) => when(o.from_date, "EXDATE"));
+    event([when(first, "DTSTART"), when(first, "DTEND"), `RRULE:${rule}`, ...exdates, `SUMMARY:${title(undefined)}`]);
 
     // Postponed occurrences: move that one instance to its new date.
     const moved = new Set<string>();
     for (const o of data.overrides) {
       if (o.item_id !== item.id || !ruleOccurs(item, o.from_date)) continue;
       moved.add(o.from_date);
+      if (merged(o)) continue;
       event([
         when(o.from_date, "RECURRENCE-ID"),
         when(o.to_date, "DTSTART"),

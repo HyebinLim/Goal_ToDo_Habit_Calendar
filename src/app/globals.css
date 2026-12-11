@@ -95,3 +95,8 @@ input[type="time"] {
 .check-pop {
   animation: check-pop 0.22s ease-out;
 }
+
+/* Compact reminder chips: the picker opens on tap, so the clock icon only steals width. */
+.reminder-time::-webkit-calendar-picker-indicator {
+  display: none;
+}
