@@ -8,6 +8,7 @@ import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { ReminderManager } from "./ReminderManager";
 import { ReminderActions } from "./ReminderActions";
+import { DesktopModeNotice } from "./DesktopModeNotice";
 import { cx } from "./ui";
 import {
   IconCalendar,
@@ -119,6 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-28 md:px-8 md:pt-8 md:pb-10">
+          <DesktopModeNotice />
           {ready ? children : <LoadingSkeleton />}
         </main>
       </div>
