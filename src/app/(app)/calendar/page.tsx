@@ -408,7 +408,7 @@ function TimeGrid({
       </div>
 
       {/* Timeline */}
-      <div ref={scrollRef} className="relative max-h-[calc(100dvh-250px)] min-h-[360px] overflow-y-auto md:max-h-[calc(100dvh-260px)]">
+      <div ref={scrollRef} className="relative max-h-[calc(100dvh-200px)] min-h-[360px] overflow-y-auto md:max-h-[calc(100dvh-260px)]">
         <div className="relative flex" style={{ height: HOUR * 24 }}>
           {/* Hour gutter */}
           <div className="relative w-11 shrink-0">

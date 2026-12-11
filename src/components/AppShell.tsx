@@ -103,23 +103,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile header */}
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line/60 bg-bg/85 px-4 py-2.5 backdrop-blur md:hidden">
-          <Link href="/" className="flex items-center gap-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icons/icon-192.png" alt="" width={26} height={26} className="rounded-md" />
-            <span className="text-sm font-bold">목표 · 할 일 · 습관</span>
-          </Link>
-          <Link
-            href="/settings"
-            aria-label="설정"
-            className={cx("rounded-full p-2", isActive(path, "/settings") ? "text-accent" : "text-muted")}
-          >
-            <IconSettings width={22} height={22} />
-          </Link>
-        </header>
-
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-28 md:px-8 md:pt-8 md:pb-10">
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-28 md:px-8 md:pt-8 md:pb-10">
           <DesktopModeNotice />
           {ready ? children : <LoadingSkeleton />}
         </main>
@@ -139,8 +123,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile bottom nav */}
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur md:hidden">
-        <div className="grid grid-cols-5">
-          {NAV.map(({ href, label, Icon }) => {
+        <div className="grid grid-cols-6">
+          {[...NAV, { href: "/settings", label: "설정", Icon: IconSettings }].map(({ href, label, Icon }) => {
             const active = isActive(path, href);
             return (
               <Link

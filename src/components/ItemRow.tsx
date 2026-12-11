@@ -65,7 +65,6 @@ export function ItemRow({
 
   const occ = { date, origin: origin ?? date };
   const today = todayKey();
-  const moved = origin && origin !== date;
 
   async function toTomorrow() {
     setMenu(false);
@@ -182,7 +181,6 @@ export function ItemRow({
             </span>
           )}
           {failed && <span className="font-semibold text-red-500">실패</span>}
-          {moved && <span className="text-amber-600 dark:text-amber-400">↪ {relativeLabel(origin!)}에서 이동</span>}
           {!hideGoal &&
             goals.map((g) => (
               // Goals go last and shrink (with …) so the row stays two lines.
