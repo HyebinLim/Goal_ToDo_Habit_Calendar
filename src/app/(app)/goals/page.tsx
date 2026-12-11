@@ -85,90 +85,53 @@ function GoalCard({ goal }: { goal: Goal }) {
     );
   };
 
+  const linkedCount = s.todos.length + s.habits.length;
   return (
-    <div className={cx("overflow-hidden rounded-2xl bg-surface ring-1 ring-line/70", goal.archived && "opacity-60")}>
-      <div className="h-1.5" style={{ background: goal.color }} />
-      <div className="p-4">
-        <div className="flex items-start gap-3">
-          <button type="button" onClick={() => openGoal(goal)} className="min-w-0 flex-1 text-left">
-            <div className="flex items-center gap-2">
-              <h3 className="truncate text-base font-bold">{goal.title}</h3>
-              {dday !== null && (
-                <span
-                  className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold"
-                  style={{ background: `${goal.color}1f`, color: goal.color }}
-                >
-                  {dday === 0 ? "D-Day" : dday > 0 ? `D-${dday}` : `D+${-dday}`}
-                </span>
-              )}
-              {goal.archived && <span className="text-[11px] text-muted">보관됨</span>}
-            </div>
-            {goal.description && <p className="mt-1 line-clamp-2 text-xs text-muted">{goal.description}</p>}
+    <div
+      className={cx("overflow-hidden rounded-2xl border-l-4 bg-surface ring-1 ring-line/70", goal.archived && "opacity-60")}
+      style={{ borderLeftColor: goal.color }}
+    >
+      <div className="px-3.5 py-3">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => openGoal(goal)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+            <h3 className="truncate text-[15px] font-bold">{goal.title}</h3>
+            {dday !== null && (
+              <span
+                className="shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-bold"
+                style={{ background: `${goal.color}1f`, color: goal.color }}
+              >
+                {dday === 0 ? "D-Day" : dday > 0 ? `D-${dday}` : `D+${-dday}`}
+              </span>
+            )}
+            {goal.archived && <span className="shrink-0 text-[11px] text-muted">보관됨</span>}
           </button>
-          <div className="text-right">
-            <div className="text-xl font-bold" style={{ color: goal.color }}>
-              {Math.round(s.progress * 100)}%
-            </div>
-          </div>
+          <span className="shrink-0 text-base font-bold" style={{ color: goal.color }}>
+            {Math.round(s.progress * 100)}%
+          </span>
         </div>
+        {goal.description && <p className="mt-0.5 truncate text-xs text-muted">{goal.description}</p>}
 
-        <div className="mt-3">
-          <ProgressBar value={s.progress} color={goal.color} />
-        </div>
-
-        <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-          <div className="rounded-xl bg-surface-2/70 px-3 py-2">
-            <div className="text-muted">할 일</div>
-            <div className="mt-0.5 font-semibold">
-              {s.todoDone}/{s.todoTotal} 완료
-              {s.todos.length - s.todoTotal > 0 && (
-                <span className="font-normal text-muted"> · 반복 {s.todos.length - s.todoTotal}</span>
-              )}
-            </div>
+        <div className="mt-2 flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <ProgressBar value={s.progress} color={goal.color} />
           </div>
-          <div className="rounded-xl bg-surface-2/70 px-3 py-2">
-            <div className="text-muted">습관 · 최근 7일</div>
-            <div className="mt-0.5 font-semibold">
-              {s.habits.length}개 ·{" "}
-              {s.rhythmScheduled ? `${Math.round((s.rhythmDone / s.rhythmScheduled) * 100)}% 달성` : "기록 없음"}
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-3 flex items-center gap-1">
-          <button type="button" className={cx(btn.ghost, "px-2 py-1.5 text-xs")} onClick={() => openItem({ defaults: { kind: "todo", goal_ids: [goal.id] } })}>
-            <IconPlus width={14} height={14} /> 할 일
-          </button>
-          <button type="button" className={cx(btn.ghost, "px-2 py-1.5 text-xs")} onClick={() => openItem({ defaults: { kind: "habit", goal_ids: [goal.id] } })}>
-            <IconPlus width={14} height={14} /> 습관
-          </button>
-          {s.todos.length + s.habits.length > 0 && (
+          {linkedCount > 0 ? (
             <button
               type="button"
-              className={cx(btn.ghost, "ml-auto px-2 py-1.5 text-xs")}
+              aria-expanded={expanded}
+              className="-my-1 inline-flex shrink-0 items-center gap-0.5 rounded-lg px-1.5 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg"
               onClick={() => setExpanded((e) => !e)}
             >
-              연결된 항목 {s.todos.length + s.habits.length}
+              항목 {linkedCount}
               <IconChevronRight width={14} height={14} className={cx("transition-transform", expanded && "rotate-90")} />
             </button>
+          ) : (
+            <span className="shrink-0 text-xs text-muted">연결된 항목 없음</span>
           )}
         </div>
 
         {expanded && (
-          <div className="mt-2 space-y-3 border-t border-line pt-3">
-            {s.todos.length > 0 && (
-              <div>
-                <div className="mb-1 text-[11px] font-semibold text-muted">할 일</div>
-                <ul>{ordered(s.todos).map(itemLine)}</ul>
-              </div>
-            )}
-            {s.habits.length > 0 && (
-              <div>
-                <div className="mb-1 text-[11px] font-semibold text-muted">습관</div>
-                <ul>{ordered(s.habits).map(itemLine)}</ul>
-              </div>
-            )}
-          </div>
+          <ul className="mt-2 border-t border-line pt-1.5">{ordered([...s.habits, ...s.todos]).map(itemLine)}</ul>
         )}
       </div>
     </div>
