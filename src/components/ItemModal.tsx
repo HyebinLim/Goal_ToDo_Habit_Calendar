@@ -50,6 +50,7 @@ export function ItemModal({
       title: "",
       note: null,
       goal_id: null,
+      goal_ids: [],
       date: today,
       recurrence: kind === "habit" ? "daily" : "none",
       recur_days: [],
@@ -128,6 +129,8 @@ export function ItemModal({
       recur_days: form.recurrence === "custom" ? form.recur_days : [],
       recur_interval: INTERVAL_LIMITS[form.recurrence] ? form.recur_interval : null,
       target_count: countOn ? form.target_count : null,
+      goal_ids: form.goal_ids.filter((g) => data.goals.some((x) => x.id === g)),
+      goal_id: form.goal_ids.find((g) => data.goals.some((x) => x.id === g)) ?? null,
       end_date: form.recurrence !== "none" && endDateOn ? form.end_date : null,
       start_time: timeOn ? form.start_time : null,
       end_time: timeOn && form.start_time ? form.end_time : null,
@@ -217,40 +220,46 @@ export function ItemModal({
           onChange={(e) => set("title", e.target.value)}
         />
 
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="목표 선택">
-            <div className="relative">
-              <select
-                className={cx(inputCls, "appearance-none pl-7")}
-                value={form.goal_id ?? ""}
-                onChange={(e) => set("goal_id", e.target.value || null)}
-              >
-                <option value="">목표 없음</option>
-                {data.goals
-                  .filter((g) => !g.archived || g.id === form.goal_id)
-                  .map((g) => (
-                    <option key={g.id} value={g.id}>
+        <Field label="목표 (여러 개 선택 가능)">
+          {data.goals.some((g) => !g.archived || form.goal_ids.includes(g.id)) ? (
+            <div className="flex flex-wrap gap-1.5">
+              {data.goals
+                .filter((g) => !g.archived || form.goal_ids.includes(g.id))
+                .map((g) => {
+                  const on = form.goal_ids.includes(g.id);
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        set("goal_ids", on ? form.goal_ids.filter((x) => x !== g.id) : [...form.goal_ids, g.id])
+                      }
+                      className={cx(
+                        "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition",
+                        on ? "text-white" : "bg-surface text-muted ring-line hover:text-fg",
+                      )}
+                      style={on ? { background: g.color, ["--tw-ring-color" as string]: g.color } : undefined}
+                    >
+                      {on ? <IconCheck width={12} height={12} strokeWidth={3} /> : <GoalDot color={g.color} size={7} />}
                       {g.title}
-                    </option>
-                  ))}
-              </select>
-              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2">
-                <GoalDot
-                  color={data.goals.find((g) => g.id === form.goal_id)?.color ?? "var(--line)"}
-                  size={9}
-                />
-              </span>
+                    </button>
+                  );
+                })}
             </div>
-          </Field>
-          <Field label={form.recurrence === "none" ? "날짜" : "시작일"}>
-            <input
-              type="date"
-              className={inputCls}
-              value={form.date}
-              onChange={(e) => e.target.value && set("date", e.target.value)}
-            />
-          </Field>
-        </div>
+          ) : (
+            <p className="text-xs text-muted">목표 탭에서 목표를 만들면 여기서 연결할 수 있어요.</p>
+          )}
+        </Field>
+
+        <Field label={form.recurrence === "none" ? "날짜" : "시작일"}>
+          <input
+            type="date"
+            className={inputCls}
+            value={form.date}
+            onChange={(e) => e.target.value && set("date", e.target.value)}
+          />
+        </Field>
 
         {/* Recurrence */}
         <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">

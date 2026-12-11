@@ -28,6 +28,9 @@ export interface Item {
   kind: ItemKind;
   title: string;
   note: string | null;
+  /** Goals this item belongs to (any number). */
+  goal_ids: string[];
+  /** First of goal_ids; kept for older clients and the database's foreign key. */
   goal_id: string | null;
   date: string; // YYYY-MM-DD (due date, or start date for recurring)
   recurrence: Recurrence;

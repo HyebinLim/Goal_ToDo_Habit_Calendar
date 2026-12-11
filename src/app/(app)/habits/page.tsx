@@ -59,7 +59,7 @@ export default function HabitsPage() {
     return m;
   }, [occurrencesOn, today]);
 
-  const habits = data.items.filter((i) => i.kind === "habit" && matchesGoal(i.goal_id, goalFilter));
+  const habits = data.items.filter((i) => i.kind === "habit" && matchesGoal(i.goal_ids, goalFilter));
   const ended = (h: Item) => Boolean(h.end_date && h.end_date < today);
   const active = habits.filter((h) => !ended(h));
   const finished = habits.filter(ended);
@@ -83,8 +83,8 @@ export default function HabitsPage() {
     }
     const map = new Map<string, Item[]>();
     for (const h of active) {
-      const k = h.goal_id && goalsById.has(h.goal_id) ? h.goal_id : "none";
-      map.set(k, [...(map.get(k) ?? []), h]);
+      const keys = h.goal_ids.filter((g) => goalsById.has(g));
+      for (const k of keys.length ? keys : ["none"]) map.set(k, [...(map.get(k) ?? []), h]);
     }
     const out = data.goals
       .filter((g) => map.has(g.id))
@@ -107,7 +107,7 @@ export default function HabitsPage() {
 
   const row = (h: Item) => {
     const occ = todayOcc.get(h.id) ?? { date: today, origin: today };
-    const color = (h.goal_id && goalsById.get(h.goal_id)?.color) || KIND_COLOR.habit;
+    const color = h.goal_ids.map((g) => goalsById.get(g)?.color).find(Boolean) || KIND_COLOR.habit;
     return (
       <ItemRow
         key={h.id}
@@ -205,7 +205,7 @@ export default function HabitsPage() {
           title="아직 습관이 없어요"
           body="매일 또는 원하는 요일에 반복할 습관을 만들어 보세요."
           action={
-            <button type="button" className={btn.primary} onClick={() => openItem({ defaults: { kind: "habit", goal_id: matchesGoal(null, goalFilter) ? null : goalFilter } })}>
+            <button type="button" className={btn.primary} onClick={() => openItem({ defaults: { kind: "habit", goal_ids: matchesGoal([], goalFilter) ? [] : [goalFilter] } })}>
               습관 추가
             </button>
           }

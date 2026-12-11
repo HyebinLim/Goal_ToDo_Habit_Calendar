@@ -20,7 +20,7 @@ interface GoalStats {
 }
 
 function computeStats(goal: Goal, items: Item[], index: DataIndex, today: string): GoalStats {
-  const linked = items.filter((i) => i.goal_id === goal.id);
+  const linked = items.filter((i) => i.goal_ids.includes(goal.id));
   const todos = linked.filter((i) => i.kind === "todo");
   const habits = linked.filter((i) => i.kind === "habit");
   const oneOff = todos.filter((t) => t.recurrence === "none");
@@ -136,10 +136,10 @@ function GoalCard({ goal }: { goal: Goal }) {
         </div>
 
         <div className="mt-3 flex items-center gap-1">
-          <button type="button" className={cx(btn.ghost, "px-2 py-1.5 text-xs")} onClick={() => openItem({ defaults: { kind: "todo", goal_id: goal.id } })}>
+          <button type="button" className={cx(btn.ghost, "px-2 py-1.5 text-xs")} onClick={() => openItem({ defaults: { kind: "todo", goal_ids: [goal.id] } })}>
             <IconPlus width={14} height={14} /> 할 일
           </button>
-          <button type="button" className={cx(btn.ghost, "px-2 py-1.5 text-xs")} onClick={() => openItem({ defaults: { kind: "habit", goal_id: goal.id } })}>
+          <button type="button" className={cx(btn.ghost, "px-2 py-1.5 text-xs")} onClick={() => openItem({ defaults: { kind: "habit", goal_ids: [goal.id] } })}>
             <IconPlus width={14} height={14} /> 습관
           </button>
           {s.todos.length + s.habits.length > 0 && (

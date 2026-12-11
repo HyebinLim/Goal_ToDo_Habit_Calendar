@@ -46,8 +46,8 @@ export function ItemRow({
   const count = countOf(index, item, date);
   const { openItem } = useEditor();
   const toast = useToast();
-  const goal = item.goal_id ? goalsById.get(item.goal_id) : undefined;
-  const color = goal?.color ?? KIND_COLOR[item.kind];
+  const goals = item.goal_ids.map((g) => goalsById.get(g)).filter((g) => g !== undefined);
+  const color = goals[0]?.color ?? KIND_COLOR[item.kind];
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -170,12 +170,13 @@ export function ItemRow({
           )}
           {failed && <span className="font-semibold text-red-500">실패</span>}
           {moved && <span className="text-amber-600 dark:text-amber-400">↪ {relativeLabel(origin!)}에서 이동</span>}
-          {!hideGoal && goal && (
-            <span className="inline-flex items-center gap-1">
-              <GoalDot color={goal.color} size={7} />
-              {goal.title}
-            </span>
-          )}
+          {!hideGoal &&
+            goals.map((g) => (
+              <span key={g.id} className="inline-flex items-center gap-1">
+                <GoalDot color={g.color} size={7} />
+                {g.title}
+              </span>
+            ))}
           {streak !== undefined && streak > 0 && (
             <span className="inline-flex items-center gap-0.5 font-semibold text-orange-500">
               <IconFlame width={12} height={12} />

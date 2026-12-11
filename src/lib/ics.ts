@@ -182,7 +182,8 @@ export function buildIcs(
       escapeText((st === "done" ? "✅ " : st === "failed" ? "❌ " : item.kind === "habit" ? "🔁 " : "") + item.title);
 
     const parts = [item.kind === "todo" ? "할 일" : "습관"];
-    if (item.goal_id && goalTitles.has(item.goal_id)) parts.push(`목표: ${goalTitles.get(item.goal_id)}`);
+    const goalNames = item.goal_ids.map((g) => goalTitles.get(g)).filter(Boolean);
+    if (goalNames.length) parts.push(`목표: ${goalNames.join(", ")}`);
     if (item.recurrence !== "none") parts.push(`반복: ${recurrenceText(item)}`);
     const description = escapeText([parts.join(" · "), item.note ?? "", `${appUrl}/`].filter(Boolean).join("\n"));
 

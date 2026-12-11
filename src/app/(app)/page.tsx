@@ -63,9 +63,10 @@ export default function TodayPage() {
       ].filter((g) => g.list.length > 0);
     }
     const map = new Map<string, Occurrence[]>();
+    // An item with several goals appears under each of them.
     for (const o of visible) {
-      const k = o.item.goal_id && goalsById.has(o.item.goal_id) ? o.item.goal_id : "none";
-      map.set(k, [...(map.get(k) ?? []), o]);
+      const keys = o.item.goal_ids.filter((g) => goalsById.has(g));
+      for (const k of keys.length ? keys : ["none"]) map.set(k, [...(map.get(k) ?? []), o]);
     }
     const ordered = data.goals
       .filter((g) => map.has(g.id))

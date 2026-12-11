@@ -31,7 +31,8 @@ create table if not exists public.items (
   kind          text not null check (kind in ('todo', 'habit')),
   title         text not null check (char_length(title) between 1 and 300),
   note          text,
-  goal_id       uuid references public.goals (id) on delete set null,
+  goal_id       uuid references public.goals (id) on delete set null, -- first of goal_ids
+  goal_ids      uuid[] not null default '{}',             -- all goals this item belongs to
   date          date not null default current_date,      -- due date / recurrence start
   recurrence    text not null default 'none'
                 check (recurrence in ('none', 'daily', 'weekdays', 'custom', 'weekly', 'monthly', 'interval', 'weeks', 'months')),
@@ -59,6 +60,10 @@ create index if not exists items_goal_idx on public.items (goal_id);
 alter table public.items add column if not exists reminder_times time[] not null default '{}';
 alter table public.items add column if not exists target_count smallint
   check (target_count between 2 and 99);
+alter table public.items add column if not exists goal_ids uuid[] not null default '{}';
+update public.items set goal_ids = array[goal_id]
+  where goal_id is not null and cardinality(goal_ids) = 0;
+create index if not exists items_goal_ids_idx on public.items using gin (goal_ids);
 update public.items set reminder_times = array[reminder_time]
   where reminder_time is not null and cardinality(reminder_times) = 0;
 
@@ -143,12 +148,16 @@ begin
   end loop;
 end $$;
 
--- A goal linked to an item must belong to the same user.
+-- Every goal newly linked to an item must belong to the same user.
+-- (Only additions are checked, so deleting a goal can clear it from its items.)
 create or replace function public.check_item_goal_owner() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if new.goal_id is not null and not exists (
-    select 1 from public.goals g where g.id = new.goal_id and g.user_id = new.user_id
+  if exists (
+    select 1 from unnest(array_append(new.goal_ids, new.goal_id)) as x(id)
+    where x.id is not null
+      and (tg_op = 'INSERT' or not x.id = any(array_append(old.goal_ids, old.goal_id)))
+      and not exists (select 1 from public.goals g where g.id = x.id and g.user_id = new.user_id)
   ) then
     raise exception 'goal does not belong to user';
   end if;
@@ -156,8 +165,23 @@ begin
 end $$;
 
 drop trigger if exists items_goal_owner on public.items;
-create trigger items_goal_owner before insert or update of goal_id on public.items
+create trigger items_goal_owner before insert or update of goal_id, goal_ids on public.items
   for each row execute function public.check_item_goal_owner();
+
+-- Deleting a goal removes it from every item's goal list (the items stay).
+create or replace function public.unlink_deleted_goal() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.items
+    set goal_ids = array_remove(goal_ids, old.id),
+        goal_id = (array_remove(goal_ids, old.id))[1]
+    where user_id = old.user_id and old.id = any(goal_ids);
+  return old;
+end $$;
+
+drop trigger if exists goals_unlink_items on public.goals;
+create trigger goals_unlink_items after delete on public.goals
+  for each row execute function public.unlink_deleted_goal();
 
 -- ---------------------------------------------------------------------
 -- Realtime: broadcast row changes so phone & PC stay in sync

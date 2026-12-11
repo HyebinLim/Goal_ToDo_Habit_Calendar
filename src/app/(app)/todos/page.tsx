@@ -29,7 +29,7 @@ export default function TodosPage() {
   const entries = useMemo<Entry[]>(() => {
     const out: Entry[] = [];
     for (const item of data.items) {
-      if (item.kind !== "todo" || !matchesGoal(item.goal_id, goalFilter)) continue;
+      if (item.kind !== "todo" || !matchesGoal(item.goal_ids, goalFilter)) continue;
       if (item.recurrence === "none") {
         out.push({ item, date: item.date, origin: item.date, done: index.done.has(`${item.id}|${item.date}`), failed: index.failed.has(`${item.id}|${item.date}`) });
       } else {
@@ -68,8 +68,8 @@ export default function TodosPage() {
     }
     const map = new Map<string, Entry[]>();
     for (const e of active) {
-      const k = e.item.goal_id && goalsById.has(e.item.goal_id) ? e.item.goal_id : "none";
-      map.set(k, [...(map.get(k) ?? []), e]);
+      const keys = e.item.goal_ids.filter((g) => goalsById.has(g));
+      for (const k of keys.length ? keys : ["none"]) map.set(k, [...(map.get(k) ?? []), e]);
     }
     const out = data.goals
       .filter((g) => map.has(g.id))
@@ -101,7 +101,7 @@ export default function TodosPage() {
           title="할 일이 없어요"
           body="새 할 일을 추가해 보세요."
           action={
-            <button type="button" className={btn.primary} onClick={() => openItem({ defaults: { kind: "todo", goal_id: matchesGoal(null, goalFilter) ? null : goalFilter } })}>
+            <button type="button" className={btn.primary} onClick={() => openItem({ defaults: { kind: "todo", goal_ids: matchesGoal([], goalFilter) ? [] : [goalFilter] } })}>
               할 일 추가
             </button>
           }

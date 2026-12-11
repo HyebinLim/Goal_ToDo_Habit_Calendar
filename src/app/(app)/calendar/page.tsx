@@ -38,7 +38,7 @@ type Getter = (date: string) => Occurrence[];
 function useColor() {
   const { goalsById } = useData();
   return (o: Occurrence) =>
-    (o.item.goal_id && goalsById.get(o.item.goal_id)?.color) || KIND_COLOR[o.item.kind];
+    o.item.goal_ids.map((g) => goalsById.get(g)?.color).find(Boolean) || KIND_COLOR[o.item.kind];
 }
 
 /* ------------------------------------------------------------------ */

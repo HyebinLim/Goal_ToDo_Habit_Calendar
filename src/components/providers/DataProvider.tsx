@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import type { AppData, CompletionStatus, Goal, Item, Occurrence } from "@/lib/types";
-import { LocalRepo, SupabaseRepo, type Repo } from "@/lib/repo";
+import { LocalRepo, SupabaseRepo, withGoals, type Repo } from "@/lib/repo";
 import { getSupabase } from "@/lib/supabase/client";
 import { buildIndex, countOf, occurrencesOn, targetOf, type DataIndex } from "@/lib/recurrence";
 import { useToast } from "./ToastProvider";
@@ -36,8 +36,10 @@ interface DataCtx {
   removeGoal: (id: string) => Promise<void>;
   saveItem: (item: Item) => Promise<void>;
   removeItem: (id: string) => Promise<void>;
-  /** Insert or replace many items at once (used by imports). */
+  /** Insert or replace many items at once. */
   saveItems: (items: Item[]) => Promise<void>;
+  /** Make exactly `itemIds` belong to the goal (other goals of each item are kept). */
+  setGoalItems: (goalId: string, itemIds: string[]) => Promise<void>;
   setDone: (itemId: string, date: string, done: boolean) => Promise<void>;
   /** Set the number of check-ins for an item with a target count (0 clears it). */
   setCount: (itemId: string, date: string, count: number) => Promise<void>;
@@ -158,6 +160,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user, reload]);
 
+  // Latest data for actions that read current state (counts, goal links).
+  const dataRef = useRef(data);
+  useEffect(() => {
+    dataRef.current = data;
+  });
+
   /** Apply an optimistic local change, then persist it. */
   const run = useCallback(
     async (optimistic: (d: AppData) => AppData, op: (repo: Repo) => Promise<void>) => {
@@ -201,7 +209,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         (d) => ({
           ...d,
           goals: d.goals.filter((g) => g.id !== id),
-          items: d.items.map((i) => (i.goal_id === id ? { ...i, goal_id: null } : i)),
+          items: d.items.map((i) => (i.goal_ids.includes(id) ? { ...i, ...withGoals(i.goal_ids.filter((g) => g !== id)) } : i)),
         }),
         (r) => r.deleteGoal(id),
       ),
@@ -232,6 +240,21 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         (r) => r.upsertItems(items),
       ),
     [run],
+  );
+
+  const setGoalItems = useCallback(
+    (goalId: string, itemIds: string[]) => {
+      const want = new Set(itemIds);
+      const changed: Item[] = [];
+      for (const i of dataRef.current.items) {
+        const has = i.goal_ids.includes(goalId);
+        if (has === want.has(i.id)) continue;
+        const ids = has ? i.goal_ids.filter((g) => g !== goalId) : [...i.goal_ids, goalId];
+        changed.push({ ...i, ...withGoals(ids) });
+      }
+      return changed.length ? saveItems(changed) : Promise.resolve();
+    },
+    [saveItems],
   );
 
   const removeItem = useCallback(
@@ -271,12 +294,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       ),
     [run],
   );
-
-  // Latest data for actions that depend on the current count.
-  const dataRef = useRef(data);
-  useEffect(() => {
-    dataRef.current = data;
-  });
 
   const setCount = useCallback(
     (itemId: string, date: string, count: number) => {
@@ -362,6 +379,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       saveItem,
       removeItem,
       saveItems,
+      setGoalItems,
       setDone,
       setStatus,
       setCount,
@@ -381,6 +399,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       saveItem,
       removeItem,
       saveItems,
+      setGoalItems,
       setDone,
       setStatus,
       setCount,

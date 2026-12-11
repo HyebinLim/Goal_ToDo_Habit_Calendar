@@ -31,8 +31,8 @@ export function GoalFilter({ value, onChange }: { value: string; onChange: (v: s
   );
 }
 
-export function matchesGoal(goalId: string | null, filter: string) {
+export function matchesGoal(goalIds: readonly string[], filter: string) {
   if (filter === "all") return true;
-  if (filter === "none") return !goalId;
-  return goalId === filter;
+  if (filter === "none") return goalIds.length === 0;
+  return goalIds.includes(filter);
 }

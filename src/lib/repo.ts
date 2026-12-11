@@ -24,7 +24,7 @@ function normalizeItem(row: Record<string, unknown>): Item {
   return {
     ...r,
     note: r.note ?? null,
-    goal_id: r.goal_id ?? null,
+    ...withGoals(r.goal_ids, r.goal_id),
     end_date: r.end_date ?? null,
     recur_days: (r.recur_days ?? []).map(Number),
     recur_interval: r.recur_interval == null ? null : Number(r.recur_interval),
@@ -33,6 +33,12 @@ function normalizeItem(row: Record<string, unknown>): Item {
     end_time: normTime(r.end_time),
     ...withReminders(r.reminder_times, r.reminder_time),
   };
+}
+
+/** Builds goal_ids/goal_id, falling back to the old single column. */
+export function withGoals(ids: readonly (string | null)[] | null | undefined, single?: string | null) {
+  const list = [...new Set((ids && ids.length ? ids : [single ?? null]).filter((x): x is string => Boolean(x)))];
+  return { goal_ids: list, goal_id: list[0] ?? null };
 }
 
 /** Builds reminder_times/reminder_time, falling back to the old single column. */
@@ -48,7 +54,8 @@ function itemPayload(item: Item, userId: string) {
     kind: item.kind,
     title: item.title,
     note: item.note,
-    goal_id: item.goal_id,
+    goal_ids: item.goal_ids,
+    goal_id: item.goal_ids[0] ?? null,
     date: item.date,
     recurrence: item.recurrence,
     recur_days: item.recur_days,
@@ -195,7 +202,17 @@ export class LocalRepo implements Repo {
   private read(): AppData {
     try {
       const raw = localStorage.getItem(LOCAL_KEY);
-      return raw ? { ...EMPTY, ...JSON.parse(raw) } : { ...EMPTY };
+      const d: AppData = raw ? { ...EMPTY, ...JSON.parse(raw) } : { ...EMPTY };
+      // Fill in fields added after the data was saved.
+      return {
+        ...d,
+        items: d.items.map((i) => ({
+          ...i,
+          target_count: i.target_count ?? null,
+          ...withGoals(i.goal_ids, i.goal_id),
+          ...withReminders(i.reminder_times, i.reminder_time),
+        })),
+      };
     } catch {
       return { ...EMPTY };
     }
@@ -210,8 +227,7 @@ export class LocalRepo implements Repo {
   }
 
   async load() {
-    const d = this.read();
-    return { ...d, items: d.items.map((i) => ({ ...i, target_count: i.target_count ?? null, ...withReminders(i.reminder_times, i.reminder_time) })) };
+    return this.read();
   }
 
   async upsertGoal(goal: Goal) {
@@ -227,7 +243,7 @@ export class LocalRepo implements Repo {
     this.mutate((d) => ({
       ...d,
       goals: d.goals.filter((g) => g.id !== id),
-      items: d.items.map((i) => (i.goal_id === id ? { ...i, goal_id: null } : i)),
+      items: d.items.map((i) => (i.goal_ids.includes(id) ? { ...i, ...withGoals(i.goal_ids.filter((g) => g !== id)) } : i)),
     }));
   }
 
