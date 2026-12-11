@@ -5,6 +5,7 @@ import type { Occurrence } from "@/lib/types";
 import {
   WEEKDAYS_KO,
   addDays,
+  diffDays,
   addMonths,
   dayOfWeek,
   fromKey,
@@ -43,6 +44,20 @@ function useColor() {
 
 /* ------------------------------------------------------------------ */
 
+/**
+ * Week-of-month label for the week containing `date`. A week that spans two
+ * months belongs to the month holding its middle day (as in ISO week rules),
+ * so "1주차" is the first week with most of its days in that month.
+ */
+function weekOfMonth(date: string, weekStart: 0 | 1): { month: string; week: number } {
+  const start = startOfWeek(date, weekStart);
+  const mid = addDays(start, 3);
+  const month = mid.slice(0, 7);
+  let first = startOfWeek(`${month}-01`, weekStart);
+  if (addDays(first, 3).slice(0, 7) !== month) first = addDays(first, 7);
+  return { month, week: Math.round(diffDays(start, first) / 7) + 1 };
+}
+
 export default function CalendarPage() {
   const { settings, update } = useSettings();
   const { occurrencesOn } = useData();
@@ -70,14 +85,16 @@ export default function CalendarPage() {
     const thisYear = fromKey(today).getFullYear();
     const y = (dt: Date) => (dt.getFullYear() === thisYear ? "" : `${dt.getFullYear()}년 `);
     if (view === "month") return `${y(d)}${d.getMonth() + 1}월`;
-    if (view === "day") return `${y(d)}${formatKoreanDate(cursor)}`;
+    const wk = weekOfMonth(cursor, settings.weekStart);
+    const wkLabel = `${y(fromKey(`${wk.month}-01`))}${Number(wk.month.slice(5))}월 ${wk.week}주차`;
+    if (view === "day") return `${wkLabel} · ${formatKoreanDate(cursor)}`;
     const s = startOfWeek(cursor, settings.weekStart);
     const e = addDays(s, 6);
     const sd = fromKey(s);
     const ed = fromKey(e);
     return sd.getMonth() === ed.getMonth()
-      ? `${y(sd)}${sd.getMonth() + 1}월 ${sd.getDate()}–${ed.getDate()}일`
-      : `${y(sd)}${sd.getMonth() + 1}월 ${sd.getDate()}일 – ${ed.getMonth() + 1}월 ${ed.getDate()}일`;
+      ? `${wkLabel} · ${sd.getDate()}–${ed.getDate()}일`
+      : `${wkLabel} · ${sd.getMonth() + 1}/${sd.getDate()}–${ed.getMonth() + 1}/${ed.getDate()}`;
   }, [cursor, view, settings.weekStart, today]);
 
   return (
@@ -305,7 +322,8 @@ function TimeGrid({
       window.removeEventListener("pointerup", onUp);
       setDrag(null);
       if (!moved) {
-        if (mode === "move") openItem({ item: p.occ.item, occurrence: { date: p.occ.date, origin: p.occ.origin } });
+        // A tap without dragging opens the editor, on the resize strip too (short blocks are mostly strip).
+        openItem({ item: p.occ.item, occurrence: { date: p.occ.date, origin: p.occ.origin } });
         return;
       }
       void saveItem({
@@ -448,7 +466,7 @@ function TimeGrid({
                     </div>
                     {/* Resize handle */}
                     <div
-                      className="absolute inset-x-0 bottom-0 h-2.5 cursor-ns-resize touch-none"
+                      className={cx("absolute inset-x-0 bottom-0 cursor-ns-resize touch-none", compact ? "h-1.5" : "h-2.5")}
                       onPointerDown={(e) => startBlockDrag(e, p, "resize")}
                       onClick={(e) => e.stopPropagation()}
                     >
