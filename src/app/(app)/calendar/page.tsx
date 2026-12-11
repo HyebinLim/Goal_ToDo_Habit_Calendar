@@ -53,7 +53,8 @@ export default function CalendarPage() {
 
   const getOcc: Getter = useMemo(
     () => (date: string) =>
-      occurrencesOn(date).filter((o) => filter === "all" || o.item.kind === filter),
+      // Only items with a time span appear in the calendar.
+      occurrencesOn(date).filter((o) => o.item.start_time && (filter === "all" || o.item.kind === filter)),
     [occurrencesOn, filter],
   );
 
@@ -65,23 +66,26 @@ export default function CalendarPage() {
 
   const title = useMemo(() => {
     const d = fromKey(cursor);
-    if (view === "month") return `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
-    if (view === "day") return `${d.getFullYear()}년 ${formatKoreanDate(cursor)}`;
+    // The year is shown only when it isn't this year, to keep the title short on phones.
+    const thisYear = fromKey(today).getFullYear();
+    const y = (dt: Date) => (dt.getFullYear() === thisYear ? "" : `${dt.getFullYear()}년 `);
+    if (view === "month") return `${y(d)}${d.getMonth() + 1}월`;
+    if (view === "day") return `${y(d)}${formatKoreanDate(cursor)}`;
     const s = startOfWeek(cursor, settings.weekStart);
     const e = addDays(s, 6);
     const sd = fromKey(s);
     const ed = fromKey(e);
     return sd.getMonth() === ed.getMonth()
-      ? `${sd.getFullYear()}년 ${sd.getMonth() + 1}월 ${sd.getDate()}–${ed.getDate()}일`
-      : `${sd.getMonth() + 1}월 ${sd.getDate()}일 – ${ed.getMonth() + 1}월 ${ed.getDate()}일`;
-  }, [cursor, view, settings.weekStart]);
+      ? `${y(sd)}${sd.getMonth() + 1}월 ${sd.getDate()}–${ed.getDate()}일`
+      : `${y(sd)}${sd.getMonth() + 1}월 ${sd.getDate()}일 – ${ed.getMonth() + 1}월 ${ed.getDate()}일`;
+  }, [cursor, view, settings.weekStart, today]);
 
   return (
     <div className="-mx-4 md:mx-0">
       <div className="mb-3 space-y-3 px-4 md:px-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="mr-auto text-xl font-bold tracking-tight md:text-2xl">{title}</h1>
-          <div className="flex items-center gap-1">
+        <div className="flex items-center gap-2">
+          <h1 className="mr-auto min-w-0 truncate text-lg font-bold tracking-tight md:text-2xl">{title}</h1>
+          <div className="flex shrink-0 items-center gap-0.5">
             <button type="button" aria-label="이전" className={cx(btn.ghost, "px-2")} onClick={() => move(-1)}>
               <IconChevronLeft width={20} height={20} />
             </button>
@@ -93,17 +97,7 @@ export default function CalendarPage() {
             </button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Segmented<CalendarFilter>
-            size="sm"
-            value={filter}
-            onChange={(v) => update({ calendarFilter: v })}
-            options={[
-              { value: "all", label: "전체 (Todo + Habit)" },
-              { value: "todo", label: "Todo만" },
-              { value: "habit", label: "Habit만" },
-            ]}
-          />
+        <div className="flex items-center justify-between gap-2">
           <Segmented<CalendarView>
             size="sm"
             value={view}
@@ -112,6 +106,16 @@ export default function CalendarPage() {
               { value: "day", label: "일" },
               { value: "week", label: "주" },
               { value: "month", label: "월" },
+            ]}
+          />
+          <Segmented<CalendarFilter>
+            size="sm"
+            value={filter}
+            onChange={(v) => update({ calendarFilter: v })}
+            options={[
+              { value: "all", label: "All" },
+              { value: "todo", label: "Todo" },
+              { value: "habit", label: "Habit" },
             ]}
           />
         </div>
@@ -233,7 +237,6 @@ function TimeGrid({
     const all = getOcc(d);
     return {
       day: d,
-      allDay: all.filter((o) => !o.item.start_time),
       timed: layoutDay(all.filter((o) => o.item.start_time)),
     };
   });
@@ -348,37 +351,8 @@ function TimeGrid({
         })}
       </div>
 
-      {/* All-day / untimed */}
-      <div className="flex border-b border-line bg-surface-2/40">
-        <div className="w-11 shrink-0 py-1.5 pr-1 text-right text-[10px] leading-tight text-muted">
-          시간
-          <br />
-          미정
-        </div>
-        {perDay.map(({ day, allDay }) => (
-          <div key={day} className="max-h-36 min-h-9 flex-1 space-y-1 overflow-y-auto border-l border-line p-1">
-            {allDay.map((o) => {
-              const color = colorOf(o);
-              return (
-                <div
-                  key={`${o.item.id}|${o.origin}`}
-                  className={cx("flex cursor-pointer items-center gap-1.5 rounded-md py-1 text-[11px] font-medium", single ? "px-1.5" : "px-1 md:px-1.5")}
-                  style={{ background: `${color}1f` }}
-                  onClick={() => openItem({ item: o.item, occurrence: { date: o.date, origin: o.origin } })}
-                >
-                  <span className={cx(!single && "hidden md:inline-flex")}>
-                    <CheckCircle checked={o.done} color={color} size={13} onChange={(v) => void setDone(o.item.id, o.date, v)} />
-                  </span>
-                  <span className={cx("truncate", o.done && "text-muted line-through")}>{o.item.title}</span>
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-
       {/* Timeline */}
-      <div ref={scrollRef} className="relative max-h-[calc(100dvh-300px)] min-h-[360px] overflow-y-auto md:max-h-[calc(100dvh-260px)]">
+      <div ref={scrollRef} className="relative max-h-[calc(100dvh-250px)] min-h-[360px] overflow-y-auto md:max-h-[calc(100dvh-260px)]">
         <div className="relative flex" style={{ height: HOUR * 24 }}>
           {/* Hour gutter */}
           <div className="relative w-11 shrink-0">
