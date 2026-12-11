@@ -22,10 +22,10 @@ import {
 
 const NAV = [
   { href: "/", label: "오늘", Icon: IconToday },
+  { href: "/calendar", label: "캘린더", Icon: IconCalendar },
   { href: "/todos", label: "할 일", Icon: IconTodo },
   { href: "/habits", label: "습관", Icon: IconHabit },
   { href: "/goals", label: "목표", Icon: IconGoal },
-  { href: "/calendar", label: "캘린더", Icon: IconCalendar },
 ];
 
 function isActive(path: string, href: string) {

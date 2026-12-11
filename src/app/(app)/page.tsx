@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { Occurrence } from "@/lib/types";
-import { formatFullKoreanDate, timeToMinutes, todayKey } from "@/lib/date";
+import { addDays, formatFullKoreanDate, relativeLabel, timeToMinutes, todayKey } from "@/lib/date";
+import { IconChevronLeft, IconChevronRight } from "@/components/icons";
 import { habitStreak } from "@/lib/recurrence";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
@@ -11,7 +12,6 @@ import { ItemRow } from "@/components/ItemRow";
 import {
   EmptyState,
   KIND_COLOR,
-  PageHeader,
   ProgressBar,
   SectionHeader,
   Segmented,
@@ -31,8 +31,12 @@ export default function TodayPage() {
   const { settings, update } = useSettings();
   const { openItem } = useEditor();
   const today = todayKey();
+  // The day being viewed; ‹ › step through past and future days.
+  const [day, setDay] = useState(today);
+  const isToday = day === today;
+  const dayLabel = relativeLabel(day, today);
 
-  const occurrences = useMemo(() => occurrencesOn(today).sort((a, b) => Number(a.done || a.failed) - Number(b.done || b.failed) || byTime(a, b)), [occurrencesOn, today]);
+  const occurrences = useMemo(() => occurrencesOn(day).sort((a, b) => Number(a.done || a.failed) - Number(b.done || b.failed) || byTime(a, b)), [occurrencesOn, day]);
 
   const overdue = useMemo(
     () =>
@@ -41,11 +45,12 @@ export default function TodayPage() {
           (i) =>
             i.kind === "todo" &&
             i.recurrence === "none" &&
+            isToday &&
             i.date < today &&
             !index.done.has(`${i.id}|${i.date}`),
         )
         .sort((a, b) => a.date.localeCompare(b.date)),
-    [data.items, index, today],
+    [data.items, index, today, isToday],
   );
 
   const doneCount = occurrences.filter((o) => o.done).length;
@@ -77,25 +82,56 @@ export default function TodayPage() {
 
   return (
     <div>
-      <PageHeader
-        subtitle={formatFullKoreanDate(today)}
-        title="오늘"
-        right={
-          <Segmented
-            value={settings.todaySort}
-            onChange={(v) => update({ todaySort: v })}
-            options={[
-              { value: "time", label: "시간순" },
-              { value: "goal", label: "목표별" },
-            ]}
-          />
-        }
-      />
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="flex h-5 items-center gap-2 text-xs font-medium text-muted">
+            {formatFullKoreanDate(day)}
+            {!isToday && (
+              <button
+                type="button"
+                className="rounded-full px-2 py-0.5 text-[11px] font-medium text-accent ring-1 ring-accent/40 hover:bg-accent-soft"
+                onClick={() => setDay(today)}
+              >
+                오늘로
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="이전 날"
+              className="-ml-1.5 rounded-full p-1 text-muted hover:bg-surface-2 hover:text-fg"
+              onClick={() => setDay((d) => addDays(d, -1))}
+            >
+              <IconChevronLeft width={20} height={20} />
+            </button>
+            <h1 className="min-w-[3.5rem] text-center text-2xl font-bold tracking-tight">
+              {dayLabel.replace(/ \(.\)$/, "")}
+            </h1>
+            <button
+              type="button"
+              aria-label="다음 날"
+              className="rounded-full p-1 text-muted hover:bg-surface-2 hover:text-fg"
+              onClick={() => setDay((d) => addDays(d, 1))}
+            >
+              <IconChevronRight width={20} height={20} />
+            </button>
+          </div>
+        </div>
+        <Segmented
+          value={settings.todaySort}
+          onChange={(v) => update({ todaySort: v })}
+          options={[
+            { value: "time", label: "시간순" },
+            { value: "goal", label: "목표별" },
+          ]}
+        />
+      </div>
 
       {total > 0 && (
         <div className="mb-6 rounded-2xl bg-surface p-4 ring-1 ring-line/70">
           <div className="mb-2 flex items-baseline justify-between">
-            <span className="text-sm font-semibold">오늘의 진행률</span>
+            <span className="text-sm font-semibold">{isToday ? "오늘의" : `${dayLabel.replace(/ \(.\)$/, "")}`} 진행률</span>
             <span className="text-sm text-muted">
               <b className="text-fg">{doneCount}</b> / {total} 완료
             </span>
@@ -136,21 +172,21 @@ export default function TodayPage() {
 
       {total === 0 ? (
         <EmptyState
-          title="오늘 예정된 항목이 없어요"
+          title={`${isToday ? "오늘" : "이날"} 예정된 항목이 없어요`}
           body="할 일이나 습관을 추가해 하루를 계획해 보세요."
           action={
             <div className="flex gap-2">
-              <button type="button" className={btn.primary} onClick={() => openItem({ defaults: { kind: "todo", date: today } })}>
+              <button type="button" className={btn.primary} onClick={() => openItem({ defaults: { kind: "todo", date: day } })}>
                 할 일 추가
               </button>
-              <button type="button" className={btn.outline} onClick={() => openItem({ defaults: { kind: "habit", date: today } })}>
+              <button type="button" className={btn.outline} onClick={() => openItem({ defaults: { kind: "habit", date: day } })}>
                 습관 추가
               </button>
             </div>
           }
         />
       ) : groups.length === 0 ? (
-        <EmptyState title="모두 완료했어요 🎉" body="오늘 할 일을 전부 끝냈어요." />
+        <EmptyState title="모두 완료했어요 🎉" body={`${isToday ? "오늘" : "이날"} 할 일을 전부 끝냈어요.`} />
       ) : (
         <div className="space-y-6">
           {groups.map((g) => (
