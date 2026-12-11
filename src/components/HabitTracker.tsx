@@ -56,6 +56,8 @@ export function periodStats(
   const last = end < today ? end : today;
   for (let d = start; d <= last; d = addDays(d, 1)) {
     const isDone = index.done.has(`${item.id}|${d}`);
+    // Today only counts once it's checked off (or marked failed): the day isn't over yet.
+    if (d === today && !isDone && !index.failed.has(`${item.id}|${d}`)) continue;
     if (ruleOccurs(item, d)) {
       scheduled++;
       if (isDone) {

@@ -203,6 +203,8 @@ export function ItemModal({
       recur_interval: INTERVAL_LIMITS[form.recurrence] ? form.recur_interval : null,
       target_count: countOn ? form.target_count : null,
       target_period: countOn ? form.target_period : null,
+      // Habits are built by steady repetition, so urgency doesn't apply: priority is for todos only.
+      priority: form.kind === "todo" ? form.priority : null,
       goal_ids: form.goal_ids.filter((g) => data.goals.some((x) => x.id === g)),
       goal_id: form.goal_ids.find((g) => data.goals.some((x) => x.id === g)) ?? null,
       end_date: form.recurrence !== "none" && endDateOn ? form.end_date : null,
@@ -314,6 +316,7 @@ export function ItemModal({
           )}
         </Field>
 
+        {form.kind === "todo" && (
         <Field label="우선순위">
           {/* Eisenhower matrix: rows = 중요 / 덜 중요, columns = 긴급 / 여유. Tap again to clear. */}
           <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="우선순위">
@@ -343,6 +346,7 @@ export function ItemModal({
             })}
           </div>
         </Field>
+        )}
 
         <Field label={form.recurrence === "none" ? "날짜" : "시작일"}>
           <input

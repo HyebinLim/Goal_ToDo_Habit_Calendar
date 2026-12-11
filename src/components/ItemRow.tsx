@@ -152,7 +152,7 @@ export function ItemRow({
           </div>
         </div>
         <div className="mt-0.5 flex items-center gap-x-2.5 overflow-hidden text-[11.5px] whitespace-nowrap text-muted [&>*]:shrink-0">
-          {item.priority && (
+          {item.kind === "todo" && item.priority && (
             <span className="font-semibold" style={{ color: PRIORITIES[item.priority].color }}>
               {PRIORITIES[item.priority].label}
             </span>

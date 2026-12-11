@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Item } from "@/lib/types";
-import { addDays, addMonths, fromKey, todayKey } from "@/lib/date";
+import { addDays, addMonths, formatKoreanDate, fromKey, todayKey } from "@/lib/date";
 import { habitStreak } from "@/lib/recurrence";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
@@ -96,6 +96,8 @@ export default function HabitsPage() {
   const doneToday = active.filter((h) => todayOcc.has(h.id) && index.done.has(`${h.id}|${today}`)).length;
   const dueToday = active.filter((h) => todayOcc.has(h.id)).length;
 
+  // Habits can't be scheduled before their start date, so earlier days don't count.
+  const firstStart = habits.reduce((m, h) => (h.date < m ? h.date : m), "9999-12-31");
   // Overall rate for the selected period across the habits shown.
   const overall = habits.reduce(
     (acc, h) => {
@@ -189,14 +191,17 @@ export default function HabitsPage() {
           <div className="mt-3 mb-1.5 flex items-baseline justify-between text-sm">
             <span className="font-semibold">{isCurrent ? "현재까지 달성률" : "기간 달성률"}</span>
             <span className="text-muted">
-              <b className="text-fg">{overall.done}</b> / {overall.scheduled}
               {overall.scheduled > 0 && (
-                <b className="ml-1.5 text-accent">{Math.round((overall.done / overall.scheduled) * 100)}%</b>
+                <b className="mr-1.5 text-accent">{Math.round((overall.done / overall.scheduled) * 100)}%</b>
               )}
+              완료 <b className="text-fg">{overall.done}</b> / 해야 했던 {overall.scheduled}회
             </span>
           </div>
           <ProgressBar value={overall.scheduled ? overall.done / overall.scheduled : 0} />
-          <p className="mt-2 text-[11px] text-muted">지난 날짜를 누를 때마다 완료 → 실패 → 기록 없음 순서로 바뀌어요.</p>
+          <p className="mt-2 text-[11px] leading-relaxed text-muted">
+            습관 {habits.length}개가 이 기간에 해야 했던 횟수 중 완료한 비율이에요. 오늘은 체크한 것만 포함돼요.
+            {firstStart > start && ` 기록은 가장 이른 시작일(${formatKoreanDate(firstStart, false)})부터 계산돼요.`}
+          </p>
         </div>
       )}
 
