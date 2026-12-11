@@ -132,24 +132,26 @@ export function ItemRow({
         onClick={() => openItem({ item, occurrence: occ })}
         className="min-w-0 flex-1 text-left"
       >
-        <div
-          className={cx(
-            "truncate text-[15px] font-medium transition-colors",
-            handled && "text-muted line-through decoration-2",
-          )}
-          style={done ? { textDecorationColor: color } : failed ? { textDecorationColor: "#ef4444" } : undefined}
-        >
-          {item.title}
-        </div>
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-muted">
+        <div className="flex min-w-0 items-center gap-1.5">
           {showKind && (
             <span
-              className="rounded-md px-1.5 py-px font-semibold"
+              className="shrink-0 rounded-md px-1.5 py-px text-[11.5px] font-semibold"
               style={{ background: `${KIND_COLOR[item.kind]}1a`, color: KIND_COLOR[item.kind] }}
             >
-              {item.kind === "todo" ? "할 일" : "습관"}
+              {item.kind === "todo" ? "할일" : "습관"}
             </span>
           )}
+          <div
+            className={cx(
+              "min-w-0 truncate text-[15px] font-medium transition-colors",
+              handled && "text-muted line-through decoration-2",
+            )}
+            style={done ? { textDecorationColor: color } : failed ? { textDecorationColor: "#ef4444" } : undefined}
+          >
+            {item.title}
+          </div>
+        </div>
+        <div className="mt-0.5 flex items-center gap-x-2.5 overflow-hidden text-[11.5px] whitespace-nowrap text-muted [&>*]:shrink-0">
           {showDate && (
             <span className={cx(overdue && "font-semibold text-red-500")}>{relativeLabel(date)}</span>
           )}
@@ -183,9 +185,10 @@ export function ItemRow({
           {moved && <span className="text-amber-600 dark:text-amber-400">↪ {relativeLabel(origin!)}에서 이동</span>}
           {!hideGoal &&
             goals.map((g) => (
-              <span key={g.id} className="inline-flex items-center gap-1">
+              // Goals go last and shrink (with …) so the row stays two lines.
+              <span key={g.id} className="inline-flex min-w-0 !shrink items-center gap-1">
                 <GoalDot color={g.color} size={7} />
-                {g.title}
+                <span className="truncate">{g.title}</span>
               </span>
             ))}
           {streak !== undefined && streak > 0 && (
