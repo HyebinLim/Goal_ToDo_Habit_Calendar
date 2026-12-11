@@ -37,7 +37,8 @@ create table if not exists public.items (
   recurrence    text not null default 'none'
                 check (recurrence in ('none', 'daily', 'weekdays', 'custom', 'weekly', 'monthly', 'interval', 'weeks', 'months')),
   recur_days    smallint[] not null default '{}',         -- 0=Sun … 6=Sat (for 'custom')
-  recur_interval smallint check (recur_interval between 1 and 365), -- every N days (for 'interval')
+  recur_interval smallint check (recur_interval between 1 and 365), -- N for 'interval' / 'weeks' / 'months'
+  recur_month_mode text check (recur_month_mode in ('day', 'nth', 'last')), -- 'months': date / nth weekday / last weekday
   end_date      date,                                     -- optional end of recurrence
   start_time    time,                                     -- optional time span
   end_time      time,
@@ -60,6 +61,8 @@ create index if not exists items_goal_idx on public.items (goal_id);
 alter table public.items add column if not exists reminder_times time[] not null default '{}';
 alter table public.items add column if not exists target_count smallint
   check (target_count between 2 and 99);
+alter table public.items add column if not exists recur_month_mode text
+  check (recur_month_mode in ('day', 'nth', 'last'));
 alter table public.items add column if not exists goal_ids uuid[] not null default '{}';
 update public.items set goal_ids = array[goal_id]
   where goal_id is not null and cardinality(goal_ids) = 0;

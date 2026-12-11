@@ -1,5 +1,5 @@
 import type { AppData, Item, Occurrence, Override, Recurrence } from "./types";
-import { addDays, dayOfWeek, diffDays, fromKey, WEEKDAYS_KO } from "./date";
+import { addDays, dayOfWeek, diffDays, fromKey, startOfWeek, WEEKDAYS_KO } from "./date";
 
 export const RECURRENCE_LABELS: Record<Recurrence, string> = {
   none: "반복 안 함",
@@ -13,11 +13,34 @@ export const RECURRENCE_LABELS: Record<Recurrence, string> = {
   months: "N개월마다",
 };
 
+const ORDINAL_KO = ["첫째", "둘째", "셋째", "넷째"];
+
+/** Which week of the month a date falls in (1–5), counting 7-day blocks from the 1st. */
+export function nthOfMonth(key: string): number {
+  return Math.ceil(fromKey(key).getDate() / 7);
+}
+
+/** Whether the date is in the month's last 7 days (so it is the "last" weekday of its kind). */
+export function isLastWeekOfMonth(key: string): boolean {
+  const d = fromKey(key);
+  return d.getDate() + 7 > new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+}
+
+/** Label for the monthly options built from a start date. */
+export function monthModeText(start: string, mode: "day" | "nth" | "last"): string {
+  const dow = WEEKDAYS_KO[dayOfWeek(start)];
+  if (mode === "nth") return `${ORDINAL_KO[nthOfMonth(start) - 1] ?? "다섯째"} ${dow}요일`;
+  if (mode === "last") return `마지막 ${dow}요일`;
+  return `${fromKey(start).getDate()}일`;
+}
+
+const sortedDays = (days: number[]) => [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+
 /** Allowed range of N for the "every N …" rules. */
 export const INTERVAL_LIMITS: Partial<Record<Recurrence, { min: number; max: number; unit: string }>> = {
-  interval: { min: 2, max: 365, unit: "일마다" },
-  weeks: { min: 2, max: 52, unit: "주마다" },
-  months: { min: 2, max: 36, unit: "개월마다" },
+  interval: { min: 1, max: 365, unit: "일마다" },
+  weeks: { min: 1, max: 52, unit: "주마다" },
+  months: { min: 1, max: 36, unit: "개월마다" },
 };
 
 export function recurrenceText(item: Item): string {
@@ -29,20 +52,27 @@ export function recurrenceText(item: Item): string {
     case "weekdays":
       return "평일";
     case "custom":
-      return [...item.recur_days]
-        .sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))
+      return sortedDays(item.recur_days)
         .map((d) => WEEKDAYS_KO[d])
         .join("·");
     case "weekly":
       return `매주 ${WEEKDAYS_KO[dayOfWeek(item.date)]}요일`;
     case "monthly":
       return `매월 ${fromKey(item.date).getDate()}일`;
-    case "interval":
-      return `${item.recur_interval ?? 2}일마다`;
-    case "weeks":
-      return `${item.recur_interval ?? 2}주마다 ${WEEKDAYS_KO[dayOfWeek(item.date)]}요일`;
-    case "months":
-      return `${item.recur_interval ?? 2}개월마다 ${fromKey(item.date).getDate()}일`;
+    case "interval": {
+      const n = item.recur_interval ?? 1;
+      return n <= 1 ? "매일" : `${n}일마다`;
+    }
+    case "weeks": {
+      const n = item.recur_interval ?? 1;
+      const days = item.recur_days.length ? sortedDays(item.recur_days) : [dayOfWeek(item.date)];
+      const label = days.map((d) => WEEKDAYS_KO[d]).join("·");
+      return `${n <= 1 ? "매주" : n === 2 ? "격주" : `${n}주마다`} ${label}${days.length === 1 ? "요일" : ""}`;
+    }
+    case "months": {
+      const n = item.recur_interval ?? 1;
+      return `${n <= 1 ? "매월" : `${n}개월마다`} ${monthModeText(item.date, item.recur_month_mode ?? "day")}`;
+    }
   }
 }
 
@@ -67,13 +97,22 @@ export function ruleOccurs(item: Item, date: string): boolean {
       return monthDayMatches(item.date, date);
     case "interval":
       return diffDays(date, item.date) % Math.max(1, item.recur_interval ?? 1) === 0;
-    case "weeks":
-      return diffDays(date, item.date) % (7 * Math.max(1, item.recur_interval ?? 1)) === 0;
+    case "weeks": {
+      const n = Math.max(1, item.recur_interval ?? 1);
+      if (!item.recur_days.length) return diffDays(date, item.date) % (7 * n) === 0;
+      // Weeks run Monday–Sunday (iCal WKST=MO); every nth week from the start's week.
+      const weeks = diffDays(startOfWeek(date, 1), startOfWeek(item.date, 1)) / 7;
+      return weeks % n === 0 && item.recur_days.includes(dayOfWeek(date));
+    }
     case "months": {
       const s = fromKey(item.date);
       const d = fromKey(date);
       const months = (d.getFullYear() - s.getFullYear()) * 12 + (d.getMonth() - s.getMonth());
-      return months % Math.max(1, item.recur_interval ?? 1) === 0 && monthDayMatches(item.date, date);
+      if (months % Math.max(1, item.recur_interval ?? 1) !== 0) return false;
+      const mode = item.recur_month_mode ?? "day";
+      if (mode === "day") return monthDayMatches(item.date, date);
+      if (dayOfWeek(date) !== dayOfWeek(item.date)) return false;
+      return mode === "nth" ? nthOfMonth(date) === nthOfMonth(item.date) : isLastWeekOfMonth(date);
     }
   }
 }

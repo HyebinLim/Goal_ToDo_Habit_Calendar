@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Item, ItemKind, Recurrence } from "@/lib/types";
+import type { Item, ItemKind, MonthMode, Recurrence } from "@/lib/types";
 import {
   addDays,
   dayOfWeek,
@@ -13,7 +13,15 @@ import {
   todayKey,
   WEEKDAYS_KO,
 } from "@/lib/date";
-import { INTERVAL_LIMITS, RECURRENCE_LABELS, nextOccurrence } from "@/lib/recurrence";
+import {
+  INTERVAL_LIMITS,
+  RECURRENCE_LABELS,
+  isLastWeekOfMonth,
+  recurrenceText,
+  monthModeText,
+  nextOccurrence,
+  nthOfMonth,
+} from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
 import { Field, GoalDot, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
@@ -26,7 +34,33 @@ export interface ItemEditorRequest {
   defaults?: Partial<Item>;
 }
 
-const RECURRENCES: Recurrence[] = ["none", "daily", "weekdays", "custom", "weekly", "monthly", "interval", "weeks", "months"];
+const RECURRENCES: Recurrence[] = ["none", "custom", "interval", "weeks", "months"];
+
+/** Older rule types are shown (and saved) as their equivalent in the current editor. */
+function modernize(item: Item): Item {
+  switch (item.recurrence) {
+    case "daily":
+      return { ...item, recurrence: "interval", recur_interval: 1 };
+    case "weekdays":
+      return { ...item, recurrence: "custom", recur_days: [1, 2, 3, 4, 5] };
+    case "weekly":
+      return { ...item, recurrence: "weeks", recur_interval: 1, recur_days: [dayOfWeek(item.date)] };
+    case "monthly":
+      return { ...item, recurrence: "months", recur_interval: 1, recur_month_mode: "day" };
+    case "weeks":
+      return item.recur_days.length ? item : { ...item, recur_days: [dayOfWeek(item.date)] };
+    default:
+      return item;
+  }
+}
+
+/** Monthly options that make sense for a start date. */
+function monthModes(date: string): MonthMode[] {
+  const out: MonthMode[] = ["day"];
+  if (nthOfMonth(date) <= 4) out.push("nth");
+  if (isLastWeekOfMonth(date)) out.push("last");
+  return out;
+}
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export function ItemModal({
@@ -42,7 +76,7 @@ export function ItemModal({
   const today = todayKey();
 
   const init: Item = useMemo(() => {
-    if (editing) return editing;
+    if (editing) return modernize(editing);
     const kind: ItemKind = request.defaults?.kind ?? "todo";
     return {
       id: crypto.randomUUID(),
@@ -52,9 +86,10 @@ export function ItemModal({
       goal_id: null,
       goal_ids: [],
       date: today,
-      recurrence: kind === "habit" ? "daily" : "none",
+      recurrence: kind === "habit" ? "interval" : "none",
       recur_days: [],
-      recur_interval: null,
+      recur_interval: kind === "habit" ? 1 : null,
+      recur_month_mode: null,
       target_count: null,
       end_date: null,
       start_time: null,
@@ -92,7 +127,18 @@ export function ItemModal({
       ? "끝 시간은 시작 시간보다 늦어야 해요"
       : null;
   const customError =
-    form.recurrence === "custom" && form.recur_days.length === 0 ? "요일을 하나 이상 선택하세요" : null;
+    (form.recurrence === "custom" || form.recurrence === "weeks") && form.recur_days.length === 0
+      ? "요일을 하나 이상 선택하세요"
+      : null;
+  const modes = monthModes(form.date);
+  // A mode that no longer fits the start date (e.g. "last" after moving the date) falls back.
+  const monthMode: MonthMode = modes.includes(form.recur_month_mode ?? "day")
+    ? (form.recur_month_mode ?? "day")
+    : form.recur_month_mode === "nth"
+      ? "last"
+      : form.recur_month_mode === "last" && modes.includes("nth")
+        ? "nth"
+        : "day";
   const limits = INTERVAL_LIMITS[form.recurrence];
   const intervalError =
     limits &&
@@ -126,7 +172,8 @@ export function ItemModal({
       ...form,
       title: form.title.trim(),
       note: form.note?.trim() ? form.note.trim() : null,
-      recur_days: form.recurrence === "custom" ? form.recur_days : [],
+      recur_days: form.recurrence === "custom" || form.recurrence === "weeks" ? form.recur_days : [],
+      recur_month_mode: form.recurrence === "months" ? monthMode : null,
       recur_interval: INTERVAL_LIMITS[form.recurrence] ? form.recur_interval : null,
       target_count: countOn ? form.target_count : null,
       goal_ids: form.goal_ids.filter((g) => data.goals.some((x) => x.id === g)),
@@ -202,7 +249,8 @@ export function ItemModal({
               setForm((f) => ({
                 ...f,
                 kind: k,
-                recurrence: recurrenceTouched ? f.recurrence : k === "habit" ? "daily" : "none",
+                recurrence: recurrenceTouched ? f.recurrence : k === "habit" ? "interval" : "none",
+                recur_interval: recurrenceTouched ? f.recur_interval : k === "habit" ? 1 : null,
               }));
             }}
             options={[
@@ -279,10 +327,10 @@ export function ItemModal({
                     recur_interval:
                       INTERVAL_LIMITS[r] &&
                       !(f.recur_interval && f.recur_interval >= INTERVAL_LIMITS[r].min && f.recur_interval <= INTERVAL_LIMITS[r].max)
-                        ? 2
+                        ? 1
                         : f.recur_interval,
                     recur_days:
-                      r === "custom" && f.recur_days.length === 0
+                      (r === "custom" || r === "weeks") && f.recur_days.length === 0
                         ? [dayOfWeek(f.date)]
                         : f.recur_days,
                   }));
@@ -298,7 +346,23 @@ export function ItemModal({
               </button>
             ))}
           </div>
-          {form.recurrence === "custom" && (
+          {limits && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <input
+                type="number"
+                inputMode="numeric"
+                aria-label="반복 간격"
+                min={limits.min}
+                max={limits.max}
+                className={cx(inputCls, "!w-20 shrink-0 py-1.5 text-center")}
+                value={form.recur_interval ?? ""}
+                onChange={(e) => set("recur_interval", e.target.value === "" ? null : Number(e.target.value))}
+              />
+              <span className="whitespace-nowrap text-muted">{limits.unit}</span>
+            </div>
+          )}
+          {intervalError && <p className="text-xs text-red-500">{intervalError}</p>}
+          {(form.recurrence === "custom" || form.recurrence === "weeks") && (
             <div className="flex gap-1.5">
               {WEEK_ORDER.map((d) => {
                 const on = form.recur_days.includes(d);
@@ -326,37 +390,28 @@ export function ItemModal({
             </div>
           )}
           {customError && <p className="text-xs text-red-500">{customError}</p>}
-          {limits && (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="whitespace-nowrap text-muted">시작일부터</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                aria-label="반복 간격"
-                min={limits.min}
-                max={limits.max}
-                className={cx(inputCls, "!w-20 shrink-0 py-1.5 text-center")}
-                value={form.recur_interval ?? ""}
-                onChange={(e) => set("recur_interval", e.target.value === "" ? null : Number(e.target.value))}
-              />
-              <span className="whitespace-nowrap text-muted">{limits.unit}</span>
-              {form.recurrence === "weeks" && (
-                <span className="text-xs whitespace-nowrap text-muted">· {WEEKDAYS_KO[dayOfWeek(form.date)]}요일</span>
-              )}
-              {form.recurrence === "months" && (
-                <span className="text-xs whitespace-nowrap text-muted">· {Number(form.date.slice(8))}일</span>
-              )}
+          {form.recurrence === "months" && (
+            <div className="flex flex-wrap gap-1.5">
+              {modes.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={monthMode === m}
+                  onClick={() => set("recur_month_mode", m)}
+                  className={cx(
+                    "rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap ring-1 transition",
+                    monthMode === m ? "bg-fg text-bg ring-fg" : "bg-surface text-muted ring-line hover:text-fg",
+                  )}
+                >
+                  {monthModeText(form.date, m)}
+                </button>
+              ))}
+              <span className="self-center text-[11px] text-muted">시작일 기준</span>
             </div>
           )}
-          {intervalError && <p className="text-xs text-red-500">{intervalError}</p>}
-          {form.recurrence === "weekly" && (
-            <p className="text-xs text-muted">
-              시작일 요일 기준 · 매주 {WEEKDAYS_KO[dayOfWeek(form.date)]}요일
-            </p>
-          )}
-          {form.recurrence === "monthly" && (
-            <p className="text-xs text-muted">
-              시작일 기준 · 매월 {Number(form.date.slice(8))}일
+          {form.recurrence !== "none" && !customError && !intervalError && (
+            <p className="text-xs font-medium text-accent">
+              → {recurrenceText({ ...form, recur_month_mode: monthMode })}
             </p>
           )}
           {form.recurrence !== "none" && (

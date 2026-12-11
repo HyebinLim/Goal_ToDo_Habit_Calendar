@@ -11,6 +11,8 @@ export type Recurrence =
   | "weeks"
   | "months";
 
+export type MonthMode = "day" | "nth" | "last";
+
 export interface Goal {
   id: string;
   user_id?: string;
@@ -35,7 +37,9 @@ export interface Item {
   date: string; // YYYY-MM-DD (due date, or start date for recurring)
   recurrence: Recurrence;
   recur_days: number[]; // 0=Sun..6=Sat, used when recurrence === "custom"
-  recur_interval: number | null; // every N days, used when recurrence === "interval"
+  recur_interval: number | null; // N for "interval" (days), "weeks" and "months"
+  /** For "months": same date ("day", default), the start date's nth weekday ("nth"), or last weekday ("last"). */
+  recur_month_mode: MonthMode | null;
   end_date: string | null; // last day for recurring items
   start_time: string | null; // HH:MM
   end_time: string | null; // HH:MM

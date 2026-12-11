@@ -1,6 +1,6 @@
 import type { AppData, Item } from "./types";
 import { addDays, dayOfWeek, fromKey, minutesToTime, timeToMinutes } from "./date";
-import { recurrenceText, ruleOccurs, targetOf } from "./recurrence";
+import { nthOfMonth, recurrenceText, ruleOccurs, targetOf } from "./recurrence";
 
 /**
  * How far back ✅ marks are written. Recurring items themselves are sent as
@@ -108,13 +108,21 @@ function rrule(item: Item, timeZone: string): string | null {
     case "interval":
       rule = `FREQ=DAILY;INTERVAL=${Math.max(1, item.recur_interval ?? 1)}`;
       break;
-    case "weeks":
-      rule = `FREQ=WEEKLY;INTERVAL=${Math.max(1, item.recur_interval ?? 1)};BYDAY=${BYDAY[dayOfWeek(item.date)]}`;
+    case "weeks": {
+      const days = item.recur_days.length ? [...item.recur_days].sort() : [dayOfWeek(item.date)];
+      rule = `FREQ=WEEKLY;INTERVAL=${Math.max(1, item.recur_interval ?? 1)};BYDAY=${days.map((d) => BYDAY[d]).join(",")};WKST=MO`;
       break;
+    }
     case "monthly":
     case "months": {
       const day = fromKey(item.date).getDate();
       const every = item.recurrence === "months" ? `;INTERVAL=${Math.max(1, item.recur_interval ?? 1)}` : "";
+      const mode = item.recurrence === "months" ? (item.recur_month_mode ?? "day") : "day";
+      if (mode !== "day") {
+        const pos = mode === "nth" ? nthOfMonth(item.date) : -1;
+        rule = `FREQ=MONTHLY${every};BYDAY=${pos}${BYDAY[dayOfWeek(item.date)]}`;
+        break;
+      }
       // Day 29–31: fall back to the month's last day in shorter months (as the app does).
       rule =
         day <= 28
