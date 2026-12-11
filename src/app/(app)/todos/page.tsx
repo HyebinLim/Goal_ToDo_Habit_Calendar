@@ -1,5 +1,6 @@
 "use client";
 
+import { PRIORITIES, PRIORITY_ORDER } from "@/lib/priority";
 import { useMemo, useState } from "react";
 import type { Item } from "@/lib/types";
 import { addDays, todayKey } from "@/lib/date";
@@ -19,9 +20,9 @@ interface Entry {
 }
 
 export default function TodosPage() {
-  const { data, index, goalsById } = useData();
+  const { data, index } = useData();
   const { openItem } = useEditor();
-  const [group, setGroup] = useState<"date" | "goal">("date");
+  const [group, setGroup] = useState<"date" | "priority">("date");
   const [goalFilter, setGoalFilter] = useState("all");
   const [showDone, setShowDone] = useState(false);
   const today = todayKey();
@@ -66,17 +67,16 @@ export default function TodosPage() {
       ];
       return s.filter((x) => x.list.length > 0);
     }
-    const map = new Map<string, Entry[]>();
-    for (const e of active) {
-      const keys = e.item.goal_ids.filter((g) => goalsById.has(g));
-      for (const k of keys.length ? keys : ["none"]) map.set(k, [...(map.get(k) ?? []), e]);
-    }
-    const out = data.goals
-      .filter((g) => map.has(g.id))
-      .map((g) => ({ key: g.id, title: g.title, color: g.color as string | undefined, list: map.get(g.id)! }));
-    if (map.has("none")) out.push({ key: "none", title: "목표 없음", color: "var(--line)", list: map.get("none")! });
-    return out;
-  }, [open, doneRecurringToday, group, today, goalsById, data.goals]);
+    // 우선순위별: Eisenhower quadrants in order, then items without one.
+    const s = PRIORITY_ORDER.map((p) => ({
+      key: `p${p}`,
+      title: `${PRIORITIES[p].label} · ${PRIORITIES[p].hint}`,
+      color: PRIORITIES[p].color as string | undefined,
+      list: active.filter((e) => e.item.priority === p),
+    }));
+    s.push({ key: "none", title: "우선순위 없음", color: "var(--line)", list: active.filter((e) => !e.item.priority) });
+    return s.filter((x) => x.list.length > 0);
+  }, [open, doneRecurringToday, group, today]);
 
   return (
     <div>
@@ -89,7 +89,7 @@ export default function TodosPage() {
             onChange={setGroup}
             options={[
               { value: "date", label: "날짜별" },
-              { value: "goal", label: "목표별" },
+              { value: "priority", label: "우선순위별" },
             ]}
           />
         }
@@ -121,7 +121,6 @@ export default function TodosPage() {
                     done={e.done}
                     showDate
                     overdue={e.date < today}
-                    hideGoal={group === "goal"}
                   />
                 ))}
               </div>

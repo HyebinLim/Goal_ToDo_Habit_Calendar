@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { toPriority } from "./priority";
 import type { AppData, Completion, CompletionStatus, Goal, Item, Override } from "./types";
 import { normTime, normTimes } from "./date";
 
@@ -30,6 +31,7 @@ export function normalizeItem(row: Record<string, unknown>): Item {
     recur_interval: r.recur_interval == null ? null : Number(r.recur_interval),
     target_count: r.target_count == null ? null : Number(r.target_count),
     target_period: r.target_period && r.target_period !== "day" ? r.target_period : null,
+    priority: toPriority(r.priority),
     recur_month_mode: r.recur_month_mode ?? null,
     start_time: normTime(r.start_time),
     end_time: normTime(r.end_time),
@@ -64,6 +66,7 @@ function itemPayload(item: Item, userId: string) {
     recur_interval: item.recur_interval,
     target_count: item.target_count,
     target_period: item.target_period,
+    priority: item.priority,
     recur_month_mode: item.recur_month_mode,
     end_date: item.end_date,
     start_time: item.start_time,
@@ -214,6 +217,7 @@ export class LocalRepo implements Repo {
           ...i,
           target_count: i.target_count ?? null,
           target_period: i.target_period ?? null,
+          priority: toPriority(i.priority),
           recur_month_mode: i.recur_month_mode ?? null,
           ...withGoals(i.goal_ids, i.goal_id),
           ...withReminders(i.reminder_times, i.reminder_time),

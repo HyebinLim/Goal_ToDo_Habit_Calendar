@@ -24,6 +24,7 @@ import {
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
 import { GoalMultiSelect } from "./GoalMultiSelect";
+import { PRIORITIES, PRIORITY_ORDER } from "@/lib/priority";
 import { Field, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
 import { IconArrowRight, IconBell, IconCheck, IconClock, IconPlus, IconRepeat, IconTrash, IconX } from "./icons";
 
@@ -98,6 +99,7 @@ export function ItemModal({
       recur_month_mode: null,
       target_count: null,
       target_period: null,
+      priority: null,
       end_date: null,
       start_time: null,
       end_time: null,
@@ -310,6 +312,36 @@ export function ItemModal({
           ) : (
             <p className="text-xs text-muted">목표 탭에서 목표를 만들면 여기서 연결할 수 있어요.</p>
           )}
+        </Field>
+
+        <Field label="우선순위">
+          {/* Eisenhower matrix: rows = 중요 / 덜 중요, columns = 긴급 / 여유. Tap again to clear. */}
+          <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="우선순위">
+            {PRIORITY_ORDER.map((p) => {
+              const meta = PRIORITIES[p];
+              const on = form.priority === p;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => set("priority", on ? null : p)}
+                  className={cx(
+                    "rounded-xl px-3 py-2 text-left ring-1 transition",
+                    on ? "text-white ring-transparent" : "bg-surface ring-line hover:ring-fg/30",
+                  )}
+                  style={on ? { background: meta.color } : undefined}
+                >
+                  <div className="flex items-center gap-1.5 text-[13px] font-semibold">
+                    {!on && <span className="h-2 w-2 rounded-full" style={{ background: meta.color }} />}
+                    {meta.label}
+                  </div>
+                  <div className={cx("text-[11px]", on ? "text-white/85" : "text-muted")}>{meta.hint}</div>
+                </button>
+              );
+            })}
+          </div>
         </Field>
 
         <Field label={form.recurrence === "none" ? "날짜" : "시작일"}>

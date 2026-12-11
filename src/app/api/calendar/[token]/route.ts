@@ -37,6 +37,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/calendar/[to
       recur_interval: i.recur_interval == null ? null : Number(i.recur_interval),
       target_count: i.target_count == null ? null : Number(i.target_count),
       target_period: i.target_period && i.target_period !== "day" ? i.target_period : null,
+      priority: null,
       recur_month_mode: i.recur_month_mode ?? null,
       start_time: normTime(i.start_time),
       end_time: normTime(i.end_time),

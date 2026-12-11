@@ -26,6 +26,9 @@ export interface Goal {
 
 export type TargetPeriod = "day" | "week" | "month" | "year";
 
+/** Eisenhower quadrant: 1 important+urgent, 2 important, 3 urgent, 4 neither. */
+export type Priority = 1 | 2 | 3 | 4;
+
 export interface Item {
   id: string;
   user_id?: string;
@@ -47,6 +50,8 @@ export interface Item {
   end_time: string | null; // HH:MM
   /** Optional: how many check-ins per target_period count as complete. null = one check a day. */
   target_count: number | null;
+  /** Optional Eisenhower quadrant. */
+  priority: Priority | null;
   /** Period the target_count is counted over. null / "day" = per day (target 2+). */
   target_period: TargetPeriod | null;
   /** All reminder times (HH:MM), sorted. */

@@ -44,6 +44,7 @@ create table if not exists public.items (
   end_time      time,
   target_count  smallint check (target_count between 1 and 99), -- optional: check-ins needed per day / target_period
   target_period text check (target_period in ('week', 'month', 'year')), -- null = per day
+  priority      smallint check (priority between 1 and 4),  -- Eisenhower: 1 important+urgent, 2 important, 3 urgent, 4 neither
   reminder_time time,                                     -- earliest reminder (kept for older clients)
   reminder_times time[] not null default '{}',            -- all reminder times
   created_at    timestamptz not null default now(),
@@ -66,6 +67,8 @@ alter table public.items drop constraint if exists items_target_count_check;
 alter table public.items add constraint items_target_count_check check (target_count between 1 and 99);
 alter table public.items add column if not exists target_period text
   check (target_period in ('week', 'month', 'year'));
+alter table public.items add column if not exists priority smallint
+  check (priority between 1 and 4);
 alter table public.items add column if not exists recur_month_mode text
   check (recur_month_mode in ('day', 'nth', 'last'));
 alter table public.items add column if not exists goal_ids uuid[] not null default '{}';

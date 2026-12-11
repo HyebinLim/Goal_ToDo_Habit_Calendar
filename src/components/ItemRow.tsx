@@ -1,5 +1,6 @@
 "use client";
 
+import { PRIORITIES } from "@/lib/priority";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "@/lib/types";
 import { addDays, formatTimeRange, relativeLabel, todayKey } from "@/lib/date";
@@ -151,6 +152,11 @@ export function ItemRow({
           </div>
         </div>
         <div className="mt-0.5 flex items-center gap-x-2.5 overflow-hidden text-[11.5px] whitespace-nowrap text-muted [&>*]:shrink-0">
+          {item.priority && (
+            <span className="font-semibold" style={{ color: PRIORITIES[item.priority].color }}>
+              {PRIORITIES[item.priority].label}
+            </span>
+          )}
           {showDate && (
             <span className={cx(overdue && "font-semibold text-red-500")}>{relativeLabel(date)}</span>
           )}
