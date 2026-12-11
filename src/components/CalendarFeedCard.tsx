@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
@@ -11,6 +11,8 @@ function newToken() {
 }
 
 /** Settings section: create / copy / revoke the Google Calendar subscription URL. */
+type Check = { ok: boolean; text: string };
+
 export function CalendarFeedCard() {
   const { user } = useData();
   const toast = useToast();
@@ -18,6 +20,13 @@ export function CalendarFeedCard() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [setupError, setSetupError] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checkResult, setCheckResult] = useState<Check | null>(null);
+  const isMobile = useSyncExternalStore(
+    () => () => {},
+    () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent),
+    () => false,
+  );
   const sb = getSupabase();
 
   useEffect(() => {
@@ -85,6 +94,40 @@ export function CalendarFeedCard() {
     toast({ kind: "info", title: "구독 주소를 삭제했어요" });
   }
 
+  async function check() {
+    setChecking(true);
+    setCheckResult(null);
+    let result: Check;
+    try {
+      // No cookies: this is how Google's servers will see the address.
+      const res = await fetch(url, { credentials: "omit", cache: "no-store", redirect: "manual" });
+      const body = res.type === "opaqueredirect" ? "" : await res.text();
+      if (res.ok && body.startsWith("BEGIN:VCALENDAR")) {
+        const n = body.split("BEGIN:VEVENT").length - 1;
+        result = {
+          ok: true,
+          text: `주소는 정상이에요 (일정 데이터 ${n}개). 구글 캘린더에 안 보이면 아래 순서대로 PC에서 추가하고 휴대폰 앱에서 동기화를 켜 주세요.`,
+        };
+      } else if (res.type === "opaqueredirect" || res.status === 401 || res.status === 403 || (!res.ok && /vercel/i.test(body.slice(0, 2000)))) {
+        result = {
+          ok: false,
+          text: "구글이 이 주소에 들어갈 수 없어요. Vercel의 접근 보호(Deployment Protection)가 막고 있어요. Vercel → 프로젝트 Settings → Deployment Protection에서 Vercel Authentication을 끄거나, 기본 주소(프로젝트이름.vercel.app)로 앱을 열고 주소를 다시 만들어 주세요.",
+        };
+      } else if (res.status === 404) {
+        result = { ok: false, text: "이 주소가 더 이상 유효하지 않아요. 주소 새로 만들기를 눌러 주세요." };
+      } else {
+        result = {
+          ok: false,
+          text: `서버 오류(${res.status})가 났어요. Supabase SQL Editor에서 최신 SQL을 실행했는지 확인해 주세요.`,
+        };
+      }
+    } catch {
+      result = { ok: false, text: "주소에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요." };
+    }
+    setCheckResult(result);
+    setChecking(false);
+  }
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
@@ -127,6 +170,28 @@ export function CalendarFeedCard() {
           <a href={googleAddUrl} target="_blank" rel="noreferrer" className={cx(btn.primary, "w-full")}>
             Google 캘린더에 추가
           </a>
+          {isMobile && (
+            <p className="rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-100 dark:ring-amber-900">
+              휴대폰에서는 이 버튼으로 추가되지 않을 수 있어요. 구글 캘린더 앱이 주소로 추가하는 기능을 지원하지 않기
+              때문이에요. <b>복사</b>를 누른 뒤 PC에서 추가해 주세요 (아래 1번).
+            </p>
+          )}
+          <button type="button" className={cx(btn.outline, "w-full")} onClick={check} disabled={checking}>
+            {checking ? "확인 중…" : "주소가 잘 작동하는지 확인"}
+          </button>
+          {checkResult && (
+            <p
+              className={cx(
+                "rounded-xl p-3 text-xs leading-relaxed ring-1",
+                checkResult.ok
+                  ? "bg-emerald-50 text-emerald-900 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-100 dark:ring-emerald-900"
+                  : "bg-red-50 text-red-800 ring-red-200 dark:bg-red-950/40 dark:text-red-100 dark:ring-red-900",
+              )}
+            >
+              {checkResult.ok ? "✅ " : "⚠️ "}
+              {checkResult.text}
+            </p>
+          )}
           <div className="flex justify-end gap-1">
             <button type="button" className={cx(btn.ghost, "text-xs")} onClick={create} disabled={busy}>
               주소 새로 만들기
@@ -137,8 +202,8 @@ export function CalendarFeedCard() {
           </div>
           <ol className="list-decimal space-y-1 rounded-xl bg-surface-2/60 py-3 pr-3 pl-8 text-xs leading-relaxed text-muted">
             <li>
-              <b>Google 캘린더에 추가</b>를 누르거나, PC에서 calendar.google.com → 왼쪽 <b>다른 캘린더 +</b> →{" "}
-              <b>URL로 추가</b>에 위 주소를 붙여넣어요.
+              PC에서 <b>Google 캘린더에 추가</b>를 누르거나, calendar.google.com → 왼쪽 <b>다른 캘린더 +</b> →{" "}
+              <b>URL로 추가</b>에 위 주소를 붙여넣어요. 처음 일정이 보이기까지 몇 분~몇 시간 걸릴 수 있어요.
             </li>
             <li>휴대폰 구글 캘린더 앱 → 설정에서 새로 생긴 캘린더의 <b>동기화</b>가 켜져 있는지 확인해요.</li>
             <li>홈 화면을 길게 누름 → <b>위젯</b> → <b>Google 캘린더</b>에서 일정 목록 또는 월간 위젯을 추가해요.</li>
