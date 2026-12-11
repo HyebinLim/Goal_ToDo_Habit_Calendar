@@ -34,12 +34,13 @@ export function periodBounds(range: TrackRange, anchor: string, weekStart: 0 | 1
 }
 
 export interface PeriodStats {
-  scheduled: number; // scheduled days up to today
-  done: number; // completed scheduled days
+  scheduled: number; // times the habit is due in the whole period (from its start date)
+  done: number; // of those, completed so far
   extra: number; // completions on non-scheduled days
   bestStreak: number;
 }
 
+/** How many times the habit has to be done in [start, end], and how many of those are done. */
 export function periodStats(
   item: Item,
   index: DataIndex,
@@ -53,19 +54,17 @@ export function periodStats(
   let extra = 0;
   let run = 0;
   let bestStreak = 0;
-  const last = end < today ? end : today;
-  for (let d = start; d <= last; d = addDays(d, 1)) {
+  for (let d = start < item.date ? item.date : start; d <= end; d = addDays(d, 1)) {
+    if (item.end_date && d > item.end_date) break;
     const isDone = index.done.has(`${item.id}|${d}`);
-    // Today only counts once it's checked off (or marked failed): the day isn't over yet.
-    if (d === today && !isDone && !index.failed.has(`${item.id}|${d}`)) continue;
     if (ruleOccurs(item, d)) {
       scheduled++;
       if (isDone) {
         done++;
         run++;
         bestStreak = Math.max(bestStreak, run);
-      } else if (d !== today) {
-        run = 0; // today isn't over yet, so it doesn't break the streak
+      } else if (d < today) {
+        run = 0; // today (and later) isn't over yet, so it doesn't break the streak
       }
     } else if (isDone) {
       extra++;
@@ -74,17 +73,16 @@ export function periodStats(
   return { scheduled, done, extra, bestStreak };
 }
 
-/** "주에 3번" style items: progress is counted per target period, not per scheduled day. */
+/** "주에 3번" style items: the target counts once per week / month / year. */
 function periodTargetStats(item: Item, index: DataIndex, start: string, end: string, today: string): PeriodStats {
   const period = item.target_period!;
   const target = targetOf(item);
-  const last = end < today ? end : today;
   let scheduled = 0;
   let done = 0;
   let run = 0;
   let bestStreak = 0;
   let s = periodRange(period, start < item.date ? item.date : start, index.weekStart)[0];
-  while (s <= last) {
+  while (s <= end) {
     const [, e] = periodRange(period, s, index.weekStart);
     const sum = Math.min(target, index.periodSums.get(`${item.id}|${s}`) ?? 0);
     scheduled += target;
@@ -121,6 +119,9 @@ function weekdayOrder(weekStart: 0 | 1) {
 const dowColor = (dow: number) =>
   dow === 0 ? "text-red-500" : dow === 6 ? "text-blue-500" : "text-muted";
 
+const RANGES: TrackRange[] = ["week", "month", "year"];
+const RANGE_SHORT: Record<TrackRange, string> = { week: "주간", month: "월간", year: "연간" };
+
 export function HabitTracker({
   item,
   range,
@@ -139,7 +140,11 @@ export function HabitTracker({
   const { index, setStatus } = useData();
   const { start, end } = periodBounds(range, anchor, weekStart);
   const stats = periodStats(item, index, start, end, today);
-  const rate = stats.scheduled ? Math.round((stats.done / stats.scheduled) * 100) : null;
+  // Week / month / year containing the viewed date, side by side.
+  const all = RANGES.map((r) => {
+    const b = periodBounds(r, anchor, weekStart);
+    return { range: r, ...periodStats(item, index, b.start, b.end, today) };
+  });
 
   const toggle = (d: string) => {
     if (d > today) return;
@@ -149,8 +154,6 @@ export function HabitTracker({
     void setStatus(item.id, d, index.done.has(key) ? "failed" : index.failed.has(key) ? null : "done");
   };
 
-  const periodName = range === "week" ? "이번 주" : range === "month" ? "이번 달" : "올해";
-  const isCurrent = start <= today && today <= end;
 
   return (
     <div className="mt-3 border-t border-line/70 pt-3">
@@ -182,17 +185,14 @@ export function HabitTracker({
       )}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
-        <span>
-          {isCurrent ? periodName : "이 기간"}{" "}
-          <b className="text-fg">
-            {stats.done}/{stats.scheduled}
-          </b>
-          {rate !== null && (
-            <span className="ml-1 font-semibold" style={{ color }}>
-              {rate}%
-            </span>
-          )}
-        </span>
+        {all.map((a) => (
+          <span key={a.range} className={cx(a.range === range && "font-semibold")}>
+            {RANGE_SHORT[a.range]}{" "}
+            <b className="text-fg">
+              {a.done}/{a.scheduled}
+            </b>
+          </span>
+        ))}
         {range !== "week" && stats.bestStreak > 1 && (
           <span>
             최장 연속 {stats.bestStreak}

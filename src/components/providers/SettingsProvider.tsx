@@ -3,7 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 export type ThemeMode = "system" | "light" | "dark";
-export type TodaySort = "time" | "goal";
+/** "goal" is an older saved value; it now means "priority". */
+export type TodaySort = "time" | "priority" | "goal";
 export type CalendarView = "day" | "week" | "month";
 export type CalendarFilter = "all" | "todo" | "habit";
 

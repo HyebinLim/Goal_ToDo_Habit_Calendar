@@ -1,5 +1,6 @@
 "use client";
 
+import { PRIORITIES, PRIORITY_ORDER } from "@/lib/priority";
 import { useMemo, useState } from "react";
 import type { Occurrence } from "@/lib/types";
 import { addDays, formatFullKoreanDate, relativeLabel, timeToMinutes, todayKey } from "@/lib/date";
@@ -27,7 +28,7 @@ function byTime(a: Occurrence, b: Occurrence) {
 }
 
 export default function TodayPage() {
-  const { data, occurrencesOn, index, goalsById } = useData();
+  const { data, occurrencesOn, index } = useData();
   const { settings, update } = useSettings();
   const { openItem } = useEditor();
   const today = todayKey();
@@ -68,18 +69,18 @@ export default function TodayPage() {
         { key: "untimed", title: "시간 미정", color: undefined as string | undefined, list: untimed },
       ].filter((g) => g.list.length > 0);
     }
-    const map = new Map<string, Occurrence[]>();
-    // An item with several goals appears under each of them.
-    for (const o of visible) {
-      const keys = o.item.goal_ids.filter((g) => goalsById.has(g));
-      for (const k of keys.length ? keys : ["none"]) map.set(k, [...(map.get(k) ?? []), o]);
-    }
-    const ordered = data.goals
-      .filter((g) => map.has(g.id))
-      .map((g) => ({ key: g.id, title: g.title, color: g.color as string | undefined, list: map.get(g.id)! }));
-    if (map.has("none")) ordered.push({ key: "none", title: "목표 없음", color: "var(--line)", list: map.get("none")! });
-    return ordered;
-  }, [visible, settings.todaySort, goalsById, data.goals]);
+    // 우선순위별: todos by Eisenhower quadrant, then todos without one, then habits.
+    const todos = visible.filter((o) => o.item.kind === "todo");
+    const out = PRIORITY_ORDER.map((p) => ({
+      key: `p${p}`,
+      title: `${PRIORITIES[p].label} · ${PRIORITIES[p].hint}`,
+      color: PRIORITIES[p].color as string | undefined,
+      list: todos.filter((o) => o.item.priority === p),
+    }));
+    out.push({ key: "none", title: "우선순위 없음", color: "var(--line)", list: todos.filter((o) => !o.item.priority) });
+    out.push({ key: "habits", title: "습관", color: KIND_COLOR.habit, list: visible.filter((o) => o.item.kind === "habit") });
+    return out.filter((g) => g.list.length > 0);
+  }, [visible, settings.todaySort]);
 
   return (
     <div>
@@ -120,11 +121,11 @@ export default function TodayPage() {
           </div>
         </div>
         <Segmented
-          value={settings.todaySort}
+          value={settings.todaySort === "goal" ? "priority" : settings.todaySort}
           onChange={(v) => update({ todaySort: v })}
           options={[
-            { value: "time", label: "시간순" },
-            { value: "goal", label: "목표별" },
+            { value: "time", label: "시간별" },
+            { value: "priority", label: "우선순위별" },
           ]}
         />
       </div>
@@ -202,7 +203,6 @@ export default function TodayPage() {
                     origin={o.origin}
                     done={o.done}
                     showKind
-                    hideGoal={settings.todaySort === "goal"}
                     streak={o.item.kind === "habit" ? habitStreak(o.item, index, today) : undefined}
                   />
                 ))}

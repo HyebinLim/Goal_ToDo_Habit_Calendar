@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Item } from "@/lib/types";
-import { addDays, addMonths, formatKoreanDate, fromKey, todayKey } from "@/lib/date";
+import { addDays, addMonths, fromKey, todayKey } from "@/lib/date";
 import { habitStreak } from "@/lib/recurrence";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
@@ -96,16 +96,17 @@ export default function HabitsPage() {
   const doneToday = active.filter((h) => todayOcc.has(h.id) && index.done.has(`${h.id}|${today}`)).length;
   const dueToday = active.filter((h) => todayOcc.has(h.id)).length;
 
-  // Habits can't be scheduled before their start date, so earlier days don't count.
-  const firstStart = habits.reduce((m, h) => (h.date < m ? h.date : m), "9999-12-31");
-  // Overall rate for the selected period across the habits shown.
-  const overall = habits.reduce(
-    (acc, h) => {
-      const st = periodStats(h, index, start, end, today);
-      return { done: acc.done + st.done, scheduled: acc.scheduled + st.scheduled };
-    },
-    { done: 0, scheduled: 0 },
-  );
+  // Week / month / year containing the viewed date: times due in the whole period vs. done.
+  const overall = (["week", "month", "year"] as TrackRange[]).map((r) => {
+    const b = periodBounds(r, anchor, settings.weekStart);
+    return habits.reduce(
+      (acc, h) => {
+        const st = periodStats(h, index, b.start, b.end, today);
+        return { ...acc, done: acc.done + st.done, scheduled: acc.scheduled + st.scheduled };
+      },
+      { range: r, label: r === "week" ? "주간" : r === "month" ? "월간" : "연간", done: 0, scheduled: 0 },
+    );
+  });
 
   const row = (h: Item) => {
     const occ = todayOcc.get(h.id) ?? { date: today, origin: today };
@@ -188,20 +189,20 @@ export default function HabitsPage() {
               )}
             </div>
           </div>
-          <div className="mt-3 mb-1.5 flex items-baseline justify-between text-sm">
-            <span className="font-semibold">{isCurrent ? "현재까지 달성률" : "기간 달성률"}</span>
-            <span className="text-muted">
-              {overall.scheduled > 0 && (
-                <b className="mr-1.5 text-accent">{Math.round((overall.done / overall.scheduled) * 100)}%</b>
-              )}
-              완료 <b className="text-fg">{overall.done}</b> / 해야 했던 {overall.scheduled}회
-            </span>
+          <div className="mt-3 grid grid-cols-3 gap-3">
+            {overall.map((o) => (
+              <div key={o.range} className={cx("min-w-0", o.range !== range && "opacity-70")}>
+                <div className="flex items-baseline justify-between gap-1">
+                  <span className="text-xs font-semibold">{o.label}</span>
+                  <b className="text-sm text-accent">{o.scheduled ? Math.round((o.done / o.scheduled) * 100) : 0}%</b>
+                </div>
+                <div className="mb-1.5 text-[11px] text-muted">
+                  <b className="text-fg">{o.done}</b> / {o.scheduled}회
+                </div>
+                <ProgressBar value={o.scheduled ? o.done / o.scheduled : 0} />
+              </div>
+            ))}
           </div>
-          <ProgressBar value={overall.scheduled ? overall.done / overall.scheduled : 0} />
-          <p className="mt-2 text-[11px] leading-relaxed text-muted">
-            습관 {habits.length}개가 이 기간에 해야 했던 횟수 중 완료한 비율이에요. 오늘은 체크한 것만 포함돼요.
-            {firstStart > start && ` 기록은 가장 이른 시작일(${formatKoreanDate(firstStart, false)})부터 계산돼요.`}
-          </p>
         </div>
       )}
 
