@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import type { Occurrence } from "@/lib/types";
 import {
   WEEKDAYS_KO,
@@ -65,7 +64,6 @@ function weekOfMonth(date: string, weekStart: 0 | 1): { month: string; week: num
 }
 
 export default function CalendarPage() {
-  const router = useRouter();
   const { settings, update } = useSettings();
   const { occurrencesOn } = useData();
   const today = todayKey();
@@ -150,7 +148,10 @@ export default function CalendarPage() {
           cursor={cursor}
           weekStart={settings.weekStart}
           getOcc={getOcc}
-          onSelect={(d) => router.push(`/?date=${d}`)}
+          onSelect={(d) => {
+            setCursor(d);
+            update({ calendarView: "day" });
+          }}
         />
       ) : (
         <TimeGrid

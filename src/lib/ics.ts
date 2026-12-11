@@ -176,7 +176,9 @@ export function buildIcs(
   for (const item of data.items) {
     const uid = `${item.id}@goal-todo-habit`;
     const start = timeToMinutes(item.start_time);
-    const timed = start !== null;
+    // Like the app's calendar: only items with a time span (start time) are shown.
+    if (start === null) continue;
+    const timed = true;
     const end = timed ? (timeToMinutes(item.end_time) ?? Math.min(start + 30, 24 * 60 - 1)) : 0;
 
     const when = (date: string, prop: "DTSTART" | "DTEND" | "RECURRENCE-ID" | "EXDATE") => {
