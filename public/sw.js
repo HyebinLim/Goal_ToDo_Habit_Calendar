@@ -1,5 +1,5 @@
 /* Service worker: offline app shell + notification clicks. */
-const CACHE = "gthc-v2";
+const CACHE = "gthc-v3";
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -57,6 +57,34 @@ self.addEventListener("fetch", (event) => {
         .catch(() => caches.match(req).then((hit) => hit || caches.match("/"))),
     );
   }
+});
+
+/* ---------------------------------------------------------------------
+ * Push: reminders sent by the server, so they arrive with the app closed.
+ * ------------------------------------------------------------------- */
+self.addEventListener("push", (event) => {
+  let msg = {};
+  try {
+    msg = event.data ? event.data.json() : {};
+  } catch {
+    msg = { title: event.data ? event.data.text() : "알림" };
+  }
+  const max = typeof Notification !== "undefined" && Notification.maxActions ? Notification.maxActions : 2;
+  const options = {
+    body: msg.body || "",
+    tag: msg.tag,
+    icon: "/icons/icon-192.png",
+    badge: "/icons/badge-96.png",
+    data: { url: "/", reminder: msg.reminder },
+  };
+  if (msg.reminder) {
+    options.actions = [
+      { action: "done", title: "✅ 완료" },
+      { action: "fail", title: "❌ 실패" },
+      { action: "postpone", title: "📅 연기" },
+    ].slice(0, Math.max(0, max));
+  }
+  event.waitUntil(self.registration.showNotification(msg.title || "알림", options));
 });
 
 /* ---------------------------------------------------------------------

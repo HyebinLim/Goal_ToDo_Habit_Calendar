@@ -263,3 +263,35 @@ $$;
 
 revoke all on function public.calendar_feed(text) from public;
 grant execute on function public.calendar_feed(text) to anon, authenticated;
+
+-- =====================================================================
+-- Push reminders: notifications even when the app is closed.
+-- A scheduler (pg_cron below, set up separately) calls /api/cron/reminders
+-- every minute; it sends Web Push messages with the service-role key.
+-- =====================================================================
+create table if not exists public.push_subscriptions (
+  endpoint   text primary key,
+  user_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  p256dh     text not null,
+  auth       text not null,
+  timezone   text not null default 'Asia/Seoul',
+  updated_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
+alter table public.push_subscriptions enable row level security;
+drop policy if exists "own push select" on public.push_subscriptions;
+drop policy if exists "own push insert" on public.push_subscriptions;
+drop policy if exists "own push update" on public.push_subscriptions;
+drop policy if exists "own push delete" on public.push_subscriptions;
+create policy "own push select" on public.push_subscriptions for select to authenticated using ((select auth.uid()) = user_id);
+create policy "own push insert" on public.push_subscriptions for insert to authenticated with check ((select auth.uid()) = user_id);
+create policy "own push update" on public.push_subscriptions for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+create policy "own push delete" on public.push_subscriptions for delete to authenticated using ((select auth.uid()) = user_id);
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+
+-- Reminders already pushed (so each one is sent once). Only the server (service role) uses it.
+create table if not exists public.reminder_pushes (
+  key     text primary key, -- item_id|date|HH:MM
+  sent_at timestamptz not null default now()
+);
+alter table public.reminder_pushes enable row level security;

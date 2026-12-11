@@ -19,7 +19,7 @@ export interface Repo {
 
 const EMPTY: AppData = { goals: [], items: [], completions: [], overrides: [] };
 
-function normalizeItem(row: Record<string, unknown>): Item {
+export function normalizeItem(row: Record<string, unknown>): Item {
   const r = row as unknown as Item;
   return {
     ...r,

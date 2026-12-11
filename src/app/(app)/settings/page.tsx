@@ -1,5 +1,6 @@
 "use client";
 
+import { PUSH_PUBLIC_KEY, syncPush } from "@/lib/push";
 import { useEffect, useState } from "react";
 import { todayKey } from "@/lib/date";
 import { promptInstall, showSystemNotification, useInstallState } from "@/lib/pwa";
@@ -43,6 +44,17 @@ export default function SettingsPage() {
   const toast = useToast();
   const { canInstall, standalone } = useInstallState();
   const [perm, setPerm] = useState<Perm>("default");
+  const [push, setPush] = useState<"checking" | "on" | "off" | "unavailable">("checking");
+  const pushReady = Boolean(PUSH_PUBLIC_KEY) && Boolean(user) && !user?.demo;
+
+  useEffect(() => {
+    if (!pushReady) return;
+    let alive = true;
+    void syncPush(settings.notifications).then((on) => alive && setPush(on ? "on" : "off"));
+    return () => {
+      alive = false;
+    };
+  }, [pushReady, settings.notifications, perm]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read browser capability after mount
@@ -138,10 +150,30 @@ export default function SettingsPage() {
             보내기
           </button>
         </Row>
-        <div className="px-4 py-3 text-xs leading-relaxed text-muted">
-          알림은 앱(또는 브라우저 탭)이 열려 있거나 백그라운드에서 실행 중일 때 설정한 시간에 표시돼요. 앱을
-          완전히 종료하면 다음에 열 때 15분 이내에 놓친 알림이 표시됩니다.
-        </div>
+        <Row
+          label="앱이 꺼져 있을 때도 알림"
+          desc={
+            !pushReady
+              ? user?.demo
+                ? "로컬 체험 모드에서는 앱이 열려 있을 때만 알려요"
+                : "서버 푸시 설정 전이라 앱이 열려 있을 때만 알려요"
+              : push === "on"
+                ? "이 기기로 서버에서 알림을 보내요"
+                : push === "checking"
+                  ? "확인 중…"
+                  : "알림 권한을 허용하고 시스템 알림을 켜면 사용돼요"
+          }
+        >
+          <span
+            className={cx(
+              "inline-flex items-center gap-1.5 text-xs font-medium",
+              pushReady && push === "on" ? "text-emerald-500" : "text-muted",
+            )}
+          >
+            <span className={cx("h-2 w-2 rounded-full", pushReady && push === "on" ? "bg-emerald-500" : "bg-line")} />
+            {pushReady && push === "on" ? "켜짐" : "꺼짐"}
+          </span>
+        </Row>
       </Card>
 
       <Card title="화면">

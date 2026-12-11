@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { nowMinutes, timeToMinutes, todayKey } from "@/lib/date";
+import { nowMinutes, todayKey } from "@/lib/date";
+import { dueReminders } from "@/lib/reminders";
+import { syncPush } from "@/lib/push";
 import { showSystemNotification } from "@/lib/pwa";
 import { useData } from "./providers/DataProvider";
 import { useSettings } from "./providers/SettingsProvider";
@@ -10,8 +12,6 @@ import { openReminderSheet } from "./ReminderActions";
 import { targetOf } from "@/lib/recurrence";
 
 const FIRED_KEY = "gthc:fired-reminders";
-/** Reminders missed by up to this many minutes (e.g. app was closed) still fire. */
-const GRACE_MINUTES = 15;
 
 function loadFired(): Record<string, number> {
   try {
@@ -39,6 +39,12 @@ export function ReminderManager() {
     latest.current = { occurrencesOn, settings, toast, user, setStatus, checkIn };
   });
 
+  // Server push (reminders with the app closed) follows the notification setting.
+  const pushUser = ready && user && !user.demo ? user.id : null;
+  useEffect(() => {
+    if (pushUser) void syncPush(settings.notifications);
+  }, [pushUser, settings.notifications]);
+
   useEffect(() => {
     if (!ready) return;
     const tick = () => {
@@ -47,50 +53,33 @@ export function ReminderManager() {
       const now = nowMinutes();
       const fired = loadFired();
       let changed = false;
-      for (const occ of occurrencesOn(today)) {
+      for (const { key, occ, title, body } of dueReminders(occurrencesOn(today), today, now)) {
+        if (fired[key]) continue;
+        fired[key] = Date.now();
+        changed = true;
         const { item } = occ;
-        if (occ.failed) continue;
-        // Done: stop, unless the item has several reminders and no count target to reach.
-        if (occ.done && (item.reminder_times.length <= 1 || targetOf(item) > 1)) continue;
-        item.reminder_times.forEach((time, i) => {
-          const t = timeToMinutes(time);
-          if (t === null) return;
-          const key = `${item.id}|${today}|${time}`;
-          if (fired[key] || now < t || now - t > GRACE_MINUTES) return;
-          fired[key] = Date.now();
-          changed = true;
-          const label = item.kind === "todo" ? "할 일" : "습관";
-          const count =
-            targetOf(item) > 1
-              ? ` · ${occ.count}/${targetOf(item)}회`
-              : item.reminder_times.length > 1
-                ? ` (${i + 1}/${item.reminder_times.length})`
-                : "";
-          const body = item.start_time
-            ? `${label} · ${item.start_time}${item.end_time ? `~${item.end_time}` : ""}${count}`
-            : `${label} 알림${count}`;
-          toast({
-            kind: "reminder",
-            title: item.title,
-            body,
-            actions: [
-              {
-                label: targetOf(item) > 1 ? `✅ +1회 (${occ.count + 1}/${targetOf(item)})` : "✅ 완료",
-                onClick: () => void checkIn(item.id, occ.date),
-              },
-              { label: "❌ 실패", onClick: () => void setStatus(item.id, occ.date, "failed") },
-              { label: "📅 연기", onClick: () => openReminderSheet({ itemId: item.id, date: occ.date, origin: occ.origin }) },
-            ],
-          });
-          if (settings.notifications) {
-            void showSystemNotification(item.title, body, key, {
-              itemId: item.id,
-              date: occ.date,
-              origin: occ.origin,
-              mode: user?.demo ? "local" : "supabase",
-            });
-          }
+        toast({
+          kind: "reminder",
+          title,
+          body,
+          actions: [
+            {
+              label: targetOf(item) > 1 ? `✅ +1회 (${occ.count + 1}/${targetOf(item)})` : "✅ 완료",
+              onClick: () => void checkIn(item.id, occ.date),
+            },
+            { label: "❌ 실패", onClick: () => void setStatus(item.id, occ.date, "failed") },
+            { label: "📅 연기", onClick: () => openReminderSheet({ itemId: item.id, date: occ.date, origin: occ.origin }) },
+          ],
         });
+        // The same tag as the server push, so the phone shows it only once.
+        if (settings.notifications) {
+          void showSystemNotification(title, body, key, {
+            itemId: item.id,
+            date: occ.date,
+            origin: occ.origin,
+            mode: user?.demo ? "local" : "supabase",
+          });
+        }
       }
       if (changed) {
         // Keep only the last 3 days of fired keys.
