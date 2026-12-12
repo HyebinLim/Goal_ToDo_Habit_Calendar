@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_TABS, MAX_TABS, TAB_KINDS, TAB_ORDER, hasGoalFilter, type TabConfig, type TabKind } from "@/lib/tabs";
+import { DEFAULT_TABS, MAX_TABS, TAB_KINDS, TAB_ORDER, canRepeat, hasGoalFilter, type TabConfig, type TabKind } from "@/lib/tabs";
 import { useData } from "./providers/DataProvider";
 import { useSettings } from "./providers/SettingsProvider";
 import { btn, cx, inputCls } from "./ui";
@@ -21,12 +21,13 @@ export function TabSettings() {
     set(next);
   };
   const add = (kind: TabKind) => {
-    if (tabs.length >= MAX_TABS) return;
+    if (tabs.length >= MAX_TABS || !addable(kind)) return;
     const copies = tabs.filter((t) => t.kind === kind).length;
     // The first tab of a kind keeps the kind as its id (and the plain address).
     const id = tabs.some((t) => t.id === kind) ? `${kind}-${crypto.randomUUID().slice(0, 8)}` : kind;
     set([...tabs, { id, kind, label: copies ? `${TAB_KINDS[kind].label} ${copies + 1}` : TAB_KINDS[kind].label, goal: "all" }]);
   };
+  const addable = (kind: TabKind) => canRepeat(kind) || !tabs.some((t) => t.kind === kind);
   const goals = data.goals.filter((g) => !g.archived);
   const full = tabs.length >= MAX_TABS;
   const isDefault = JSON.stringify(tabs) === JSON.stringify(DEFAULT_TABS);
@@ -93,10 +94,10 @@ export function TabSettings() {
 
       <div>
         <div className="mb-1.5 text-xs text-muted">
-          {full ? `탭은 설정을 빼고 최대 ${MAX_TABS}개까지 둘 수 있어요.` : "탭 추가 (같은 종류도 여러 개 둘 수 있어요)"}
+          {full ? `탭은 설정을 빼고 최대 ${MAX_TABS}개까지 둘 수 있어요.` : "탭 추가 (할 일 · 습관은 여러 개 둘 수 있어요)"}
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {TAB_ORDER.map((k) => (
+          {TAB_ORDER.filter(addable).map((k) => (
             <button key={k} type="button" disabled={full} className={cx(btn.outline, "px-2.5 py-1.5 text-xs", full && "opacity-40")} onClick={() => add(k)}>
               <IconPlus width={14} height={14} /> {TAB_KINDS[k].label}
             </button>

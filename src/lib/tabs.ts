@@ -29,6 +29,8 @@ export const DEFAULT_TABS: TabConfig[] = TAB_ORDER.map((kind) => ({
 }));
 
 export const hasGoalFilter = (kind: TabKind) => kind === "todos" || kind === "habits";
+/** Only 할 일 and 습관 can appear more than once (each copy with its own goal filter). */
+export const canRepeat = hasGoalFilter;
 
 /** The first tab of a kind keeps the plain path; extra copies add ?tab=<id>. */
 export function tabHref(tab: TabConfig, tabs: TabConfig[]): string {
@@ -59,6 +61,7 @@ export function sanitizeTabs(value: unknown): TabConfig[] {
     if (!v || typeof v !== "object") continue;
     const t = v as Partial<TabConfig>;
     if (!t.kind || !(t.kind in TAB_KINDS) || typeof t.id !== "string" || seen.has(t.id)) continue;
+    if (!canRepeat(t.kind) && out.some((x) => x.kind === t.kind)) continue;
     seen.add(t.id);
     out.push({
       id: t.id,
