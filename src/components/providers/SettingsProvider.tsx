@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { DEFAULT_TABS, sanitizeTabs, type TabConfig } from "@/lib/tabs";
 
 export type ThemeMode = "system" | "light" | "dark";
 /** "goal" is an older saved value; it now means "priority". */
@@ -16,6 +17,7 @@ export interface Settings {
   weekStart: 0 | 1;
   notifications: boolean;
   showCompleted: boolean;
+  tabs: TabConfig[];
 }
 
 const DEFAULTS: Settings = {
@@ -26,6 +28,7 @@ const DEFAULTS: Settings = {
   weekStart: 0,
   notifications: true,
   showCompleted: true,
+  tabs: DEFAULT_TABS,
 };
 
 const KEY = "gthc:settings";
@@ -68,7 +71,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       /* ignore */
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage after mount
-    setSettings({ ...DEFAULTS, ...stored });
+    setSettings({ ...DEFAULTS, ...stored, tabs: sanitizeTabs(stored.tabs) });
     setLoaded(true);
   }, []);
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 import { initPwa } from "@/lib/pwa";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
@@ -10,6 +10,9 @@ import { ReminderManager } from "./ReminderManager";
 import { ReminderActions } from "./ReminderActions";
 import { DesktopModeNotice } from "./DesktopModeNotice";
 import { cx } from "./ui";
+import { useSettings } from "./providers/SettingsProvider";
+import { useCurrentTab } from "./useCurrentTab";
+import { tabHref, type TabKind } from "@/lib/tabs";
 import {
   IconCalendar,
   IconGoal,
@@ -20,13 +23,13 @@ import {
   IconTodo,
 } from "./icons";
 
-const NAV = [
-  { href: "/", label: "오늘", Icon: IconToday },
-  { href: "/calendar", label: "캘린더", Icon: IconCalendar },
-  { href: "/todos", label: "할 일", Icon: IconTodo },
-  { href: "/habits", label: "습관", Icon: IconHabit },
-  { href: "/goals", label: "목표", Icon: IconGoal },
-];
+const ICONS: Record<TabKind, typeof IconToday> = {
+  today: IconToday,
+  calendar: IconCalendar,
+  todos: IconTodo,
+  habits: IconHabit,
+  goals: IconGoal,
+};
 
 function isActive(path: string, href: string) {
   return href === "/" ? path === "/" : path.startsWith(href);
@@ -36,13 +39,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const { user, ready } = useData();
   const { openItem, openGoal } = useEditor();
+  const { settings } = useSettings();
+  const tab = useCurrentTab();
+  const onSettings = path.startsWith("/settings");
+  // The tabs chosen in 설정 (copies of a kind get their own name and goal filter).
+  const nav = settings.tabs.map((t) => ({
+    key: t.id,
+    href: tabHref(t, settings.tabs),
+    label: t.label,
+    Icon: ICONS[t.kind],
+    active: !onSettings && tab?.id === t.id,
+  }));
 
   useEffect(() => initPwa(), []);
 
   const fabAction = () => {
+    const goal = tab && tab.goal !== "all" && tab.goal !== "none" ? [tab.goal] : [];
     if (path.startsWith("/goals")) openGoal();
-    else if (path.startsWith("/habits")) openItem({ defaults: { kind: "habit" } });
-    else openItem({ defaults: { kind: "todo" } });
+    else if (path.startsWith("/habits")) openItem({ defaults: { kind: "habit", goal_ids: goal } });
+    else openItem({ defaults: { kind: "todo", goal_ids: path.startsWith("/todos") ? goal : [] } });
   };
 
   if (!user) {
@@ -67,13 +82,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {path.startsWith("/goals") ? "새 목표" : "새로 만들기"}
         </button>
         <nav className="flex flex-col gap-0.5">
-          {NAV.map(({ href, label, Icon }) => (
+          {nav.map(({ key, href, label, Icon, active }) => (
             <Link
-              key={href}
+              key={key}
               href={href}
               className={cx(
                 "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
-                isActive(path, href) ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-2 hover:text-fg",
+                active ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-2 hover:text-fg",
               )}
             >
               <Icon width={20} height={20} />
@@ -105,7 +120,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-28 md:px-8 md:pt-8 md:pb-10">
           <DesktopModeNotice />
-          {ready ? children : <LoadingSkeleton />}
+          {/* A copy of a tab is a fresh page with its own filter. */}
+          {ready ? <Fragment key={tab?.id ?? path}>{children}</Fragment> : <LoadingSkeleton />}
         </main>
       </div>
 
@@ -123,20 +139,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile bottom nav */}
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur md:hidden">
-        <div className="grid grid-cols-6">
-          {[...NAV, { href: "/settings", label: "설정", Icon: IconSettings }].map(({ href, label, Icon }) => {
-            const active = isActive(path, href);
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${nav.length + 1}, minmax(0, 1fr))` }}>
+          {[...nav, { key: "settings", href: "/settings", label: "설정", Icon: IconSettings, active: onSettings }].map(({ key, href, label, Icon, active }) => {
             return (
               <Link
-                key={href}
+                key={key}
                 href={href}
                 className={cx(
-                  "flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-medium transition",
+                  "flex min-w-0 flex-col items-center gap-0.5 px-0.5 pt-2 pb-1.5 text-[11px] font-medium transition",
                   active ? "text-accent" : "text-muted",
                 )}
               >
                 <Icon width={22} height={22} strokeWidth={active ? 2.2 : 1.8} />
-                {label}
+                <span className="w-full truncate text-center">{label}</span>
               </Link>
             );
           })}

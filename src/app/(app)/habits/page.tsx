@@ -9,6 +9,7 @@ import { useEditor } from "@/components/providers/EditorProvider";
 import { useSettings } from "@/components/providers/SettingsProvider";
 import { ItemRow } from "@/components/ItemRow";
 import { GoalFilter, matchesGoal } from "@/components/GoalFilter";
+import { useCurrentTab } from "@/components/useCurrentTab";
 import {
   HabitTracker,
   periodBounds,
@@ -41,7 +42,8 @@ export default function HabitsPage() {
   const { data, index, goalsById, occurrencesOn } = useData();
   const { openItem } = useEditor();
   const [group, setGroup] = useState<"all" | "goal">("all");
-  const [goalFilter, setGoalFilter] = useState("all");
+  const tab = useCurrentTab();
+  const [goalFilter, setGoalFilter] = useState(tab?.goal ?? "all");
   const [range, setRange] = useState<TrackRange>("week");
   const { settings } = useSettings();
   const today = todayKey();
@@ -134,7 +136,7 @@ export default function HabitsPage() {
   return (
     <div>
       <PageHeader
-        title="습관"
+        title={tab?.label ?? "습관"}
         subtitle={dueToday ? `오늘 ${doneToday}/${dueToday} 달성` : "작은 반복이 큰 변화를 만들어요"}
         right={
           <Segmented

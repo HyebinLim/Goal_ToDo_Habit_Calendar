@@ -9,6 +9,7 @@ import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { ItemRow } from "@/components/ItemRow";
 import { GoalFilter, matchesGoal } from "@/components/GoalFilter";
+import { useCurrentTab } from "@/components/useCurrentTab";
 import { EmptyState, PageHeader, SectionHeader, Segmented, Switch, btn } from "@/components/ui";
 
 interface Entry {
@@ -23,7 +24,8 @@ export default function TodosPage() {
   const { data, index } = useData();
   const { openItem } = useEditor();
   const [group, setGroup] = useState<"date" | "priority">("date");
-  const [goalFilter, setGoalFilter] = useState("all");
+  const tab = useCurrentTab();
+  const [goalFilter, setGoalFilter] = useState(tab?.goal ?? "all");
   const [showDone, setShowDone] = useState(false);
   const today = todayKey();
 
@@ -81,7 +83,7 @@ export default function TodosPage() {
   return (
     <div>
       <PageHeader
-        title="할 일"
+        title={tab?.label ?? "할 일"}
         subtitle={`남은 할 일 ${open.length}개`}
         right={
           <Segmented
