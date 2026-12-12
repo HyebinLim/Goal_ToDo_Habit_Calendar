@@ -34,10 +34,8 @@ const DEFAULT_DURATION = 30;
 
 type Getter = (date: string) => Occurrence[];
 
-/** Hold this long on an empty slot to create an item there. */
+/** Hold this long on an empty slot to create an item there, or on a block to move it. */
 const LONG_PRESS_MS = 450;
-/** Touch: hold the resize edge this long before dragging changes the end time. */
-const RESIZE_HOLD_MS = 250;
 /** Pointer movement (px) still treated as "not moved". */
 const MOVE_TOLERANCE = 10;
 
@@ -230,19 +228,14 @@ function TimeGrid({
   filter: CalendarFilter;
   onOpenDay: (d: string) => void;
 }) {
-  const { setDone, saveItem } = useData();
+  const { setDone, saveItem, postpone } = useData();
   const { openItem } = useEditor();
   const colorOf = useColor();
   const today = todayKey();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(nowMinutes());
   const [selection, setSelection] = useState<{ day: string; a: number; b: number } | null>(null);
-  const [drag, setDrag] = useState<{
-    key: string;
-    mode: "move" | "resize";
-    start: number;
-    end: number;
-  } | null>(null);
+  const [drag, setDrag] = useState<{ key: string; day: string; start: number; end: number } | null>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNow(nowMinutes()), 60000);
@@ -318,60 +311,88 @@ function TimeGrid({
     });
   }
 
-  /* Move / resize existing blocks */
-  function startBlockDrag(e: React.PointerEvent, p: Placed, mode: "move" | "resize") {
-    if (mode === "move" && e.pointerType !== "mouse") return; // touch: tap to edit, handle to resize
+  /* Existing blocks: tap opens the editor; press and hold (≈0.45s), then drag to move (also to another day). */
+  function startBlockDrag(e: React.PointerEvent, p: Placed, fromDay: string) {
+    if (e.button !== 0) return;
     e.stopPropagation();
-    const startY = e.clientY;
+    const el = e.currentTarget as HTMLElement;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
     const key = `${p.occ.item.id}|${p.occ.origin}`;
+    const dur = p.end - p.start;
+    let held = false;
     let moved = false;
-    let aborted = false;
-    const downAt = e.timeStamp;
-    const touch = e.pointerType !== "mouse";
-    let cur = { start: p.start, end: p.end };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    let ended = false;
+    let cur = { day: fromDay, start: p.start, end: p.end };
+    el.setPointerCapture(e.pointerId);
 
-    const onMove = (ev: PointerEvent) => {
-      if (aborted) return;
-      const dy = ev.clientY - startY;
-      if (!moved && Math.abs(dy) > MOVE_TOLERANCE) {
-        // On touch, resizing needs a short hold first so a quick swipe doesn't change the time.
-        if (touch && ev.timeStamp - downAt < RESIZE_HOLD_MS) {
-          aborted = true;
-          return;
-        }
-        moved = true;
-        navigator.vibrate?.(10);
-      }
-      if (!moved) return;
-      const dm = snap((dy / HOUR) * 60);
-      if (mode === "move") {
-        const dur = p.end - p.start;
-        const s = Math.max(0, Math.min(24 * 60 - dur, p.start + dm));
-        cur = { start: s, end: s + dur };
-      } else {
-        cur = { start: p.start, end: Math.max(p.start + SNAP, Math.min(24 * 60 - 1, p.end + dm)) };
-      }
-      setDrag({ key, mode, ...cur });
+    const timer = window.setTimeout(() => {
+      held = true;
+      navigator.vibrate?.(15);
+      setDrag({ key, ...cur });
+    }, LONG_PRESS_MS);
+    // While a held block is being dragged, the page must not scroll.
+    const noScroll = (ev: TouchEvent) => {
+      if (held) ev.preventDefault();
     };
-    const onUp = () => {
+    window.addEventListener("touchmove", noScroll, { passive: false });
+
+    const dayAt = (cx: number, cy: number) => {
+      const col = document
+        .elementsFromPoint(cx, cy)
+        .find((n): n is HTMLElement => n instanceof HTMLElement && Boolean(n.dataset.day));
+      return col?.dataset.day ?? cur.day;
+    };
+    const onMove = (ev: PointerEvent) => {
+      if (ended) return;
+      const dx = ev.clientX - x0;
+      const dy = ev.clientY - y0;
+      if (!held) {
+        // Moving before the hold completes is a scroll or swipe: no tap, no drag.
+        if (Math.hypot(dx, dy) > MOVE_TOLERANCE) finish(false);
+        return;
+      }
+      if (!moved && Math.hypot(dx, dy) <= MOVE_TOLERANCE) return;
+      moved = true;
+      const s = Math.max(0, Math.min(24 * 60 - dur, p.start + snap((dy / HOUR) * 60)));
+      cur = { day: dayAt(ev.clientX, ev.clientY), start: s, end: s + dur };
+      setDrag({ key, ...cur });
+    };
+    const finish = (commit: boolean) => {
+      if (ended) return;
+      ended = true;
+      window.clearTimeout(timer);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("touchmove", noScroll);
       setDrag(null);
-      if (aborted) return;
-      if (!moved) {
-        // A tap without dragging opens the editor, on the resize strip too (short blocks are mostly strip).
+      if (!commit) return;
+      if (!held) {
         openItem({ item: p.occ.item, occurrence: { date: p.occ.date, origin: p.occ.origin } });
         return;
       }
-      void saveItem({
-        ...p.occ.item,
-        start_time: minutesToTime(cur.start),
-        end_time: minutesToTime(Math.min(cur.end, 24 * 60 - 1)),
-      });
+      if (!moved) return;
+      void moveBlock(p, cur);
     };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+  }
+
+  async function moveBlock(p: Placed, to: { day: string; start: number; end: number }) {
+    const item = p.occ.item;
+    const times = { start_time: minutesToTime(to.start), end_time: minutesToTime(Math.min(to.end, 24 * 60 - 1)) };
+    const timeChanged = to.start !== p.start;
+    if (item.recurrence === "none") {
+      if (timeChanged || to.day !== p.occ.date) await saveItem({ ...item, ...times, date: to.day });
+      return;
+    }
+    // Repeating: the time applies to the series, the day change only to this occurrence.
+    if (timeChanged) await saveItem({ ...item, ...times });
+    if (to.day !== p.occ.date) await postpone(p.occ, to.day);
   }
 
   const single = days.length === 1;
@@ -423,6 +444,7 @@ function TimeGrid({
             <div
               key={day}
               data-col
+              data-day={day}
               className="relative flex-1 cursor-cell touch-pan-y border-l border-line select-none"
               style={{
                 backgroundImage: `repeating-linear-gradient(to bottom, var(--line) 0, var(--line) 1px, transparent 1px, transparent ${HOUR}px)`,
@@ -444,9 +466,18 @@ function TimeGrid({
               )}
 
               {/* Events */}
-              {timed.map((p) => {
+              {[
+                ...timed,
+                // A block dragged here from another day.
+                ...perDay
+                  .filter((c) => c.day !== day)
+                  .flatMap((c) => c.timed)
+                  .filter((p) => drag?.day === day && drag.key === `${p.occ.item.id}|${p.occ.origin}`)
+                  .map((p) => ({ ...p, col: 0, cols: 1 })),
+              ].map((p) => {
                 const key = `${p.occ.item.id}|${p.occ.origin}`;
                 const active = drag?.key === key ? drag : null;
+                if (active && active.day !== day) return null; // shown in the column it's dragged to
                 const start = active ? active.start : p.start;
                 const end = active ? active.end : p.end;
                 const color = colorOf(p.occ);
@@ -470,15 +501,11 @@ function TimeGrid({
                       background: faded ? `color-mix(in srgb, ${color} 14%, var(--surface))` : color,
                       borderColor: faded ? `color-mix(in srgb, ${color} 45%, var(--surface))` : `color-mix(in srgb, ${color} 70%, #000)`,
                       cursor: "pointer",
+                      WebkitTouchCallout: "none",
                     }}
-                    onPointerDown={(e) => startBlockDrag(e, p, "move")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      // Touch devices: open editor on tap.
-                      if ((e.nativeEvent as PointerEvent).pointerType !== "mouse") {
-                        openItem({ item: p.occ.item, occurrence: { date: p.occ.date, origin: p.occ.origin } });
-                      }
-                    }}
+                    onPointerDown={(e) => startBlockDrag(e, p, p.occ.date)}
+                    onClick={(e) => e.stopPropagation()}
+                    onContextMenu={(e) => e.preventDefault()}
                   >
                     <div className={cx("flex gap-1", compact ? "items-center" : "items-start")}>
                       <span className={cx("mt-px", !single && "hidden md:inline")} onPointerDown={(e) => e.stopPropagation()}>
@@ -505,14 +532,6 @@ function TimeGrid({
                         )}
                       </div>
                     </div>
-                    {/* Resize handle */}
-                    <div
-                      className={cx("absolute inset-x-0 bottom-0 cursor-ns-resize touch-none", compact ? "h-1.5" : "h-2.5")}
-                      onPointerDown={(e) => startBlockDrag(e, p, "resize")}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="mx-auto mt-1 h-0.5 w-5 rounded-full bg-current opacity-0 transition-opacity group-hover:opacity-40" />
-                    </div>
                   </div>
                 );
               })}
@@ -530,8 +549,8 @@ function TimeGrid({
         </div>
       </div>
       <p className="border-t border-line px-3 py-2 text-[11px] text-muted">
-        빈 시간을 길게 누르면 일정을 만들 수 있어요 (PC는 누른 채로 끌어 범위 선택). 블록 아래쪽 가장자리를
-        잠깐 누른 뒤 끌면 길이가 바뀌어요.
+        빈 시간을 길게 누르면 일정을 만들 수 있어요 (PC는 누른 채로 끌어 범위 선택). 일정을 길게 누른 채로
+        끌면 시간이나 날짜를 옮길 수 있어요.
       </p>
     </div>
   );

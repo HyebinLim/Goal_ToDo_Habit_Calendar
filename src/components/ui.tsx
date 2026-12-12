@@ -147,6 +147,20 @@ export function Switch({
 }
 
 /* Modal / bottom sheet ------------------------------------------------------------ */
+/** History steps the sheets took back themselves; their popstate events aren't the back button. */
+let selfBacks = 0;
+let ignoringPop = false;
+let popWatcher = false;
+function watchSelfBacks() {
+  if (popWatcher) return;
+  popWatcher = true;
+  // Registered before any sheet's own listener, so it runs first for every popstate.
+  window.addEventListener("popstate", () => {
+    ignoringPop = selfBacks > 0;
+    if (ignoringPop) selfBacks--;
+  });
+}
+
 export function Modal({
   open,
   onClose,
@@ -161,6 +175,31 @@ export function Modal({
   footer?: React.ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+
+  // The phone's back button closes the sheet instead of leaving the page.
+  useEffect(() => {
+    if (!open) return;
+    watchSelfBacks();
+    const id = Math.random().toString(36).slice(2);
+    window.history.pushState({ ...window.history.state, __modal: id }, "");
+    const onPop = () => {
+      // Ignore the "back" a sheet does for itself when it closes (e.g. one sheet replacing another).
+      if (!ignoringPop) closeRef.current();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      // Closed from inside (저장 / 취소 / ✕): drop the entry we added.
+      if (window.history.state?.__modal === id) {
+        selfBacks++;
+        window.history.back();
+      }
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -195,7 +234,13 @@ export function Modal({
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {footer && (
-          <div className="safe-bottom border-t border-line px-5 py-3">{footer}</div>
+          <div
+            className="border-t border-line px-5 pt-3"
+            // Keep the buttons clear of the phone's navigation bar / home indicator.
+            style={{ paddingBottom: "calc(max(env(safe-area-inset-bottom), 0.75rem) + 1.25rem)" }}
+          >
+            {footer}
+          </div>
         )}
       </div>
     </div>
