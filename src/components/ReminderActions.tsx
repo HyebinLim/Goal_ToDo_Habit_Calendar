@@ -97,6 +97,11 @@ export function ReminderActions() {
       return;
     }
     if (next.action === "fail") {
+      // Several check-ins needed: a miss only skips this time, the day stays open.
+      if (targetOf(item) > 1) {
+        toast({ kind: "info", title: "이번 회는 실패로 넘겼어요", body: item.title });
+        return;
+      }
       void setStatus(item.id, next.date, "failed");
       toast({ kind: "info", title: "실패로 기록했어요", body: item.title });
       return;
@@ -113,6 +118,7 @@ export function ReminderActions() {
           title={item.title}
           sheet={sheet}
           nextDate={item.recurrence === "none" ? null : nextOccurrence(item, index, addDays(sheet.date, 1))}
+          failLabel={targetOf(item) > 1 ? "❌ 이번 회 실패" : "❌ 실패"}
           doneLabel={
             targetOf(item) > 1
               ? `✅ +1회 (${Math.min(countOf(index, item, sheet.date) + 1, targetOf(item))}/${targetOf(item)})`
@@ -120,11 +126,19 @@ export function ReminderActions() {
           }
           onStatus={async (status) => {
             setSheet(null);
+            const counted = targetOf(item) > 1;
             if (status === "done") await checkIn(item.id, sheet.date);
-            else await setStatus(item.id, sheet.date, status);
+            else if (!counted) await setStatus(item.id, sheet.date, status);
             toast({
               kind: "info",
-              title: status === "failed" ? "실패로 기록했어요" : targetOf(item) > 1 ? "1회 기록했어요" : "완료로 기록했어요",
+              title:
+                status === "failed"
+                  ? counted
+                    ? "이번 회는 실패로 넘겼어요"
+                    : "실패로 기록했어요"
+                  : counted
+                    ? "1회 기록했어요"
+                    : "완료로 기록했어요",
               body: item.title,
             });
           }}
@@ -144,6 +158,7 @@ export function ReminderActions() {
 function ReminderSheet({
   title,
   doneLabel,
+  failLabel,
   sheet,
   nextDate,
   onStatus,
@@ -151,6 +166,7 @@ function ReminderSheet({
 }: {
   title: string;
   doneLabel: string;
+  failLabel: string;
   sheet: ReminderRef;
   nextDate: string | null;
   onStatus: (s: CompletionStatus) => void;
@@ -177,7 +193,7 @@ function ReminderSheet({
           className={cx(btn.outline, "text-red-500")}
           onClick={() => onStatus("failed")}
         >
-          ❌ 실패
+          {failLabel}
         </button>
       </div>
 

@@ -5,6 +5,7 @@ import { normalizeItem } from "@/lib/repo";
 import { buildIndex, occurrencesOn } from "@/lib/recurrence";
 import { dueReminders, nowInZone } from "@/lib/reminders";
 import { addDays } from "@/lib/date";
+import { signAction } from "@/lib/action-token";
 import type { AppData, Completion, Override } from "@/lib/types";
 
 interface Sub {
@@ -66,7 +67,14 @@ export async function GET(request: Request) {
         title: r.title,
         body: r.body,
         tag: r.key,
-        reminder: { itemId: r.occ.item.id, date: r.occ.date, origin: r.occ.origin, mode: "supabase" },
+        reminder: {
+          itemId: r.occ.item.id,
+          date: r.occ.date,
+          origin: r.occ.origin,
+          mode: "supabase",
+          uid: userId,
+          token: signAction(secret, userId, r.occ.item.id, r.occ.date),
+        },
       });
       for (const s of list) {
         try {

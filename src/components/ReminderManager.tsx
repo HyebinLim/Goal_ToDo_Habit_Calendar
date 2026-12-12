@@ -67,7 +67,10 @@ export function ReminderManager() {
               label: targetOf(item) > 1 ? `✅ +1회 (${occ.count + 1}/${targetOf(item)})` : "✅ 완료",
               onClick: () => void checkIn(item.id, occ.date),
             },
-            { label: "❌ 실패", onClick: () => void setStatus(item.id, occ.date, "failed") },
+            targetOf(item) > 1
+              ? // Several check-ins a day/week: a miss only skips this time.
+                { label: "❌ 이번 회 실패", onClick: () => {} }
+              : { label: "❌ 실패", onClick: () => void setStatus(item.id, occ.date, "failed") },
             { label: "📅 연기", onClick: () => openReminderSheet({ itemId: item.id, date: occ.date, origin: occ.origin }) },
           ],
         });

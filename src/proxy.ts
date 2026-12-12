@@ -2,7 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // /api/calendar is fetched by Google Calendar without a login (protected by its secret token).
-const PUBLIC_PATHS = ["/login", "/auth", "/api/calendar", "/api/cron"];
+// /api/reminder-action checks the signed token or the session itself.
+const PUBLIC_PATHS = ["/login", "/auth", "/api/calendar", "/api/cron", "/api/reminder-action"];
 
 export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

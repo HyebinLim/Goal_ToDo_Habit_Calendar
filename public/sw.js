@@ -1,5 +1,5 @@
 /* Service worker: offline app shell + notification clicks. */
-const CACHE = "gthc-v3";
+const CACHE = "gthc-v4";
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -129,7 +129,8 @@ async function record(r, action) {
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         redirect: "error",
-        body: JSON.stringify({ itemId: r.itemId, date: r.date, status }),
+        // Server-sent reminders carry a signed token, so no login cookie is needed.
+        body: JSON.stringify({ itemId: r.itemId, date: r.date, status, uid: r.uid, token: r.token }),
       });
       if (res.ok) {
         // Open windows refresh (realtime usually does this too).
