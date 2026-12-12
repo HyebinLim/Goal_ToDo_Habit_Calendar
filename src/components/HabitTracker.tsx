@@ -13,7 +13,7 @@ import {
 } from "@/lib/date";
 import { isPeriodTarget, periodRange, ruleOccurs, targetOf, type DataIndex } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
-import { cx } from "./ui";
+import { cx, ProgressBar } from "./ui";
 
 export type TrackRange = "week" | "month" | "year";
 
@@ -119,8 +119,6 @@ function weekdayOrder(weekStart: 0 | 1) {
 const dowColor = (dow: number) =>
   dow === 0 ? "text-red-500" : dow === 6 ? "text-blue-500" : "text-muted";
 
-const RANGES: TrackRange[] = ["week", "month", "year"];
-const RANGE_SHORT: Record<TrackRange, string> = { week: "주간", month: "월간", year: "연간" };
 
 export function HabitTracker({
   item,
@@ -140,11 +138,6 @@ export function HabitTracker({
   const { index, setStatus } = useData();
   const { start, end } = periodBounds(range, anchor, weekStart);
   const stats = periodStats(item, index, start, end, today);
-  // Week / month / year containing the viewed date, side by side.
-  const all = RANGES.map((r) => {
-    const b = periodBounds(r, anchor, weekStart);
-    return { range: r, ...periodStats(item, index, b.start, b.end, today) };
-  });
 
   const toggle = (d: string) => {
     if (d > today) return;
@@ -185,14 +178,19 @@ export function HabitTracker({
       )}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
-        {all.map((a) => (
-          <span key={a.range} className={cx(a.range === range && "font-semibold")}>
-            {RANGE_SHORT[a.range]}{" "}
-            <b className="text-fg">
-              {a.done}/{a.scheduled}
+        <div className="w-full min-w-0 basis-full">
+          <div className="flex items-center gap-2.5">
+            <div className="min-w-0 flex-1">
+              <ProgressBar value={stats.scheduled ? stats.done / stats.scheduled : 0} color={color} />
+            </div>
+            <span>
+              <b className="text-fg">{stats.done}</b>/{stats.scheduled}회
+            </span>
+            <b className="w-9 text-right text-fg">
+              {stats.scheduled ? Math.round((stats.done / stats.scheduled) * 100) : 0}%
             </b>
-          </span>
-        ))}
+          </div>
+        </div>
         {range !== "week" && stats.bestStreak > 1 && (
           <span>
             최장 연속 {stats.bestStreak}

@@ -96,17 +96,14 @@ export default function HabitsPage() {
   const doneToday = active.filter((h) => todayOcc.has(h.id) && index.done.has(`${h.id}|${today}`)).length;
   const dueToday = active.filter((h) => todayOcc.has(h.id)).length;
 
-  // Week / month / year containing the viewed date: times due in the whole period vs. done.
-  const overall = (["week", "month", "year"] as TrackRange[]).map((r) => {
-    const b = periodBounds(r, anchor, settings.weekStart);
-    return habits.reduce(
-      (acc, h) => {
-        const st = periodStats(h, index, b.start, b.end, today);
-        return { ...acc, done: acc.done + st.done, scheduled: acc.scheduled + st.scheduled };
-      },
-      { range: r, label: r === "week" ? "주간" : r === "month" ? "월간" : "연간", done: 0, scheduled: 0 },
-    );
-  });
+  // Selected period: times due in the whole period vs. done.
+  const overall = habits.reduce(
+    (acc, h) => {
+      const st = periodStats(h, index, start, end, today);
+      return { done: acc.done + st.done, scheduled: acc.scheduled + st.scheduled };
+    },
+    { done: 0, scheduled: 0 },
+  );
 
   const row = (h: Item) => {
     const occ = todayOcc.get(h.id) ?? { date: today, origin: today };
@@ -189,19 +186,16 @@ export default function HabitsPage() {
               )}
             </div>
           </div>
-          <div className="mt-3 grid grid-cols-3 gap-3">
-            {overall.map((o) => (
-              <div key={o.range} className={cx("min-w-0", o.range !== range && "opacity-70")}>
-                <div className="flex items-baseline justify-between gap-1">
-                  <span className="text-xs font-semibold">{o.label}</span>
-                  <b className="text-sm text-accent">{o.scheduled ? Math.round((o.done / o.scheduled) * 100) : 0}%</b>
-                </div>
-                <div className="mb-1.5 text-[11px] text-muted">
-                  <b className="text-fg">{o.done}</b> / {o.scheduled}회
-                </div>
-                <ProgressBar value={o.scheduled ? o.done / o.scheduled : 0} />
-              </div>
-            ))}
+          <div className="mt-3 flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <ProgressBar value={overall.scheduled ? overall.done / overall.scheduled : 0} />
+            </div>
+            <span className="shrink-0 text-xs text-muted">
+              <b className="text-fg">{overall.done}</b> / {overall.scheduled}회
+            </span>
+            <b className="w-10 shrink-0 text-right text-sm text-accent">
+              {overall.scheduled ? Math.round((overall.done / overall.scheduled) * 100) : 0}%
+            </b>
           </div>
         </div>
       )}
