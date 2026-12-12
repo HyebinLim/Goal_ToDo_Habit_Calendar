@@ -217,26 +217,26 @@ export function buildIcs(
       continue;
     }
 
-    // The series starts on its first real occurrence: calendar apps always show
-    // DTSTART itself, even on a day the rule wouldn't produce (e.g. a Tuesday
-    // start for a Mon/Wed/Fri habit).
-    let first: string | null = null;
-    for (let d = item.date, i = 0; i < 400; i++, d = addDays(d, 1)) {
-      if (ruleOccurs(item, d)) {
-        first = d;
-        break;
-      }
-    }
-    if (!first) continue;
-
-    // The series itself: appears for the item's whole lifetime.
     // Moved onto a date the series already has (e.g. "다음 일정"): that instance is simply dropped.
     const merged = (o: { item_id: string; from_date: string; to_date: string }) =>
       o.item_id === item.id &&
       ruleOccurs(item, o.from_date) &&
       ruleOccurs(item, o.to_date) &&
       !data.overrides.some((x) => x.item_id === item.id && x.from_date === o.to_date);
-    const exdates = data.overrides.filter(merged).map((o) => when(o.from_date, "EXDATE"));
+    const dropped = new Set(data.overrides.filter(merged).map((o) => o.from_date));
+
+    // The series starts on its first real occurrence that is still there: calendar apps
+    // always show DTSTART itself, even on a day the rule wouldn't produce (e.g. a Tuesday
+    // start for a Mon/Wed/Fri habit), and Google Calendar also ignores an EXDATE on it.
+    let first: string | null = null;
+    for (let d = item.date, i = 0; i < 800; i++, d = addDays(d, 1)) {
+      if (ruleOccurs(item, d) && !dropped.has(d)) {
+        first = d;
+        break;
+      }
+    }
+    if (!first) continue;
+    const exdates = [...dropped].filter((d) => d > first).map((d) => when(d, "EXDATE"));
     event([when(first, "DTSTART"), when(first, "DTEND"), `RRULE:${rule}`, ...exdates, `SUMMARY:${title(undefined)}`]);
 
     // Postponed occurrences: move that one instance to its new date.
