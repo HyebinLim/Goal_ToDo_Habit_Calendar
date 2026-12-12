@@ -173,19 +173,6 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
           selfId={form.id}
         />
 
-        {goal && (
-          <div className="flex items-center justify-between rounded-2xl bg-surface-2/60 p-3.5">
-            <div>
-              <div className="text-sm font-medium">목표 달성</div>
-              <div className="text-xs text-muted">켜면 목표 목록 맨 아래로 내려가요</div>
-            </div>
-            <Switch
-              checked={form.archived}
-              label="목표 달성"
-              onChange={(v) => setForm({ ...form, archived: v })}
-            />
-          </div>
-        )}
         <button type="submit" className="hidden" />
       </form>
     </Modal>
@@ -234,7 +221,11 @@ function ItemPicker({
   const q = query.trim().toLowerCase();
   const matches = (i: Item) => (tab === "all" || i.kind === tab) && (!q || i.title.toLowerCase().includes(q));
   const visible = ordered.filter((i) => matches(i) && !finished(i));
-  const finishedList = ordered.filter((i) => matches(i) && finished(i));
+  // Only this goal's own finished items (linked when the editor opened, or ticked since).
+  const linkedAtOpen = new Set(initial);
+  const finishedList = ordered.filter(
+    (i) => matches(i) && finished(i) && (linkedAtOpen.has(i.id) || selected.has(i.id)),
+  );
 
   const row = (i: Item) => {
     const on = selected.has(i.id);

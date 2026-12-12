@@ -47,15 +47,15 @@ function computeStats(goal: Goal, items: Item[], index: DataIndex, today: string
   };
 }
 
-/** A goal is finished when marked so, or when everything it needs is done. */
-const isFinished = (goal: Goal, s: GoalStats) => goal.archived || (s.scheduled > 0 && s.done >= s.scheduled);
+/** A goal is finished when its circle is ticked (stored in the archived flag). */
+const isFinished = (goal: Goal) => goal.archived;
 
 function GoalCard({ goal, s }: { goal: Goal; s: GoalStats }) {
-  const { index, setDone } = useData();
+  const { index, setDone, saveGoal } = useData();
   const { openGoal, openItem } = useEditor();
   const [expanded, setExpanded] = useState(false);
   const today = todayKey();
-  const finished = isFinished(goal, s);
+  const finished = isFinished(goal);
   const dday = goal.target_date ? diffDays(goal.target_date, today) : null;
 
   const lineDate = (i: Item) => (i.recurrence === "none" ? i.date : (nextOccurrence(i, index, today) ?? today));
@@ -99,8 +99,15 @@ function GoalCard({ goal, s }: { goal: Goal; s: GoalStats }) {
     >
       <div className="px-3.5 py-3">
         <div className="flex items-center gap-2">
+          <CheckCircle
+            checked={finished}
+            color={goal.color}
+            size={20}
+            label={`${goal.title} 목표 달성`}
+            onChange={(v) => void saveGoal({ ...goal, archived: v })}
+          />
           <button type="button" onClick={() => openGoal(goal)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-            <h3 className="truncate text-[15px] font-bold">{goal.title}</h3>
+            <h3 className={cx("truncate text-[15px] font-bold", finished && "text-muted line-through")}>{goal.title}</h3>
             {dday !== null && (
               <span
                 className="shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-bold"
@@ -109,7 +116,6 @@ function GoalCard({ goal, s }: { goal: Goal; s: GoalStats }) {
                 {dday === 0 ? "D-Day" : dday > 0 ? `D-${dday}` : `D+${-dday}`}
               </span>
             )}
-            {finished && <span className="shrink-0 text-[11px] font-semibold text-muted">달성</span>}
           </button>
           <span className="shrink-0 text-base font-bold" style={{ color: goal.color }}>
             {Math.round(s.progress * 100)}%
@@ -156,7 +162,7 @@ export default function GoalsPage() {
   // Finished goals sink to the bottom of the same list.
   const cards = data.goals
     .map((g, n) => ({ g, n, s: computeStats(g, data.items, index, today) }))
-    .map((c) => ({ ...c, finished: isFinished(c.g, c.s) }))
+    .map((c) => ({ ...c, finished: isFinished(c.g) }))
     .sort((a, b) => Number(a.finished) - Number(b.finished) || a.n - b.n);
   const activeCount = cards.filter((c) => !c.finished).length;
 
