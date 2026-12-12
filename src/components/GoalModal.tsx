@@ -176,12 +176,12 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
         {goal && (
           <div className="flex items-center justify-between rounded-2xl bg-surface-2/60 p-3.5">
             <div>
-              <div className="text-sm font-medium">보관</div>
-              <div className="text-xs text-muted">완료한 목표를 목록 아래로 보관해요</div>
+              <div className="text-sm font-medium">목표 달성</div>
+              <div className="text-xs text-muted">켜면 목표 목록 맨 아래로 내려가요</div>
             </div>
             <Switch
               checked={form.archived}
-              label="보관"
+              label="목표 달성"
               onChange={(v) => setForm({ ...form, archived: v })}
             />
           </div>
@@ -216,7 +216,6 @@ function ItemPicker({
 }) {
   const [tab, setTab] = useState<PickerTab>("all");
   const [query, setQuery] = useState("");
-  const [showFinished, setShowFinished] = useState(false);
   const today = todayKey();
 
   // Linked items first (as of opening), then habits, then todos by date. Order stays put while ticking.
@@ -233,13 +232,50 @@ function ItemPicker({
 
   const finished = (i: Item) => isDone(i) || Boolean(i.end_date && i.end_date < today);
   const q = query.trim().toLowerCase();
-  const visible = ordered.filter(
-    (i) =>
-      (tab === "all" || i.kind === tab) &&
-      (!q || i.title.toLowerCase().includes(q)) &&
-      (showFinished || selected.has(i.id) || !finished(i)),
-  );
-  const hiddenFinished = ordered.filter((i) => (tab === "all" || i.kind === tab) && finished(i) && !selected.has(i.id)).length;
+  const matches = (i: Item) => (tab === "all" || i.kind === tab) && (!q || i.title.toLowerCase().includes(q));
+  const visible = ordered.filter((i) => matches(i) && !finished(i));
+  const finishedList = ordered.filter((i) => matches(i) && finished(i));
+
+  const row = (i: Item) => {
+    const on = selected.has(i.id);
+    const others = i.goal_ids.filter((g) => g !== selfId).map((g) => goalsById.get(g)).filter((g) => g !== undefined);
+    return (
+      <li key={i.id}>
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={on}
+          onClick={() => onToggle(i.id)}
+          className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left hover:bg-surface"
+        >
+          <span
+            className={cx(
+              "grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 transition-colors",
+              !on && "border-line",
+            )}
+            style={on ? { background: color, borderColor: color } : undefined}
+          >
+            {on && <IconCheck width={12} height={12} stroke="white" strokeWidth={3} />}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className={cx("block truncate text-sm", finished(i) && "text-muted line-through")}>{i.title}</span>
+            <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
+              <span className="font-semibold" style={{ color: KIND_COLOR[i.kind] }}>
+                {i.kind === "todo" ? "할 일" : "습관"}
+              </span>
+              <span>{i.recurrence === "none" ? i.date.slice(5).replace("-", "/") : recurrenceText(i)}</span>
+              {others.map((g) => (
+                <span key={g.id} className="inline-flex items-center gap-1">
+                  <GoalDot color={g.color} size={6} />
+                  {g.title}
+                </span>
+              ))}
+            </span>
+          </span>
+        </button>
+      </li>
+    );
+  };
 
   return (
     <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
@@ -270,52 +306,16 @@ function ItemPicker({
             onChange={(e) => setQuery(e.target.value)}
           />
           <ul className="max-h-72 space-y-0.5 overflow-y-auto">
-            {visible.map((i) => {
-              const on = selected.has(i.id);
-              const others = i.goal_ids.filter((g) => g !== selfId).map((g) => goalsById.get(g)).filter((g) => g !== undefined);
-              return (
-                <li key={i.id}>
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={on}
-                    onClick={() => onToggle(i.id)}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left hover:bg-surface"
-                  >
-                    <span
-                      className={cx(
-                        "grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 transition-colors",
-                        !on && "border-line",
-                      )}
-                      style={on ? { background: color, borderColor: color } : undefined}
-                    >
-                      {on && <IconCheck width={12} height={12} stroke="white" strokeWidth={3} />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={cx("block truncate text-sm", finished(i) && "text-muted line-through")}>{i.title}</span>
-                      <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
-                        <span className="font-semibold" style={{ color: KIND_COLOR[i.kind] }}>
-                          {i.kind === "todo" ? "할 일" : "습관"}
-                        </span>
-                        <span>{i.recurrence === "none" ? i.date.slice(5).replace("-", "/") : recurrenceText(i)}</span>
-                        {others.map((g) => (
-                          <span key={g.id} className="inline-flex items-center gap-1">
-                            <GoalDot color={g.color} size={6} />
-                            {g.title}
-                          </span>
-                        ))}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
+            {visible.map(row)}
             {visible.length === 0 && <li className="px-2 py-3 text-xs text-muted">해당하는 항목이 없어요.</li>}
           </ul>
-          {hiddenFinished > 0 && (
-            <button type="button" className="text-xs font-medium text-accent" onClick={() => setShowFinished((v) => !v)}>
-              {showFinished ? "완료·종료된 항목 숨기기" : `완료·종료된 항목 ${hiddenFinished}개 보기`}
-            </button>
+          {finishedList.length > 0 && (
+            <div className="border-t border-line pt-2.5">
+              <div className="mb-1 px-1 text-[13px] font-medium text-muted">
+                완료된 항목 <span className="font-normal">{finishedList.length}개</span>
+              </div>
+              <ul className="max-h-60 space-y-0.5 overflow-y-auto">{finishedList.map(row)}</ul>
+            </div>
           )}
         </>
       )}
