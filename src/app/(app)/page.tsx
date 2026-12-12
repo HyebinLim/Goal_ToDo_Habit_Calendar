@@ -4,7 +4,8 @@ import { PRIORITIES, PRIORITY_ORDER } from "@/lib/priority";
 import { useMemo, useState } from "react";
 import type { Occurrence } from "@/lib/types";
 import { addDays, formatFullKoreanDate, relativeLabel, timeToMinutes, todayKey } from "@/lib/date";
-import { IconChevronLeft, IconChevronRight } from "@/components/icons";
+import { IconChevronLeft, IconChevronRight, IconSearch, IconX } from "@/components/icons";
+import { SearchResults } from "@/components/SearchPanel";
 import { habitStreak } from "@/lib/recurrence";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
@@ -17,6 +18,8 @@ import {
   SectionHeader,
   Segmented,
   btn,
+  cx,
+  inputCls,
 } from "@/components/ui";
 
 function byTime(a: Occurrence, b: Occurrence) {
@@ -34,6 +37,8 @@ export default function TodayPage() {
   const today = todayKey();
   // The day being viewed; ‹ › step through past and future days.
   const [day, setDay] = useState(today);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
 
   const isToday = day === today;
   const dayLabel = relativeLabel(day, today);
@@ -120,6 +125,19 @@ export default function TodayPage() {
             </button>
           </div>
         </div>
+        <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          aria-label="검색"
+          aria-pressed={searching}
+          className={cx("rounded-full p-2 text-muted hover:bg-surface-2 hover:text-fg", searching && "bg-surface-2 text-fg")}
+          onClick={() => {
+            setSearching((v) => !v);
+            setQuery("");
+          }}
+        >
+          <IconSearch width={20} height={20} />
+        </button>
         <Segmented
           value={settings.todaySort === "goal" ? "priority" : settings.todaySort}
           onChange={(v) => update({ todaySort: v })}
@@ -128,7 +146,47 @@ export default function TodayPage() {
             { value: "priority", label: "우선순위별" },
           ]}
         />
+        </div>
       </div>
+
+      {searching && (
+        <div className="relative mb-4">
+          <IconSearch width={18} height={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+          <input
+            autoFocus
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
+            className={cx(inputCls, "pr-10 pl-9")}
+            placeholder="할 일 · 습관 이름 검색"
+            aria-label="할 일 · 습관 이름 검색"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setSearching(false);
+                setQuery("");
+              }
+            }}
+          />
+          <button
+            type="button"
+            aria-label="검색 닫기"
+            className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-1.5 text-muted hover:bg-surface-2"
+            onClick={() => {
+              setSearching(false);
+              setQuery("");
+            }}
+          >
+            <IconX width={16} height={16} />
+          </button>
+        </div>
+      )}
+
+      {query.trim() ? (
+        <SearchResults query={query} />
+      ) : (
+      <>
 
       {total > 0 && (
         <div className="mb-6 rounded-2xl bg-surface p-4 ring-1 ring-line/70">
@@ -210,6 +268,8 @@ export default function TodayPage() {
             </section>
           ))}
         </div>
+      )}
+      </>
       )}
     </div>
   );
