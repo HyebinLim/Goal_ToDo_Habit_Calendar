@@ -29,6 +29,7 @@ import type { DataIndex } from "@/lib/recurrence";
 import { useToast } from "./providers/ToastProvider";
 import { GoalMultiSelect } from "./GoalMultiSelect";
 import { PRIORITIES, PRIORITY_ORDER } from "@/lib/priority";
+import { TimeField } from "./TimeField";
 import { Field, KIND_COLOR, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
 import { IconArrowRight, IconBell, IconCheck, IconClock, IconPlus, IconRepeat, IconTrash, IconX } from "./icons";
 
@@ -39,6 +40,7 @@ export interface ItemEditorRequest {
   defaults?: Partial<Item>;
 }
 
+const timeBoxCls = "flex-1 rounded-xl border border-line bg-surface transition focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20";
 const PERIODIC = ["interval", "weeks", "months"] as const;
 const UNIT_LABELS: Record<(typeof PERIODIC)[number], string> = { interval: "일", weeks: "주", months: "개월" };
 const RECURRENCE_CHIPS: { value: Recurrence | "periodic"; label: string }[] = [
@@ -720,12 +722,11 @@ export function ItemModal({
           </div>
           {timeOn && (
             <div className="flex items-center gap-2">
-              <input
-                type="time"
-                className={inputCls}
-                value={form.start_time ?? ""}
-                onChange={(e) => {
-                  const v = e.target.value || null;
+              <TimeField
+                label="시작 시간"
+                className={timeBoxCls}
+                value={form.start_time}
+                onChange={(v) => {
                   setForm((f) => {
                     // Keep the duration when moving the start time.
                     const oldS = timeToMinutes(f.start_time);
@@ -740,11 +741,11 @@ export function ItemModal({
                 }}
               />
               <span className="text-muted">~</span>
-              <input
-                type="time"
-                className={inputCls}
-                value={form.end_time ?? ""}
-                onChange={(e) => set("end_time", e.target.value || null)}
+              <TimeField
+                label="종료 시간"
+                className={timeBoxCls}
+                value={form.end_time}
+                onChange={(v) => set("end_time", v)}
               />
             </div>
           )}
@@ -786,25 +787,17 @@ export function ItemModal({
             />
           </div>
           {reminderOn && (
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
               {reminders.map((t, i) => (
                 <div
                   key={i}
-                  className="relative flex items-center rounded-lg border border-line bg-surface py-1.5 pr-4 pl-2 text-[13px] tabular-nums focus-within:border-accent"
+                  className="relative rounded-lg border border-line bg-surface focus-within:border-accent"
                 >
-                  <span className={t ? "" : "text-muted"}>{t || "--:--"}</span>
-                  {/* Transparent native input on top: tapping anywhere opens the time picker. */}
-                  <input
-                    type="time"
-                    aria-label={`알림 시간 ${i + 1}`}
-                    className="reminder-time absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                    value={t}
-                    onClick={(e) => {
-                      try {
-                        e.currentTarget.showPicker?.();
-                      } catch {}
-                    }}
-                    onChange={(e) => setReminders((r) => r.map((x, j) => (j === i ? e.target.value : x)))}
+                  <TimeField
+                    compact
+                    label={`알림 시간 ${i + 1}`}
+                    value={t || null}
+                    onChange={(v) => setReminders((r) => r.map((x, j) => (j === i ? (v ?? "") : x)))}
                   />
                   {reminders.length > 1 && (
                     <button
