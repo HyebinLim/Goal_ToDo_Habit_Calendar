@@ -2,9 +2,12 @@
 
 import { useState } from "react";
 import type { Goal, Item } from "@/lib/types";
-import { diffDays, formatKoreanDate, todayKey } from "@/lib/date";
+import { addDays, diffDays, formatKoreanDate, todayKey } from "@/lib/date";
+import { goalPeriod } from "@/lib/goalStats";
+import { GoalReview } from "@/components/GoalReview";
+import { useSettings } from "@/components/providers/SettingsProvider";
 import { nextOccurrence, recurrenceText, type DataIndex } from "@/lib/recurrence";
-import { amountLabel, periodStats, type AmountTotals } from "@/components/HabitTracker";
+import { amountLabel, periodBounds, periodStats, type AmountTotals } from "@/components/HabitTracker";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { EmptyState, PageHeader, ProgressBar, btn, cx, CheckCircle } from "@/components/ui";
@@ -65,13 +68,18 @@ function computeStats(goal: Goal, items: Item[], index: DataIndex, today: string
 /** A goal is finished when its circle is ticked (stored in the archived flag). */
 const isFinished = (goal: Goal) => goal.archived;
 
-function GoalCard({ goal, s }: { goal: Goal; s: GoalStats }) {
-  const { index, setDone, saveGoal } = useData();
-  const { openGoal, openItem } = useEditor();
+function GoalCard({ goal, s, onReview }: { goal: Goal; s: GoalStats; onReview: () => void }) {
+  const { data, index, setDone, saveGoal } = useData();
+  const { settings } = useSettings();
+  const { openItem } = useEditor();
   const [expanded, setExpanded] = useState(false);
   const today = todayKey();
   const finished = isFinished(goal);
   const dday = goal.target_date ? diffDays(goal.target_date, today) : null;
+  // This week so far vs. last week.
+  const wk = periodBounds("week", today, settings.weekStart);
+  const thisWeek = goalPeriod(goal.id, data.items, index, wk.start, wk.end, today);
+  const lastWeek = goalPeriod(goal.id, data.items, index, addDays(wk.start, -7), addDays(wk.start, -1), today);
 
   const lineDate = (i: Item) => (i.recurrence === "none" ? i.date : (nextOccurrence(i, index, today) ?? today));
   const lineDone = (i: Item) => index.done.has(`${i.id}|${lineDate(i)}`);
@@ -125,7 +133,7 @@ function GoalCard({ goal, s }: { goal: Goal; s: GoalStats }) {
             label={`${goal.title} 목표 달성`}
             onChange={(v) => void saveGoal({ ...goal, archived: v })}
           />
-          <button type="button" onClick={() => openGoal(goal)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          <button type="button" onClick={onReview} className="flex min-w-0 flex-1 items-center gap-2 text-left">
             <h3 className={cx("truncate text-[15px] font-bold", finished && "text-muted line-through")}>{goal.title}</h3>
             {dday !== null && (
               <span
@@ -166,6 +174,29 @@ function GoalCard({ goal, s }: { goal: Goal; s: GoalStats }) {
           )}
         </div>
 
+        {(thisWeek.rate !== null || lastWeek.rate !== null) && (
+          <button
+            type="button"
+            onClick={onReview}
+            className="mt-1.5 flex w-full items-center gap-1.5 text-left text-[11.5px] text-muted"
+          >
+            <span>
+              이번 주 <b className="text-fg">{thisWeek.rate === null ? "–" : `${Math.round(thisWeek.rate * 100)}%`}</b>
+            </span>
+            <span>·</span>
+            <span>지난주 {lastWeek.rate === null ? "–" : `${Math.round(lastWeek.rate * 100)}%`}</span>
+            {thisWeek.rate !== null && lastWeek.rate !== null && Math.round((thisWeek.rate - lastWeek.rate) * 100) !== 0 && (
+              <b className={thisWeek.rate > lastWeek.rate ? "text-emerald-500" : "text-red-500"}>
+                {thisWeek.rate > lastWeek.rate ? "↑" : "↓"}
+                {Math.abs(Math.round((thisWeek.rate - lastWeek.rate) * 100))}%p
+              </b>
+            )}
+            <span className="ml-auto inline-flex items-center">
+              리뷰 <IconChevronRight width={13} height={13} />
+            </span>
+          </button>
+        )}
+
         {expanded && (
           <ul className="mt-2 border-t border-line pt-1.5">{ordered([...s.habits, ...s.todos]).map(itemLine)}</ul>
         )}
@@ -177,6 +208,7 @@ function GoalCard({ goal, s }: { goal: Goal; s: GoalStats }) {
 export default function GoalsPage() {
   const { data, index } = useData();
   const { openGoal } = useEditor();
+  const [review, setReview] = useState<Goal | null>(null);
   const today = todayKey();
   // Finished goals sink to the bottom of the same list.
   const cards = data.goals
@@ -209,10 +241,11 @@ export default function GoalsPage() {
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {cards.map((c) => (
-            <GoalCard key={c.g.id} goal={c.g} s={c.s} />
+            <GoalCard key={c.g.id} goal={c.g} s={c.s} onReview={() => setReview(c.g)} />
           ))}
         </div>
       )}
+      {review && <GoalReview key={review.id} goal={data.goals.find((g) => g.id === review.id) ?? review} onClose={() => setReview(null)} />}
     </div>
   );
 }
