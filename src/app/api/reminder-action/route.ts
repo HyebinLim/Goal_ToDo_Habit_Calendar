@@ -2,6 +2,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { SUPABASE_URL, isSupabaseConfigured } from "@/lib/supabase/config";
 import { verifyAction } from "@/lib/action-token";
+import { normalizeItem } from "@/lib/repo";
+import { dayCap, defaultStep, isPeriodTarget, targetOf } from "@/lib/recurrence";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -61,10 +63,10 @@ export async function POST(request: Request) {
     sb.from("completions").select("status,count").eq("item_id", itemId).eq("date", date).eq("user_id", userId).maybeSingle(),
   ]);
   if (!item) return Response.json({ error: "not found" }, { status: 404 });
-  const tc = item.target_count == null ? null : Number(item.target_count);
+  const it = normalizeItem(item);
   // Period targets ("주에 3번"): every check-in counts on the day it happens.
-  const period = Boolean(tc && item.target_period && item.target_period !== "day");
-  const target = period ? Math.max(1, tc!) : tc && tc > 1 ? tc : 1;
+  const period = isPeriodTarget(it);
+  const target = targetOf(it);
   const counted = target > 1 || period;
 
   if (status === "failed" && counted) return Response.json({ ok: true, skipped: true });
@@ -72,8 +74,15 @@ export async function POST(request: Request) {
   let count: number | null = null;
   if (status === "done" && counted) {
     const current =
-      !existing || existing.status === "failed" ? 0 : existing.count == null ? (period ? 1 : target) : Number(existing.count);
-    count = Math.min(target, current + 1);
+      !existing || existing.status === "failed"
+        ? 0
+        : existing.count == null
+          ? period
+            ? defaultStep(it)
+            : target
+          : Number(existing.count);
+    // One tap: +1 check-in, or one step of time (1시간 / 30분).
+    count = Math.min(dayCap(it), current + defaultStep(it));
   }
 
   const { error } = await sb

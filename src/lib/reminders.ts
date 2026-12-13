@@ -1,6 +1,6 @@
 import type { Item, Occurrence } from "./types";
 import { timeToMinutes } from "./date";
-import { targetOf } from "./recurrence";
+import { formatProgress, targetOf } from "./recurrence";
 
 /** Reminders missed by up to this many minutes (app closed, server run late) still fire. */
 export const GRACE_MINUTES = 15;
@@ -40,7 +40,7 @@ export function dueReminders(occurrences: Occurrence[], date: string, now: numbe
       const label = item.kind === "todo" ? "할 일" : "습관";
       const count =
         targetOf(item) > 1
-          ? ` · ${occ.count}/${targetOf(item)}회`
+          ? ` · ${formatProgress(item, occ.count, targetOf(item))}`
           : times.length > 1
             ? ` (${i + 1}/${times.length})`
             : "";

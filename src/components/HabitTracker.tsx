@@ -11,7 +11,7 @@ import {
   startOfWeek,
   toKey,
 } from "@/lib/date";
-import { isPeriodTarget, periodRange, ruleOccurs, targetOf, type DataIndex } from "@/lib/recurrence";
+import { formatAmount, isPeriodTarget, isTimeTarget, periodRange, ruleOccurs, targetOf, type DataIndex } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { cx, ProgressBar } from "./ui";
 
@@ -38,6 +38,35 @@ export interface PeriodStats {
   done: number; // of those, completed so far
   extra: number; // completions on non-scheduled days
   bestStreak: number;
+  /** Amount per "회" when combining with other items: the period's minutes for time targets, else 1. */
+  scale: number;
+}
+
+export interface AmountTotals {
+  cDone: number; // check-ins (회)
+  cSched: number;
+  tDone: number; // minutes, for time targets
+  tSched: number;
+}
+
+const hours = (m: number) => Math.round((m / 60) * 10) / 10;
+
+/** "8/50회 · 3.5/6시간": check-ins and time kept apart. */
+export function amountLabel(a: AmountTotals): React.ReactNode {
+  const parts: React.ReactNode[] = [];
+  if (a.cSched > 0 || a.tSched === 0)
+    parts.push(
+      <span key="c">
+        <b className="text-fg">{a.cDone}</b>/{a.cSched}회
+      </span>,
+    );
+  if (a.tSched > 0)
+    parts.push(
+      <span key="t">
+        <b className="text-fg">{hours(a.tDone)}</b>/{hours(a.tSched)}시간
+      </span>,
+    );
+  return parts.reduce<React.ReactNode[]>((acc, p, i) => (i ? [...acc, " · ", p] : [p]), []);
 }
 
 /** How many times the habit has to be done in [start, end], and how many of those are done. */
@@ -70,7 +99,7 @@ export function periodStats(
       extra++;
     }
   }
-  return { scheduled, done, extra, bestStreak };
+  return { scheduled, done, extra, bestStreak, scale: 1 };
 }
 
 /** "주에 3번" style items: the target counts once per week / month / year. */
@@ -91,7 +120,8 @@ function periodTargetStats(item: Item, index: DataIndex, start: string, end: str
     else if (e < today) run = 0; // the current period isn't over yet
     s = addDays(e, 1);
   }
-  return { scheduled, done, extra: 0, bestStreak };
+  // Time targets ("주에 6시간") count minutes; each period weighs as one 회 when combined.
+  return { scheduled, done, extra: 0, bestStreak, scale: isTimeTarget(item) ? target : 1 };
 }
 
 type CellState = "done" | "partial" | "failed" | "missed" | "due" | "rest" | "future";
@@ -184,7 +214,16 @@ export function HabitTracker({
               <ProgressBar value={stats.scheduled ? stats.done / stats.scheduled : 0} color={color} />
             </div>
             <span>
-              <b className="text-fg">{stats.done}</b>/{stats.scheduled}회
+              {stats.scale > 1 ? (
+                <>
+                  <b className="text-fg">{formatAmount(item, stats.done).replace(/[^0-9.]+$/, "")}</b>/
+                  {formatAmount(item, stats.scheduled)}
+                </>
+              ) : (
+                <>
+                  <b className="text-fg">{stats.done}</b>/{stats.scheduled}회
+                </>
+              )}
             </span>
             <b className="w-9 text-right text-fg">
               {stats.scheduled ? Math.round((stats.done / stats.scheduled) * 100) : 0}%

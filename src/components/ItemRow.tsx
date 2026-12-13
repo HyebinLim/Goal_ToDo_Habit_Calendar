@@ -4,12 +4,13 @@ import { PRIORITIES } from "@/lib/priority";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "@/lib/types";
 import { addDays, formatTimeRange, relativeLabel, todayKey } from "@/lib/date";
-import { countOf, dayCountOf, isPeriodTarget, periodNowLabel, recurrenceText, targetOf } from "@/lib/recurrence";
+import { countOf, dayCountOf, formatProgress, isPeriodTarget, isTimeTarget, periodNowLabel, recurrenceText, targetOf } from "@/lib/recurrence";
+import { TimeLogSheet } from "@/components/TimeLogSheet";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { useToast } from "./providers/ToastProvider";
 import { CheckCircle, GoalDot, KIND_COLOR, cx } from "./ui";
-import { IconBell, IconClock, IconFlame, IconMore, IconRepeat, IconX } from "./icons";
+import { IconBell, IconCheck, IconClock, IconFlame, IconMore, IconRepeat, IconX } from "./icons";
 
 export interface ItemRowProps {
   item: Item;
@@ -48,6 +49,8 @@ export function ItemRow({
   const periodTarget = isPeriodTarget(item);
   const dayCount = dayCountOf(index, item, date);
   const periodNow = periodNowLabel(item);
+  const timeTarget = isTimeTarget(item);
+  const [timeLog, setTimeLog] = useState(false);
   const { openItem } = useEditor();
   const toast = useToast();
   const goals = item.goal_ids.map((g) => goalsById.get(g)).filter((g) => g !== undefined);
@@ -91,25 +94,36 @@ export function ItemRow({
             <IconX width={13} height={13} strokeWidth={3} />
           </span>
         </button>
-      ) : target > 1 && !done ? (
+      ) : (target > 1 && !done) || timeTarget ? (
         <button
           type="button"
           role="checkbox"
-          aria-checked={count > 0 ? "mixed" : false}
-          aria-label={`${item.title} ${count}/${target}회 · 눌러서 1회 추가`}
-          onClick={() => void checkIn(item.id, date)}
+          aria-checked={done ? true : count > 0 ? "mixed" : false}
+          aria-label={
+            timeTarget
+              ? `${item.title} ${formatProgress(item, count, target)} · 눌러서 시간 기록`
+              : `${item.title} ${count}/${target}회 · 눌러서 1회 추가`
+          }
+          onClick={() => (timeTarget ? setTimeLog(true) : void checkIn(item.id, date))}
           className="grid shrink-0 place-items-center rounded-full transition-transform active:scale-90"
           style={{ width: 34, height: 34, margin: -6 }}
         >
           <span
             className="grid h-[22px] w-[22px] place-items-center rounded-full"
             style={{
-              background: `conic-gradient(${color} ${(count / target) * 360}deg, color-mix(in srgb, ${color} 22%, transparent) 0)`,
+              background: `conic-gradient(${color} ${Math.min(1, count / target) * 360}deg, color-mix(in srgb, ${color} 22%, transparent) 0)`,
             }}
           >
-            <span className="grid h-[16px] w-[16px] place-items-center rounded-full bg-surface text-[9.5px] font-bold" style={{ color }}>
-              {count}
-            </span>
+            {done ? (
+              <IconCheck width={13} height={13} strokeWidth={3} className="text-white" />
+            ) : (
+              <span
+                className="grid h-[16px] w-[16px] place-items-center rounded-full bg-surface text-[9.5px] font-bold tracking-tighter"
+                style={{ color }}
+              >
+                {timeTarget ? (item.target_unit === "hour" ? Math.round((count / 60) * 10) / 10 : count) : count}
+              </span>
+            )}
           </span>
         </button>
       ) : (
@@ -183,7 +197,7 @@ export function ItemRow({
           {(target > 1 || periodTarget) && !failed && (
             <span className="font-semibold" style={{ color }}>
               {periodNow ? `${periodNow} ` : ""}
-              {count}/{target}회
+              {formatProgress(item, count, target)}
             </span>
           )}
           {failed && <span className="font-semibold text-red-500">실패</span>}
@@ -222,7 +236,7 @@ export function ItemRow({
                 내일로 미루기
               </button>
             )}
-            {target > 1 && dayCount > 0 && (
+            {target > 1 && dayCount > 0 && !timeTarget && (
               <button
                 type="button"
                 className="block w-full px-3.5 py-2 text-left hover:bg-surface-2"
@@ -271,6 +285,7 @@ export function ItemRow({
       </div>
     </div>
     {footer}
+    {timeLog && <TimeLogSheet item={item} date={date} onClose={() => setTimeLog(false)} />}
     </div>
   );
 }

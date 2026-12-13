@@ -125,13 +125,62 @@ function monthDayMatches(start: string, date: string): boolean {
   return d.getDate() === Math.min(target, last);
 }
 
+type TargetFields = Pick<Item, "target_count" | "target_period"> & { target_unit?: Item["target_unit"] };
+
+/** Time targets ("주에 6시간"): progress is logged in minutes. */
+export function isTimeTarget(item: TargetFields | undefined): boolean {
+  return Boolean(item?.target_count && (item.target_unit === "hour" || item.target_unit === "minute"));
+}
+
+/** Minutes → "1.5시간" / "90분" in the item's unit; check-ins → "3회". */
+export function formatAmount(item: TargetFields | undefined, n: number): string {
+  if (item?.target_unit === "hour" && isTimeTarget(item)) return `${Math.round((n / 60) * 10) / 10}시간`;
+  if (item?.target_unit === "minute" && isTimeTarget(item)) return `${n}분`;
+  return `${n}회`;
+}
+/** Minutes one tap logs for a time target (1시간, or up to 30분). */
+export function defaultStep(item: TargetFields | undefined): number {
+  if (!isTimeTarget(item)) return 1;
+  return item!.target_unit === "hour" ? 60 : Math.min(30, targetOf(item));
+}
+
+/** Most a single day can hold: the target for check-ins, a full day for time. */
+export function dayCap(item: TargetFields | undefined): number {
+  return isTimeTarget(item) ? 24 * 60 : targetOf(item);
+}
+
+/** Notification ✅ label: "✅ +1시간 (2/6시간)", "✅ +1회 (2/3)", or "✅ 완료". */
+export function checkInLabel(item: TargetFields | undefined, count: number): string {
+  const target = targetOf(item);
+  if (isTimeTarget(item)) {
+    const step = defaultStep(item);
+    return `✅ +${formatAmount(item, step)} (${formatProgress(item, Math.min(count + step, target), target)})`;
+  }
+  return target > 1 ? `✅ +1회 (${Math.min(count + 1, target)}/${target})` : "✅ 완료";
+}
+
+/** Toast after a ✅ check-in. */
+export function checkInToast(item: TargetFields | undefined): string {
+  if (isTimeTarget(item)) return `${formatAmount(item, defaultStep(item))} 기록했어요`;
+  return targetOf(item) > 1 ? "1회 기록했어요" : "완료로 기록했어요";
+}
+
+/** "3.5/6시간", "2/3회". */
+export function formatProgress(item: TargetFields | undefined, n: number, target: number): string {
+  const unit = formatAmount(item, target);
+  const num = formatAmount(item, n).replace(/[^0-9.]+$/, "");
+  return `${num}/${unit}`;
+}
+
 /** True when the item's count target spans a week / month / year rather than a single day. */
-export function isPeriodTarget(item: Pick<Item, "target_count" | "target_period"> | undefined): boolean {
+export function isPeriodTarget(item: TargetFields | undefined): boolean {
   return Boolean(item?.target_count && item.target_period && item.target_period !== "day");
 }
 
 /** Check-ins needed (per day, or per target_period) for the item to count as complete. */
-export function targetOf(item: Pick<Item, "target_count" | "target_period"> | undefined): number {
+export function targetOf(item: TargetFields | undefined): number {
+  // Time targets count minutes.
+  if (isTimeTarget(item)) return item!.target_unit === "hour" ? item!.target_count! * 60 : item!.target_count!;
   if (isPeriodTarget(item)) return Math.max(1, item!.target_count!);
   return item?.target_count && item.target_count > 1 ? item.target_count : 1;
 }
@@ -204,7 +253,7 @@ export function buildIndex(data: AppData, weekStart: 0 | 1 = 0): DataIndex {
     }
     const item = itemsById.get(c.item_id);
     if (item && isPeriodTarget(item)) {
-      const n = Math.min(c.count == null ? 1 : c.count, targetOf(item));
+      const n = Math.min(c.count == null ? defaultStep(item) : c.count, dayCap(item));
       if (n <= 0) continue;
       dayCounts.set(key, n);
       const pk = `${item.id}|${periodRange(item.target_period!, c.date, weekStart)[0]}`;
@@ -212,7 +261,7 @@ export function buildIndex(data: AppData, weekStart: 0 | 1 = 0): DataIndex {
       continue;
     }
     const target = targetOf(item);
-    const n = c.count == null ? target : Math.min(c.count, target);
+    const n = c.count == null ? target : Math.min(c.count, dayCap(item));
     if (target > 1) counts.set(key, n);
     if (n >= target) done.add(key);
   }

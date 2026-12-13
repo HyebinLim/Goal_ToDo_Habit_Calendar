@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CompletionStatus } from "@/lib/types";
 import { addDays, formatKoreanDate, relativeLabel, todayKey } from "@/lib/date";
-import { countOf, nextOccurrence, targetOf } from "@/lib/recurrence";
+import { checkInLabel, checkInToast, countOf, nextOccurrence, targetOf } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
 import { Modal, btn, cx, inputCls } from "./ui";
@@ -93,7 +93,7 @@ export function ReminderActions() {
     }
     if (next.action === "done") {
       void checkIn(item.id, next.date);
-      toast({ kind: "info", title: targetOf(item) > 1 ? "1회 기록했어요" : "완료로 기록했어요", body: item.title });
+      toast({ kind: "info", title: checkInToast(item), body: item.title });
       return;
     }
     if (next.action === "fail") {
@@ -119,11 +119,7 @@ export function ReminderActions() {
           sheet={sheet}
           nextDate={item.recurrence === "none" ? null : nextOccurrence(item, index, addDays(sheet.date, 1))}
           failLabel={targetOf(item) > 1 ? "❌ 이번 회 실패" : "❌ 실패"}
-          doneLabel={
-            targetOf(item) > 1
-              ? `✅ +1회 (${Math.min(countOf(index, item, sheet.date) + 1, targetOf(item))}/${targetOf(item)})`
-              : "✅ 완료"
-          }
+          doneLabel={checkInLabel(item, countOf(index, item, sheet.date))}
           onStatus={async (status) => {
             setSheet(null);
             const counted = targetOf(item) > 1;
@@ -137,7 +133,7 @@ export function ReminderActions() {
                     ? "이번 회는 실패로 넘겼어요"
                     : "실패로 기록했어요"
                   : counted
-                    ? "1회 기록했어요"
+                    ? checkInToast(item)
                     : "완료로 기록했어요",
               body: item.title,
             });

@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Goal, Item } from "@/lib/types";
 import { diffDays, formatKoreanDate, todayKey } from "@/lib/date";
 import { nextOccurrence, recurrenceText, type DataIndex } from "@/lib/recurrence";
-import { periodStats } from "@/components/HabitTracker";
+import { amountLabel, periodStats, type AmountTotals } from "@/components/HabitTracker";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { EmptyState, PageHeader, ProgressBar, btn, cx, CheckCircle } from "@/components/ui";
@@ -15,6 +15,7 @@ interface GoalStats {
   habits: Item[];
   done: number;
   scheduled: number;
+  amounts: AmountTotals;
   progress: number;
 }
 
@@ -28,14 +29,27 @@ function computeStats(goal: Goal, items: Item[], index: DataIndex, today: string
   const end = goal.target_date ?? today;
   let done = 0;
   let scheduled = 0;
+  const amounts = { cDone: 0, cSched: 0, tDone: 0, tSched: 0 };
   for (const i of linked) {
     if (i.recurrence === "none") {
       scheduled++;
-      if (index.done.has(`${i.id}|${i.date}`)) done++;
+      amounts.cSched++;
+      if (index.done.has(`${i.id}|${i.date}`)) {
+        done++;
+        amounts.cDone++;
+      }
     } else {
       const st = periodStats(i, index, i.date, i.end_date && i.end_date < end ? i.end_date : end, today);
-      done += st.done;
-      scheduled += st.scheduled;
+      // Each time period ("주에 6시간") weighs as one 회 in the %.
+      done += st.done / st.scale;
+      scheduled += st.scheduled / st.scale;
+      if (st.scale > 1) {
+        amounts.tDone += st.done;
+        amounts.tSched += st.scheduled;
+      } else {
+        amounts.cDone += st.done;
+        amounts.cSched += st.scheduled;
+      }
     }
   }
   return {
@@ -43,6 +57,7 @@ function computeStats(goal: Goal, items: Item[], index: DataIndex, today: string
     habits: linked.filter((i) => i.kind === "habit"),
     done,
     scheduled,
+    amounts,
     progress: scheduled ? done / scheduled : 0,
   };
 }
@@ -129,7 +144,7 @@ function GoalCard({ goal, s }: { goal: Goal; s: GoalStats }) {
           </div>
           {s.scheduled > 0 && (
             <span className="shrink-0 text-[11px] text-muted">
-              <b className="text-fg">{s.done}</b>/{s.scheduled}회
+              {amountLabel(s.amounts)}
             </span>
           )}
           {linkedCount > 0 ? (

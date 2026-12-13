@@ -24,6 +24,7 @@ export interface Goal {
   created_at?: string;
 }
 
+export type TargetUnit = "count" | "hour" | "minute";
 export type TargetPeriod = "day" | "week" | "month" | "year";
 
 /** Eisenhower quadrant: 1 important+urgent, 2 important, 3 urgent, 4 neither. */
@@ -54,6 +55,8 @@ export interface Item {
   priority: Priority | null;
   /** Period the target_count is counted over. null / "day" = per day (target 2+). */
   target_period: TargetPeriod | null;
+  /** What target_count counts: check-ins (null / "count"), hours or minutes. Time is logged in minutes. */
+  target_unit: TargetUnit | null;
   /** All reminder times (HH:MM), sorted. */
   reminder_times: string[];
   /** Earliest reminder (== reminder_times[0]); kept for sorting and older clients. */
@@ -68,7 +71,7 @@ export interface Completion {
   date: string;
   /** Missing means "done" (rows written before the failed state existed). */
   status?: CompletionStatus;
-  /** Check-ins so far, for items with a target_count. Missing/null = fully done. */
+  /** Check-ins so far (minutes for time targets), for items with a target_count. Missing/null = fully done. */
   count?: number | null;
 }
 

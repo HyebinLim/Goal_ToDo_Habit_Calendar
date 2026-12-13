@@ -13,7 +13,7 @@ import { useRouter } from "next/navigation";
 import type { AppData, CompletionStatus, Goal, Item, Occurrence } from "@/lib/types";
 import { LocalRepo, SupabaseRepo, withGoals, type Repo } from "@/lib/repo";
 import { getSupabase } from "@/lib/supabase/client";
-import { buildIndex, dayCountOf, occurrencesOn, targetOf, type DataIndex } from "@/lib/recurrence";
+import { buildIndex, dayCap, dayCountOf, defaultStep, occurrencesOn, targetOf, type DataIndex } from "@/lib/recurrence";
 import { useToast } from "./ToastProvider";
 import { useSettings } from "./SettingsProvider";
 
@@ -303,8 +303,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const setCount = useCallback(
     (itemId: string, date: string, count: number) => {
       const item = dataRef.current.items.find((i) => i.id === itemId);
-      const target = targetOf(item);
-      const n = Math.max(0, Math.min(target, Math.round(count)));
+      const n = Math.max(0, Math.min(dayCap(item), Math.round(count)));
       return writeCompletion(itemId, date, n === 0 ? null : "done", n === 0 ? null : n);
     },
     [writeCompletion],
@@ -315,7 +314,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       const d = dataRef.current;
       const item = d.items.find((i) => i.id === itemId);
       if (!item || targetOf(item) <= 1) return writeCompletion(itemId, date, "done", null);
-      return setCount(itemId, date, dayCountOf(buildIndex(d, weekStartRef.current), item, date) + 1);
+      return setCount(itemId, date, dayCountOf(buildIndex(d, weekStartRef.current), item, date) + defaultStep(item));
     },
     [writeCompletion, setCount],
   );

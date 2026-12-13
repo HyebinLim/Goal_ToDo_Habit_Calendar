@@ -42,7 +42,7 @@ create table if not exists public.items (
   end_date      date,                                     -- optional end of recurrence
   start_time    time,                                     -- optional time span
   end_time      time,
-  target_count  smallint check (target_count between 1 and 99), -- optional: check-ins needed per day / target_period
+  target_count  smallint check (target_count between 1 and 9999), -- optional: amount needed per day / target_period
   target_period text check (target_period in ('week', 'month', 'year')), -- null = per day
   priority      smallint check (priority between 1 and 4),  -- Eisenhower: 1 important+urgent, 2 important, 3 urgent, 4 neither
   reminder_time time,                                     -- earliest reminder (kept for older clients)
@@ -64,7 +64,10 @@ alter table public.items add column if not exists reminder_times time[] not null
 alter table public.items add column if not exists target_count smallint
   check (target_count between 2 and 99);
 alter table public.items drop constraint if exists items_target_count_check;
-alter table public.items add constraint items_target_count_check check (target_count between 1 and 99);
+alter table public.items add constraint items_target_count_check check (target_count between 1 and 9999);
+-- Time targets ("주에 6시간"): count / hour / minute; null = check-ins. Time is logged in minutes.
+alter table public.items add column if not exists target_unit text
+  check (target_unit in ('count', 'hour', 'minute'));
 alter table public.items add column if not exists target_period text
   check (target_period in ('week', 'month', 'year'));
 alter table public.items add column if not exists priority smallint
@@ -86,7 +89,7 @@ create table if not exists public.completions (
   user_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
   date       date not null,
   status     text not null default 'done' check (status in ('done', 'failed')),
-  count      smallint check (count between 1 and 99),     -- check-ins so far (items with a target_count)
+  count      smallint check (count between 1 and 1440),   -- check-ins so far, or minutes for time targets
   created_at timestamptz not null default now(),
   primary key (item_id, date)
 );
@@ -94,6 +97,18 @@ alter table public.completions add column if not exists status text not null def
   check (status in ('done', 'failed'));
 alter table public.completions add column if not exists count smallint
   check (count between 1 and 99);
+-- Time targets log minutes (up to a full day), so widen the old 1~99 check.
+do $$
+declare c text;
+begin
+  for c in select conname from pg_constraint
+           where conrelid = 'public.completions'::regclass and contype = 'c'
+             and pg_get_constraintdef(oid) ilike '%count%'
+  loop
+    execute format('alter table public.completions drop constraint %I', c);
+  end loop;
+end $$;
+alter table public.completions add constraint completions_count_check check (count between 1 and 1440);
 create index if not exists completions_user_date_idx on public.completions (user_id, date);
 
 -- ---------------------------------------------------------------------

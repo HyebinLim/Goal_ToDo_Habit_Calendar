@@ -9,7 +9,7 @@ import { useData } from "./providers/DataProvider";
 import { useSettings } from "./providers/SettingsProvider";
 import { useToast } from "./providers/ToastProvider";
 import { openReminderSheet } from "./ReminderActions";
-import { targetOf } from "@/lib/recurrence";
+import { checkInLabel, targetOf } from "@/lib/recurrence";
 
 const FIRED_KEY = "gthc:fired-reminders";
 
@@ -64,7 +64,7 @@ export function ReminderManager() {
           body,
           actions: [
             {
-              label: targetOf(item) > 1 ? `✅ +1회 (${occ.count + 1}/${targetOf(item)})` : "✅ 완료",
+              label: checkInLabel(item, occ.count),
               onClick: () => void checkIn(item.id, occ.date),
             },
             targetOf(item) > 1

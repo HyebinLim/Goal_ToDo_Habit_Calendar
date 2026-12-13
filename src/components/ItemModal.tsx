@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Item, ItemKind, MonthMode, Recurrence, TargetPeriod } from "@/lib/types";
+import type { Item, ItemKind, MonthMode, Recurrence, TargetPeriod, TargetUnit } from "@/lib/types";
 import {
   addDays,
   dayOfWeek,
@@ -61,6 +61,13 @@ function modernize(item: Item): Item {
   }
 }
 
+/** Fills fields older saved items may lack. */
+function withDefaults(item: Item): Item {
+  return { ...item, target_unit: item.target_unit ?? null };
+}
+
+const AMOUNT_UNITS: Record<TargetUnit, string> = { count: "번", hour: "시간", minute: "분" };
+
 /** Monthly options that make sense for a start date. */
 function monthModes(date: string): MonthMode[] {
   const out: MonthMode[] = ["day"];
@@ -83,7 +90,7 @@ export function ItemModal({
   const today = todayKey();
 
   const init: Item = useMemo(() => {
-    if (editing) return modernize(editing);
+    if (editing) return withDefaults(modernize(editing));
     const kind: ItemKind = request.defaults?.kind ?? "todo";
     return {
       id: crypto.randomUUID(),
@@ -99,6 +106,7 @@ export function ItemModal({
       recur_month_mode: null,
       target_count: null,
       target_period: null,
+      target_unit: null,
       priority: null,
       end_date: null,
       start_time: null,
@@ -112,7 +120,7 @@ export function ItemModal({
   const [form, setForm] = useState<Item>(init);
   const [recurrenceTouched, setRecurrenceTouched] = useState(Boolean(editing));
   const [timeOn, setTimeOn] = useState(Boolean(init.start_time));
-  const [countOn, setCountOn] = useState(Boolean(init.target_count && (init.target_count > 1 || init.target_period)));
+  const [countOn, setCountOn] = useState(Boolean(init.target_count && (init.target_count > 1 || init.target_period || init.target_unit)));
   const [reminderOn, setReminderOn] = useState(init.reminder_times.length > 0);
   // Editable list of reminder times (may hold blanks while the user is typing).
   const [reminders, setReminders] = useState<string[]>(init.reminder_times);
@@ -174,10 +182,14 @@ export function ItemModal({
     )
       ? `${limits.min}~${limits.max} 사이의 숫자를 입력하세요`
       : null;
-  const minCount = form.target_period ? 1 : 2;
+  const unit: TargetUnit = form.target_unit ?? "count";
+  // "하루에 1번" is just a plain check, so per-day check-in targets start at 2.
+  const minCount = form.target_period || unit !== "count" ? 1 : 2;
+  const maxCount = unit === "minute" ? 9999 : unit === "hour" ? 99 : 99;
   const countError =
-    countOn && !(Number.isInteger(form.target_count) && (form.target_count ?? 0) >= minCount && (form.target_count ?? 0) <= 99)
-      ? `${minCount}~99 사이의 숫자를 입력하세요`
+    countOn &&
+    !(Number.isInteger(form.target_count) && (form.target_count ?? 0) >= minCount && (form.target_count ?? 0) <= maxCount)
+      ? `${minCount}~${maxCount} 사이의 숫자를 입력하세요`
       : null;
   const canSave = form.title.trim().length > 0 && !timeError && !customError && !intervalError && !countError;
 
@@ -203,6 +215,7 @@ export function ItemModal({
       recur_interval: INTERVAL_LIMITS[form.recurrence] ? form.recur_interval : null,
       target_count: countOn ? form.target_count : null,
       target_period: countOn ? form.target_period : null,
+      target_unit: countOn && unit !== "count" ? unit : null,
       // Habits are built by steady repetition, so urgency doesn't apply: priority is for todos only.
       priority: form.kind === "todo" ? form.priority : null,
       goal_ids: form.goal_ids.filter((g) => data.goals.some((x) => x.id === g)),
@@ -502,8 +515,9 @@ export function ItemModal({
                   setForm((f) => ({
                     ...f,
                     target_period: v === "day" ? null : v,
-                    // "하루에 1번" is just a plain check, so per-day targets start at 2.
-                    target_count: v === "day" && (f.target_count ?? 0) < 2 ? 2 : f.target_count,
+                    // "하루에 1번" is just a plain check, so per-day check-in targets start at 2.
+                    target_count:
+                      v === "day" && !f.target_unit && (f.target_count ?? 0) < 2 ? 2 : f.target_count,
                   }));
                 }}
               >
@@ -518,12 +532,38 @@ export function ItemModal({
                 inputMode="numeric"
                 aria-label="목표 횟수"
                 min={minCount}
-                max={99}
-                className={cx(inputCls, "!w-20 shrink-0 py-1.5 text-center")}
+                max={maxCount}
+                className={cx(inputCls, "!w-16 shrink-0 py-1.5 text-center")}
                 value={form.target_count ?? ""}
                 onChange={(e) => set("target_count", e.target.value === "" ? null : Number(e.target.value))}
               />
-              <span className="whitespace-nowrap text-muted">번 채우면 완료</span>
+              <select
+                aria-label="단위"
+                className={cx(inputCls, "!w-auto shrink-0 py-1.5")}
+                value={unit}
+                onChange={(e) => {
+                  const v = e.target.value as TargetUnit;
+                  setForm((f) => ({
+                    ...f,
+                    target_unit: v === "count" ? null : v,
+                    target_count:
+                      v === "count" && !f.target_period && (f.target_count ?? 0) < 2
+                        ? 2
+                        : v === "minute" && unit === "hour" && f.target_count
+                          ? f.target_count * 60
+                          : v === "hour" && unit === "minute" && f.target_count
+                            ? Math.max(1, Math.round(f.target_count / 60))
+                            : f.target_count,
+                  }));
+                }}
+              >
+                {(Object.keys(AMOUNT_UNITS) as TargetUnit[]).map((u) => (
+                  <option key={u} value={u}>
+                    {AMOUNT_UNITS[u]}
+                  </option>
+                ))}
+              </select>
+              <span className="whitespace-nowrap text-muted">채우면 완료</span>
             </div>
           )}
           {countError && <p className="text-xs text-red-500">{countError}</p>}
