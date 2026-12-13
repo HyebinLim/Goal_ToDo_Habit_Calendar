@@ -22,11 +22,12 @@ import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import {
   useSettings,
+  type CalendarColor,
   type CalendarFilter,
   type CalendarView,
 } from "@/components/providers/SettingsProvider";
+import { NO_PRIORITY_SHADE, PRIORITY_SHADES } from "@/lib/priority";
 import { CheckCircle, KIND_COLOR, Segmented, btn, cx } from "@/components/ui";
-import { IconChevronLeft, IconChevronRight } from "@/components/icons";
 
 const HOUR = 35; // px per hour
 const SNAP = 15; // minutes
@@ -46,8 +47,13 @@ const MOVE_TOLERANCE = 10;
 
 function useColor() {
   const { goalsById } = useData();
+  const { settings } = useSettings();
   return (o: Occurrence) =>
-    o.item.goal_ids.map((g) => goalsById.get(g)?.color).find(Boolean) || KIND_COLOR[o.item.kind];
+    settings.calendarColor === "priority"
+      ? o.item.kind === "todo" && o.item.priority
+        ? PRIORITY_SHADES[o.item.priority]
+        : NO_PRIORITY_SHADE
+      : o.item.goal_ids.map((g) => goalsById.get(g)?.color).find(Boolean) || KIND_COLOR[o.item.kind];
 }
 
 /* ------------------------------------------------------------------ */
@@ -66,6 +72,14 @@ export default function CalendarPage() {
       occurrencesOn(date).filter((o) => o.item.start_time && (filter === "all" || o.item.kind === filter)),
     [occurrencesOn, filter],
   );
+
+  // Is today inside the day / week / month on screen? (Otherwise a "오늘" button brings it back.)
+  const showsToday =
+    view === "day"
+      ? cursor === today
+      : view === "week"
+        ? startOfWeek(cursor, settings.weekStart) === startOfWeek(today, settings.weekStart)
+        : cursor.slice(0, 7) === today.slice(0, 7);
 
   const move = (dir: -1 | 1) => {
     if (view === "day") setCursor((c) => addDays(c, dir));
@@ -114,17 +128,20 @@ export default function CalendarPage() {
       <div className="mb-3 space-y-3 px-4 md:px-0">
         <div className="flex items-center gap-2">
           <h1 className="mr-auto min-w-0 truncate text-lg font-bold tracking-tight md:text-2xl">{title}</h1>
-          <div className="flex shrink-0 items-center gap-0.5">
-            <button type="button" aria-label="이전" className={cx(btn.ghost, "px-2")} onClick={() => move(-1)}>
-              <IconChevronLeft width={20} height={20} />
-            </button>
-            <button type="button" className={btn.outline} onClick={() => setCursor(today)}>
+          {!showsToday && (
+            <button type="button" className={cx(btn.outline, "shrink-0 px-2.5 py-1 text-xs")} onClick={() => setCursor(today)}>
               오늘
             </button>
-            <button type="button" aria-label="다음" className={cx(btn.ghost, "px-2")} onClick={() => move(1)}>
-              <IconChevronRight width={20} height={20} />
-            </button>
-          </div>
+          )}
+          <Segmented<CalendarColor>
+            size="sm"
+            value={settings.calendarColor}
+            onChange={(v) => update({ calendarColor: v })}
+            options={[
+              { value: "goal", label: "목표별" },
+              { value: "priority", label: "우선순위별" },
+            ]}
+          />
         </div>
         <div className="flex items-center justify-between gap-2">
           <Segmented<CalendarView>
