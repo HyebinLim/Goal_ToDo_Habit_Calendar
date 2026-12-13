@@ -1,4 +1,4 @@
-import type { Occurrence } from "./types";
+import type { Item, Occurrence } from "./types";
 import { timeToMinutes } from "./date";
 import { targetOf } from "./recurrence";
 
@@ -13,6 +13,16 @@ export interface DueReminder {
 }
 
 /**
+ * When an item rings: its own reminder times, or its start time when none are set.
+ * Each time rings once (a reminder at the start time doesn't ring twice).
+ */
+export function reminderTimesOf(item: Pick<Item, "reminder_times" | "start_time">): string[] {
+  const own = item.reminder_times.map((t) => t.slice(0, 5));
+  const list = own.length ? own : item.start_time ? [item.start_time.slice(0, 5)] : [];
+  return [...new Set(list)];
+}
+
+/**
  * Reminders of the given day's occurrences that are due at `now` (minutes since midnight).
  * Once the day is complete (or failed) reminders stop, except items with several reminders
  * and no count target, which keep nudging at each time.
@@ -22,19 +32,20 @@ export function dueReminders(occurrences: Occurrence[], date: string, now: numbe
   for (const occ of occurrences) {
     const { item } = occ;
     if (occ.failed) continue;
-    if (occ.done && (item.reminder_times.length <= 1 || targetOf(item) > 1)) continue;
-    item.reminder_times.forEach((time, i) => {
+    const times = reminderTimesOf(item);
+    if (occ.done && (times.length <= 1 || targetOf(item) > 1)) continue;
+    times.forEach((time, i) => {
       const t = timeToMinutes(time);
       if (t === null || now < t || now - t > GRACE_MINUTES) return;
       const label = item.kind === "todo" ? "할 일" : "습관";
       const count =
         targetOf(item) > 1
           ? ` · ${occ.count}/${targetOf(item)}회`
-          : item.reminder_times.length > 1
-            ? ` (${i + 1}/${item.reminder_times.length})`
+          : times.length > 1
+            ? ` (${i + 1}/${times.length})`
             : "";
       const body = item.start_time
-        ? `${label} · ${item.start_time}${item.end_time ? `~${item.end_time}` : ""}${count}`
+        ? `${label} · ${item.start_time.slice(0, 5)}${item.end_time ? `~${item.end_time.slice(0, 5)}` : ""}${count}`
         : `${label} 알림${count}`;
       out.push({ key: `${item.id}|${date}|${time}`, occ, title: item.title, body });
     });

@@ -3,7 +3,7 @@ import * as webpush from "web-push";
 import { SUPABASE_URL } from "@/lib/supabase/config";
 import { normalizeItem } from "@/lib/repo";
 import { buildIndex, occurrencesOn } from "@/lib/recurrence";
-import { dueReminders, nowInZone } from "@/lib/reminders";
+import { dueReminders, nowInZone, reminderTimesOf } from "@/lib/reminders";
 import { addDays } from "@/lib/date";
 import { signAction } from "@/lib/action-token";
 import type { AppData, Completion, Override } from "@/lib/types";
@@ -52,7 +52,7 @@ export async function GET(request: Request) {
     if (items.error || completions.error || overrides.error) continue;
     const data: AppData = {
       goals: [],
-      items: (items.data ?? []).map(normalizeItem).filter((i) => i.reminder_times.length > 0),
+      items: (items.data ?? []).map(normalizeItem).filter((i) => reminderTimesOf(i).length > 0),
       completions: (completions.data ?? []) as Completion[],
       overrides: (overrides.data ?? []) as Override[],
     };

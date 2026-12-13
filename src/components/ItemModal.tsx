@@ -585,6 +585,9 @@ export function ItemModal({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-medium">
               <IconBell width={17} height={17} className="text-muted" /> 알림
+              {!reminderOn && timeOn && form.start_time && (
+                <span className="text-xs font-normal text-muted">끄면 시작 시간에 알려요</span>
+              )}
             </div>
             <Switch
               checked={reminderOn}
