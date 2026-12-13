@@ -8,7 +8,7 @@ import { useToast } from "@/components/providers/ToastProvider";
 import { GoalDot, Modal, cx } from "@/components/ui";
 import { IconX } from "@/components/icons";
 import { todayKey } from "@/lib/date";
-import { PREV_WORD, buildReviewSummary, previousPeriod, reviewLabel, type KindRate, type ReviewSummary } from "@/lib/review";
+import { PREV_WORD, REVIEW_NAME, buildReviewSummary, previousPeriod, reviewLabel, type KindRate, type ReviewSummary } from "@/lib/review";
 import { periodBounds } from "@/components/HabitTracker";
 
 const findReview = (reviews: Review[] | undefined, period: ReviewPeriod, start: string) =>
@@ -20,6 +20,9 @@ function Rate({ label, r, prevWord }: { label: string; r: KindRate | null; prevW
     <span className="inline-flex items-baseline gap-1">
       <span className="text-muted">{label}</span>
       <b className="text-base">{r.pct}%</b>
+      <span className="text-xs text-muted">
+        {Math.round(r.done * 10) / 10}/{Math.round(r.sched * 10) / 10}
+      </span>
       {r.delta !== null && r.delta !== 0 && (
         <span className={cx("text-xs font-semibold", r.delta > 0 ? "text-emerald-600" : "text-red-500")}>
           {r.delta > 0 ? "↑" : "↓"}
@@ -40,8 +43,7 @@ function Summary({ s, period }: { s: ReviewSummary; period: ReviewPeriod }) {
         <b className="font-semibold text-fg">{x.name}</b> {x.label}
       </span>
     ));
-  const nothing =
-    !s.good.length && !s.missed.length && !s.otherGood.length && !s.otherMissed.length && !s.postponed;
+  const nothing = !s.good.length && !s.missed.length && !s.otherGood.length && !s.otherMissed.length;
   return (
     <div className="space-y-3 text-sm">
       <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -51,37 +53,26 @@ function Summary({ s, period }: { s: ReviewSummary; period: ReviewPeriod }) {
 
       {s.good.map((g) => (
         <p key={g.goal.id} className="leading-relaxed text-muted">
-          📈 <GoalDot color={g.goal.color} size={8} /> <b className="text-fg">{g.goal.title}</b> 목표를{" "}
-          {g.base !== null ? `평소보다 잘 챙겼어요 (${g.pct}%, 평소 ${g.base}%).` : `잘 챙겼어요 (${g.pct}%).`}
-          {g.items.length > 0 && <> 잘 지킨 항목: {items(g.items)}.</>}
+          📈 <GoalDot color={g.goal.color} size={8} /> <b className="text-fg">{g.goal.title}</b>{" "}
+          {g.base !== null ? `평소보다 잘했어요 (${g.pct}%, 평소 ${g.base}%)` : `잘했어요 (${g.pct}%)`}
+          {g.items.length > 0 && <> · {items(g.items)}</>}
         </p>
       ))}
       {s.otherGood.length > 0 && (
-        <p className="leading-relaxed text-muted">📈 목표 밖 항목 중 {items(s.otherGood)}을(를) 평소보다 잘 지켰어요.</p>
+        <p className="leading-relaxed text-muted">📈 목표 밖 · {items(s.otherGood)}</p>
       )}
 
       {s.missed.map((g) => (
         <p key={g.goal.id} className="leading-relaxed text-muted">
-          📉 <GoalDot color={g.goal.color} size={8} /> <b className="text-fg">{g.goal.title}</b> 목표는{" "}
-          {g.base !== null ? `평소보다 놓쳤어요 (${g.pct}%, 평소 ${g.base}%).` : `많이 놓쳤어요 (${g.pct}%).`}
-          {g.items.length > 0 && <> 놓친 항목: {items(g.items)}.</>}
+          📉 <GoalDot color={g.goal.color} size={8} /> <b className="text-fg">{g.goal.title}</b>{" "}
+          {g.base !== null ? `평소보다 놓쳤어요 (${g.pct}%, 평소 ${g.base}%)` : `많이 놓쳤어요 (${g.pct}%)`}
+          {g.items.length > 0 && <> · {items(g.items)}</>}
         </p>
       ))}
       {s.otherMissed.length > 0 && (
-        <p className="leading-relaxed text-muted">📉 목표 밖 항목 중 {items(s.otherMissed)}은(는) 평소보다 놓쳤어요.</p>
+        <p className="leading-relaxed text-muted">📉 목표 밖 · {items(s.otherMissed)}</p>
       )}
 
-      {s.postponed > 0 && (
-        <p className="text-muted">
-          🔁 미룸 {s.postponed}회
-          {s.mostPostponed && (
-            <>
-              {" "}
-              · 가장 많이 미룬 항목: <b className="text-fg">{s.mostPostponed.name}</b> ({s.mostPostponed.count}회)
-            </>
-          )}
-        </p>
-      )}
       {nothing && <p className="text-muted">평소와 비슷하게 흘러간 기간이었어요.</p>}
     </div>
   );
@@ -139,7 +130,7 @@ export function ReviewSheet({ period, start, onClose }: { period: ReviewPeriod; 
 
   async function save() {
     await saveReview({ period, start, good: good.trim() || null, improve: improve.trim() || null });
-    toast({ kind: "info", title: "회고를 저장했어요" });
+    toast({ kind: "info", title: `${REVIEW_NAME[period]}를 저장했어요` });
     onClose();
   }
 
@@ -147,7 +138,7 @@ export function ReviewSheet({ period, start, onClose }: { period: ReviewPeriod; 
     <Modal
       open
       onClose={onClose}
-      title={`${reviewLabel(period, start, weekStart)} 회고`}
+      title={`${REVIEW_NAME[period]} · ${reviewLabel(period, start, weekStart)}`}
       footer={
         <div className="flex justify-end gap-2">
           <button type="button" className="rounded-xl px-4 py-2 text-sm text-muted hover:bg-surface-2" onClick={onClose}>
@@ -183,10 +174,8 @@ export function ReviewSheet({ period, start, onClose }: { period: ReviewPeriod; 
 /** One line under the habits card: "📝 12월 2주차 회고 쓰기", or the saved review folded. */
 export function ReviewRow({ period, start }: { period: ReviewPeriod; start: string }) {
   const { data } = useData();
-  const { settings } = useSettings();
   const [open, setOpen] = useState(false);
   const saved = findReview(data.reviews, period, start);
-  const label = reviewLabel(period, start, settings.weekStart);
   if (start > todayKey()) return null;
   return (
     <>
@@ -203,7 +192,7 @@ export function ReviewRow({ period, start }: { period: ReviewPeriod; start: stri
             {saved.improve && <>🎯 {saved.improve}</>}
           </span>
         ) : (
-          <span className="flex-1 font-medium text-accent">{label} 회고 쓰기</span>
+          <span className="flex-1 font-medium text-accent">{REVIEW_NAME[period]} 쓰기</span>
         )}
         <span className="text-muted">›</span>
       </button>

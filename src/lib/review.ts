@@ -13,6 +13,7 @@ export function reviewLabel(period: ReviewPeriod, start: string, weekStart: 0 | 
   return `${start.slice(0, 4)}년`;
 }
 
+export const REVIEW_NAME: Record<ReviewPeriod, string> = { week: "주간리뷰", month: "월간리뷰", year: "연간리뷰" };
 export const PREV_WORD: Record<ReviewPeriod, string> = { week: "지난주", month: "지난달", year: "작년" };
 /** How many earlier periods make up "평소". */
 const BASELINE_COUNT: Record<ReviewPeriod, number> = { week: 4, month: 3, year: 1 };
@@ -76,8 +77,6 @@ export interface ReviewSummary {
   /** Items without a goal that went clearly better / worse than usual. */
   otherGood: { name: string; label: string }[];
   otherMissed: { name: string; label: string }[];
-  postponed: number;
-  mostPostponed: { name: string; count: number } | null;
   /** Dates actually summarised (end is clipped to today). */
   start: string;
   end: string;
@@ -146,7 +145,7 @@ export function buildReviewSummary(
     if (!r) return null;
     return r.done / r.sched - (b.sched ? b.done / b.sched : r.done / r.sched);
   };
-  const name = (i: Item) => (i.kind === "todo" && i.recurrence === "none" ? `할 일 ${i.title}` : i.title);
+  const name = (i: Item) => i.title;
 
   const good: GoalLine[] = [];
   const missed: GoalLine[] = [];
@@ -178,7 +177,7 @@ export function buildReviewSummary(
       goal,
       pct: p,
       base: bp,
-      items: picks.slice(0, 3).map((r) => ({ name: name(r.item), label: r.label, todo: r.oneOff })),
+      items: picks.slice(0, 2).map((r) => ({ name: name(r.item), label: r.label, todo: r.oneOff })),
     };
     (isGood ? good : missed).push(line);
   }
@@ -200,20 +199,6 @@ export function buildReviewSummary(
     if (d <= -0.2 && otherMissed.length < 2) otherMissed.push({ name: i.title, label: now.get(i.id)!.label });
   }
 
-  // Postponed occurrences (repeating items keep a record of each move).
-  const counts = new Map<string, number>();
-  let postponed = 0;
-  for (const o of data.overrides) {
-    if (o.from_date < start || o.from_date > end || o.to_date <= o.from_date) continue;
-    postponed++;
-    counts.set(o.item_id, (counts.get(o.item_id) ?? 0) + 1);
-  }
-  let mostPostponed: ReviewSummary["mostPostponed"] = null;
-  for (const [id, c] of counts) {
-    const it = index.itemsById.get(id);
-    if (it && c >= 2 && (!mostPostponed || c > mostPostponed.count)) mostPostponed = { name: it.title, count: c };
-  }
-
   return {
     todo: kind("todo"),
     habit: kind("habit"),
@@ -221,8 +206,6 @@ export function buildReviewSummary(
     missed: missed.slice(0, 3),
     otherGood,
     otherMissed,
-    postponed,
-    mostPostponed,
     start,
     end,
   };
