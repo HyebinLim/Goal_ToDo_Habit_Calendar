@@ -11,6 +11,8 @@ import { todayKey } from "@/lib/date";
 import { PREV_WORD, REVIEW_NAME, buildReviewSummary, previousPeriod, reviewLabel, type KindRate, type ReviewSummary } from "@/lib/review";
 import { periodBounds } from "@/components/HabitTracker";
 
+const NOW_WORD: Record<ReviewPeriod, string> = { week: "이번 주", month: "이번 달", year: "올해" };
+
 const findReview = (reviews: Review[] | undefined, period: ReviewPeriod, start: string) =>
   reviews?.find((r) => r.period === period && r.start === start);
 
@@ -158,12 +160,12 @@ export function ReviewSheet({ period, start, onClose }: { period: ReviewPeriod; 
           </p>
         )}
         <div className="space-y-2 border-t border-line pt-4">
-          <GrowText label="잘한 점" value={good} onChange={setGood} placeholder="👍 잘한 점 · 어떤 점이 잘 됐나요?" />
+          <GrowText label="잘한 점" value={good} onChange={setGood} placeholder={`👍 ${NOW_WORD[period]} 자랑스러운 내용을 적어주세요`} />
           <GrowText
             label="개선점"
             value={improve}
             onChange={setImprove}
-            placeholder="🎯 개선점 · 놓친 원인은? 다음엔 어떻게 할까요?"
+            placeholder={`🎯 ${NOW_WORD[period]} 아쉬운 점이 있다면 적어주세요`}
           />
         </div>
       </div>
