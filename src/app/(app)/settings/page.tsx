@@ -202,7 +202,7 @@ export default function SettingsPage() {
             ]}
           />
         </Row>
-        <Row label="새벽 시간 보기" desc="캘린더에 오전 2~5시 표시 · “Sleep is the best meditation.”">
+        <Row label="캘린더 새벽 2~5시 보기" desc="“Sleep is the best meditation.”">
           <Switch checked={settings.showNight} onChange={(v) => update({ showNight: v })} label="새벽 시간 보기" />
         </Row>
         <Row label="한 주의 시작">
