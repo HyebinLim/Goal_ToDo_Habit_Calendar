@@ -28,6 +28,8 @@ export interface ItemRowProps {
   overdue?: boolean;
   /** Shown indented under its parent todo in the same list. */
   nested?: boolean;
+  /** Just the title (and streak, and the date when showDate): no second line of details. */
+  minimal?: boolean;
 }
 
 export function ItemRow({
@@ -43,6 +45,7 @@ export function ItemRow({
   streak,
   overdue,
   nested,
+  minimal,
 }: ItemRowProps) {
   const { data, goalsById, setDone, setStatus, setCount, checkIn, postpone, removeItem, index } = useData();
   const subs = item.kind === "todo" ? data.items.filter((i) => i.parent_id === item.id) : [];
@@ -179,7 +182,22 @@ export function ItemRow({
           >
             {item.title}
           </div>
+          {minimal && streak !== undefined && streak > 0 && (
+            <span className="inline-flex shrink-0 items-center gap-0.5 text-[11.5px] font-semibold text-orange-500">
+              <IconFlame width={12} height={12} />
+              {streak}
+              {periodTarget ? { week: "주", month: "개월", year: "년", day: "일" }[item.target_period!] : "일"} 연속
+            </span>
+          )}
         </div>
+        {minimal ? (
+          (showDate || failed) && (
+            <div className="mt-0.5 flex items-center gap-x-2.5 text-[11.5px] whitespace-nowrap text-muted">
+              {showDate && <span className={cx(overdue && "font-semibold text-red-500")}>{relativeLabel(date)}</span>}
+              {failed && <span className="font-semibold text-red-500">실패</span>}
+            </div>
+          )
+        ) : (
         <div className="mt-0.5 flex items-center gap-x-2.5 overflow-hidden text-[11.5px] whitespace-nowrap text-muted [&>*]:shrink-0">
           {parentItem && !nested && (
             <span className="inline-flex min-w-0 !shrink items-center gap-0.5">
@@ -237,6 +255,7 @@ export function ItemRow({
             </span>
           )}
         </div>
+        )}
         {extra}
       </button>
 

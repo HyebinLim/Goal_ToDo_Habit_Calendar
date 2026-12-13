@@ -226,7 +226,7 @@ export default function TodayPage() {
           <SectionHeader title="밀린 할 일" count={overdue.length} color="#ef4444" />
           <div className="space-y-2">
             {overdue.map((i) => (
-              <ItemRow key={i.id} item={i} date={i.date} done={false} showDate overdue />
+              <ItemRow key={i.id} item={i} date={i.date} done={false} showDate overdue minimal />
             ))}
           </div>
         </section>
@@ -264,6 +264,7 @@ export default function TodayPage() {
                     origin={o.origin}
                     done={o.done}
                     showKind
+                    minimal
                     streak={o.item.kind === "habit" ? habitStreak(o.item, index, today) : undefined}
                   />
                 ))}
