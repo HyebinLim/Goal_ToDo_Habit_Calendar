@@ -124,6 +124,17 @@ create table if not exists public.overrides (
 );
 create index if not exists overrides_user_idx on public.overrides (user_id);
 
+-- Weekly / monthly / yearly reviews: what went well, what to improve next time.
+create table if not exists public.reviews (
+  user_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  period     text not null check (period in ('week', 'month', 'year')),
+  start      date not null,
+  good       text check (char_length(good) <= 2000),
+  improve    text check (char_length(improve) <= 2000),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, period, start)
+);
+
 -- ---------------------------------------------------------------------
 -- updated_at trigger
 -- ---------------------------------------------------------------------
@@ -148,7 +159,7 @@ create trigger items_updated_at before update on public.items
 -- ---------------------------------------------------------------------
 grant usage on schema public to authenticated;
 grant select, insert, update, delete
-  on public.goals, public.items, public.completions, public.overrides
+  on public.goals, public.items, public.completions, public.overrides, public.reviews
   to authenticated;
 
 -- ---------------------------------------------------------------------
@@ -158,11 +169,12 @@ alter table public.goals       enable row level security;
 alter table public.items       enable row level security;
 alter table public.completions enable row level security;
 alter table public.overrides   enable row level security;
+alter table public.reviews     enable row level security;
 
 do $$
 declare t text;
 begin
-  foreach t in array array['goals', 'items', 'completions', 'overrides'] loop
+  foreach t in array array['goals', 'items', 'completions', 'overrides', 'reviews'] loop
     execute format('drop policy if exists "own rows select" on public.%I', t);
     execute format('drop policy if exists "own rows insert" on public.%I', t);
     execute format('drop policy if exists "own rows update" on public.%I', t);
@@ -216,11 +228,12 @@ alter table public.goals       replica identity full;
 alter table public.items       replica identity full;
 alter table public.completions replica identity full;
 alter table public.overrides   replica identity full;
+alter table public.reviews     replica identity full;
 
 do $$
 declare t text;
 begin
-  foreach t in array array['goals', 'items', 'completions', 'overrides'] loop
+  foreach t in array array['goals', 'items', 'completions', 'overrides', 'reviews'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import type { AppData, CompletionStatus, Goal, Item, Occurrence } from "@/lib/types";
+import type { AppData, CompletionStatus, Goal, Item, Occurrence, Review } from "@/lib/types";
 import { LocalRepo, SupabaseRepo, withGoals, type Repo } from "@/lib/repo";
 import { getSupabase } from "@/lib/supabase/client";
 import { buildIndex, dayCap, dayCountOf, defaultStep, occurrencesOn, targetOf, type DataIndex } from "@/lib/recurrence";
@@ -50,11 +50,13 @@ interface DataCtx {
   setStatus: (itemId: string, date: string, status: CompletionStatus | null) => Promise<void>;
   /** Move one occurrence (or a one-off item) to another date. */
   postpone: (occ: Pick<Occurrence, "item" | "date" | "origin">, toDate: string) => Promise<void>;
+  /** Save a weekly / monthly / yearly review (both texts empty removes it). */
+  saveReview: (r: Review) => Promise<void>;
   reload: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
-const EMPTY: AppData = { goals: [], items: [], completions: [], overrides: [] };
+const EMPTY: AppData = { goals: [], items: [], completions: [], overrides: [], reviews: [] };
 
 const DataContext = createContext<DataCtx | null>(null);
 
@@ -319,6 +321,21 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [writeCompletion, setCount],
   );
 
+  const saveReview = useCallback(
+    (r: Review) =>
+      run(
+        (d) => ({
+          ...d,
+          reviews: [
+            ...(d.reviews ?? []).filter((x) => !(x.period === r.period && x.start === r.start)),
+            ...(r.good?.trim() || r.improve?.trim() ? [r] : []),
+          ],
+        }),
+        (repo) => repo.saveReview(r),
+      ),
+    [run],
+  );
+
   const setDone = useCallback(
     (itemId: string, date: string, done: boolean) => setStatus(itemId, date, done ? "done" : null),
     [setStatus],
@@ -389,6 +406,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setCount,
       checkIn,
       postpone,
+      saveReview,
       reload,
       signOut,
     }),
@@ -409,6 +427,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setCount,
       checkIn,
       postpone,
+      saveReview,
       reload,
       signOut,
     ],

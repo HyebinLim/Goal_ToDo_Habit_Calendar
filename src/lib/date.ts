@@ -115,3 +115,17 @@ export function normTimes(list: readonly (string | null | undefined)[] | null | 
   }
   return [...out].sort();
 }
+
+/**
+ * Week-of-month label for the week containing `date`. A week that spans two
+ * months belongs to the month holding its middle day (as in ISO week rules),
+ * so "1주차" is the first week with most of its days in that month.
+ */
+export function weekOfMonth(date: string, weekStart: 0 | 1): { month: string; week: number } {
+  const start = startOfWeek(date, weekStart);
+  const mid = addDays(start, 3);
+  const month = mid.slice(0, 7);
+  let first = startOfWeek(`${month}-01`, weekStart);
+  if (addDays(first, 3).slice(0, 7) !== month) first = addDays(first, 7);
+  return { month, week: Math.round(diffDays(start, first) / 7) + 1 };
+}

@@ -5,7 +5,6 @@ import type { Occurrence } from "@/lib/types";
 import {
   WEEKDAYS_KO,
   addDays,
-  diffDays,
   addMonths,
   dayOfWeek,
   fromKey,
@@ -13,6 +12,7 @@ import {
   nowMinutes,
   rangeKeys,
   startOfWeek,
+  weekOfMonth,
   timeToMinutes,
   todayKey,
   formatKoreanDate,
@@ -51,20 +51,6 @@ function useColor() {
 }
 
 /* ------------------------------------------------------------------ */
-
-/**
- * Week-of-month label for the week containing `date`. A week that spans two
- * months belongs to the month holding its middle day (as in ISO week rules),
- * so "1주차" is the first week with most of its days in that month.
- */
-function weekOfMonth(date: string, weekStart: 0 | 1): { month: string; week: number } {
-  const start = startOfWeek(date, weekStart);
-  const mid = addDays(start, 3);
-  const month = mid.slice(0, 7);
-  let first = startOfWeek(`${month}-01`, weekStart);
-  if (addDays(first, 3).slice(0, 7) !== month) first = addDays(first, 7);
-  return { month, week: Math.round(diffDays(start, first) / 7) + 1 };
-}
 
 export default function CalendarPage() {
   const { settings, update } = useSettings();
