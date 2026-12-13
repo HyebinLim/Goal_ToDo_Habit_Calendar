@@ -98,21 +98,9 @@ export interface Occurrence {
   count: number;
 }
 
-export type ReviewPeriod = "week" | "month" | "year";
-
-/** A weekly / monthly / yearly look back: what went well and what to do better next time. */
-export interface Review {
-  period: ReviewPeriod;
-  start: string; // first day of the period
-  good: string | null;
-  improve: string | null;
-}
-
 export interface AppData {
   goals: Goal[];
   items: Item[];
   completions: Completion[];
   overrides: Override[];
-  /** Optional so older saved data and server snapshots stay valid. */
-  reviews?: Review[];
 }

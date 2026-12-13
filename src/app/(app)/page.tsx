@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 import type { Occurrence } from "@/lib/types";
 import { addDays, formatFullKoreanDate, relativeLabel, timeToMinutes, todayKey } from "@/lib/date";
 import { IconChevronLeft, IconChevronRight, IconSearch, IconX } from "@/components/icons";
-import { PledgeLines } from "@/components/Review";
 import { SearchResults } from "@/components/SearchPanel";
 import { habitStreak } from "@/lib/recurrence";
 import { useData } from "@/components/providers/DataProvider";
@@ -221,8 +220,6 @@ export default function TodayPage() {
           </div>
         </div>
       )}
-
-      {isToday && <PledgeLines />}
 
       {overdue.length > 0 && (
         <section className="mb-6">

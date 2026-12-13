@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toPriority } from "./priority";
-import type { AppData, Completion, CompletionStatus, Goal, Item, Override, Review } from "./types";
+import type { AppData, Completion, CompletionStatus, Goal, Item, Override } from "./types";
 import { normTime, normTimes } from "./date";
 
 export interface Repo {
@@ -14,15 +14,11 @@ export interface Repo {
   setCompletion(itemId: string, date: string, status: CompletionStatus | null, count?: number | null): Promise<void>;
   upsertOverride(o: Override): Promise<void>;
   deleteOverride(itemId: string, fromDate: string): Promise<void>;
-  /** Save a review; empty good + improve removes it. */
-  saveReview(r: Review): Promise<void>;
   /** Calls `onChange` whenever data changes elsewhere (other devices/tabs). */
   subscribe(onChange: () => void): () => void;
 }
 
-const EMPTY: AppData = { goals: [], items: [], completions: [], overrides: [], reviews: [] };
-
-const reviewEmpty = (r: Review) => !r.good?.trim() && !r.improve?.trim();
+const EMPTY: AppData = { goals: [], items: [], completions: [], overrides: [] };
 
 export function normalizeItem(row: Record<string, unknown>): Item {
   const r = row as unknown as Item;
@@ -117,15 +113,13 @@ export class SupabaseRepo implements Repo {
   }
 
   async load(): Promise<AppData> {
-    const [goals, items, completions, overrides, reviews] = await Promise.all([
+    const [goals, items, completions, overrides] = await Promise.all([
       this.fetchAll<Goal>("goals", "*", ["created_at", "id"]),
       this.fetchAll<Record<string, unknown>>("items", "*", ["created_at", "id"]),
       this.fetchAll<Completion>("completions", "item_id,date,status,count", ["item_id", "date"]),
       this.fetchAll<Override>("overrides", "item_id,from_date,to_date", ["item_id", "from_date"]),
-      // Reviews are optional: a database without the table still loads everything else.
-      this.fetchAll<Review>("reviews", "period,start,good,improve", ["period", "start"]).catch(() => []),
     ]);
-    return { goals, items: items.map(normalizeItem), completions, overrides, reviews };
+    return { goals, items: items.map(normalizeItem), completions, overrides };
   }
 
   async upsertGoal(goal: Goal) {
@@ -195,21 +189,9 @@ export class SupabaseRepo implements Repo {
     this.check(error);
   }
 
-  async saveReview(r: Review) {
-    if (reviewEmpty(r)) {
-      const { error } = await this.sb.from("reviews").delete().eq("period", r.period).eq("start", r.start);
-      this.check(error);
-      return;
-    }
-    const { error } = await this.sb
-      .from("reviews")
-      .upsert({ ...r, user_id: this.userId, updated_at: new Date().toISOString() }, { onConflict: "user_id,period,start" });
-    this.check(error);
-  }
-
   subscribe(onChange: () => void) {
     const channel = this.sb.channel(`sync-${this.userId}`);
-    for (const table of ["goals", "items", "completions", "overrides", "reviews"]) {
+    for (const table of ["goals", "items", "completions", "overrides"]) {
       channel.on(
         "postgres_changes",
         { event: "*", schema: "public", table, filter: `user_id=eq.${this.userId}` },
@@ -326,16 +308,6 @@ export class LocalRepo implements Repo {
       overrides: [
         ...d.overrides.filter((x) => !(x.item_id === o.item_id && x.from_date === o.from_date)),
         o,
-      ],
-    }));
-  }
-
-  async saveReview(r: Review) {
-    this.mutate((d) => ({
-      ...d,
-      reviews: [
-        ...(d.reviews ?? []).filter((x) => !(x.period === r.period && x.start === r.start)),
-        ...(reviewEmpty(r) ? [] : [r]),
       ],
     }));
   }

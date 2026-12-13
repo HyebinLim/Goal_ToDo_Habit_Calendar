@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ReviewRow } from "@/components/Review";
 import type { Item } from "@/lib/types";
 import { addDays, addMonths, fromKey, todayKey } from "@/lib/date";
 import { habitStreak } from "@/lib/recurrence";
@@ -210,7 +209,6 @@ export default function HabitsPage() {
               {overall.scheduled ? Math.round((overall.done / overall.scheduled) * 100) : 0}%
             </b>
           </div>
-          <ReviewRow period={range} start={start} />
         </div>
       )}
 
