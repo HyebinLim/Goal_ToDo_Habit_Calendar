@@ -12,6 +12,7 @@ import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { useSettings } from "@/components/providers/SettingsProvider";
 import { ItemRow } from "@/components/ItemRow";
+import { nestUnderParents } from "@/lib/nest";
 import {
   EmptyState,
   KIND_COLOR,
@@ -257,9 +258,10 @@ export default function TodayPage() {
             <section key={g.key}>
               <SectionHeader title={g.title} count={g.list.length} color={g.color} />
               <div className="space-y-2">
-                {g.list.map((o) => (
+                {nestUnderParents(g.list).map(({ entry: o, nested }) => (
                   <ItemRow
                     key={`${o.item.id}|${o.origin}`}
+                    nested={nested}
                     item={o.item}
                     date={o.date}
                     origin={o.origin}

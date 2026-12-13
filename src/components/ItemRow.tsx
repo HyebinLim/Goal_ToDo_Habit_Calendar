@@ -26,6 +26,8 @@ export interface ItemRowProps {
   footer?: React.ReactNode;
   streak?: number;
   overdue?: boolean;
+  /** Shown indented under its parent todo in the same list. */
+  nested?: boolean;
 }
 
 export function ItemRow({
@@ -40,6 +42,7 @@ export function ItemRow({
   footer,
   streak,
   overdue,
+  nested,
 }: ItemRowProps) {
   const { data, goalsById, setDone, setStatus, setCount, checkIn, postpone, removeItem, index } = useData();
   const subs = item.kind === "todo" ? data.items.filter((i) => i.parent_id === item.id) : [];
@@ -85,7 +88,12 @@ export function ItemRow({
   }
 
   return (
-    <div className="group relative rounded-2xl bg-surface px-3.5 py-3 ring-1 ring-line/70 transition hover:ring-line">
+    <div
+      className={cx(
+        "group relative rounded-2xl bg-surface px-3.5 py-3 ring-1 ring-line/70 transition hover:ring-line",
+        nested && "ml-6",
+      )}
+    >
     <div className={cx("flex items-center gap-3", handled && !footer && "opacity-70")}>
       {failed ? (
         <button
@@ -173,7 +181,7 @@ export function ItemRow({
           </div>
         </div>
         <div className="mt-0.5 flex items-center gap-x-2.5 overflow-hidden text-[11.5px] whitespace-nowrap text-muted [&>*]:shrink-0">
-          {parentItem && (
+          {parentItem && !nested && (
             <span className="inline-flex min-w-0 !shrink items-center gap-0.5">
               ↳ <span className="truncate">{parentItem.title}</span>
             </span>

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import type { Item } from "@/lib/types";
 import { addDays, todayKey } from "@/lib/date";
 import { nextOccurrence } from "@/lib/recurrence";
+import { nestUnderParents } from "@/lib/nest";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { ItemRow } from "@/components/ItemRow";
@@ -116,9 +117,10 @@ export default function TodosPage() {
             <section key={s.key}>
               <SectionHeader title={s.title} count={s.list.length} color={s.color} />
               <div className="space-y-2">
-                {s.list.map((e) => (
+                {nestUnderParents(s.list).map(({ entry: e, nested }) => (
                   <ItemRow
                     key={`${e.item.id}|${e.origin}`}
+                    nested={nested}
                     item={e.item}
                     date={e.date}
                     origin={e.origin}
