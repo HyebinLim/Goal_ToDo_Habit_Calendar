@@ -179,7 +179,7 @@ export function HabitTracker({
 
 
   return (
-    <div className="mt-3 border-t border-line/70 pt-3">
+    <div className={cx("border-t border-line/70", range === "year" ? "mt-3 pt-3" : "mt-2 pt-2")}>
       {range === "week" && (
         <WeekStrip item={item} index={index} start={start} color={color} today={today} onToggle={toggle} />
       )}
@@ -293,8 +293,8 @@ function WeekStrip({
         const state = cellState(item, index, d, today);
         const dow = dayOfWeek(d);
         return (
-          <div key={d} className="flex flex-col items-center gap-1">
-            <span className={cx("text-[10.5px] font-medium", d === today ? "font-bold text-fg" : dowColor(dow))}>
+          <div key={d} className="flex flex-col items-center gap-0.5">
+            <span className={cx("text-[10px] leading-none font-medium", d === today ? "font-bold text-fg" : dowColor(dow))}>
               {WEEKDAYS_KO[dow]}
             </span>
             <button
@@ -302,7 +302,7 @@ function WeekStrip({
               disabled={d > today}
               onClick={() => onToggle(d)}
               aria-label={`${fromKey(d).getMonth() + 1}월 ${fromKey(d).getDate()}일 ${STATE_LABEL[state]}`}
-              className="grid h-8 w-8 place-items-center rounded-full text-[11px] font-semibold transition active:scale-90 disabled:cursor-default"
+              className="grid h-6 w-6 place-items-center rounded-full text-[10.5px] font-semibold transition active:scale-90 disabled:cursor-default"
               style={cellStyle(state, color)}
             >
               {fromKey(d).getDate()}
@@ -330,14 +330,14 @@ function MonthGrid({
   for (let d = start; d <= end; d = addDays(d, 1)) days.push(d);
   return (
     <div className="mx-auto max-w-sm">
-      <div className="mb-1 grid grid-cols-7 gap-1">
+      <div className="mb-0.5 grid grid-cols-7 gap-1">
         {order.map((dow) => (
-          <span key={dow} className={cx("text-center text-[10.5px] font-medium", dowColor(dow))}>
+          <span key={dow} className={cx("text-center text-[10px] leading-tight font-medium", dowColor(dow))}>
             {WEEKDAYS_KO[dow]}
           </span>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 gap-x-1 gap-y-0.5">
         {days.map((d, i) => {
           if (!d) return <span key={`b${i}`} />;
           const state = cellState(item, index, d, today);
@@ -349,7 +349,7 @@ function MonthGrid({
               onClick={() => onToggle(d)}
               aria-label={`${fromKey(d).getDate()}일 ${STATE_LABEL[state]}`}
               className={cx(
-                "grid h-8 place-items-center rounded-lg text-[11px] font-medium transition active:scale-90 disabled:cursor-default",
+                "grid h-6 place-items-center rounded-md text-[10.5px] font-medium transition active:scale-90 disabled:cursor-default",
                 d === today && state !== "done" && "font-bold",
                 state === "rest" && "text-muted",
               )}
