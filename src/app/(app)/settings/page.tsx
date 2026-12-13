@@ -147,11 +147,14 @@ export default function SettingsPage() {
         <Row label="시스템 알림 사용" desc="끄면 앱 안 알림(배너)만 표시돼요">
           <Switch checked={settings.notifications} onChange={(v) => update({ notifications: v })} label="시스템 알림" />
         </Row>
-        <Row label="알림 테스트">
-          <button type="button" className={btn.outline} onClick={testNotification}>
-            보내기
-          </button>
-        </Row>
+        {/* With server push, 알림 점검's 테스트 푸시 covers this. */}
+        {!pushReady && (
+          <Row label="알림 테스트">
+            <button type="button" className={btn.outline} onClick={testNotification}>
+              보내기
+            </button>
+          </Row>
+        )}
         <Row
           label="앱이 꺼져 있을 때도 알림"
           desc={
