@@ -41,6 +41,8 @@ export interface Item {
   /** First of goal_ids; kept for older clients and the database's foreign key. */
   goal_id: string | null;
   date: string; // YYYY-MM-DD (due date, or start date for recurring)
+  /** One-off todo with no due date ("언젠가"). `date` then holds the day it was completed (or created). */
+  no_date: boolean;
   recurrence: Recurrence;
   recur_days: number[]; // 0=Sun..6=Sat, used when recurrence === "custom"
   recur_interval: number | null; // N for "interval" (days), "weeks" and "months"

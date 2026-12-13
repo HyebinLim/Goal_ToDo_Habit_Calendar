@@ -72,9 +72,9 @@ export function ItemRow({
 
   async function toTomorrow() {
     setMenu(false);
-    const target = addDays(date > today ? date : today, 1);
+    const target = addDays(date > today && !item.no_date ? date : today, 1);
     await postpone({ item, ...occ }, target);
-    toast({ kind: "info", title: `${relativeLabel(target)}로 미뤘어요`, body: item.title });
+    toast({ kind: "info", title: item.no_date ? `${relativeLabel(target)} 할 일로 옮겼어요` : `${relativeLabel(target)}로 미뤘어요`, body: item.title });
   }
 
   return (
@@ -233,7 +233,7 @@ export function ItemRow({
           <div className="pop-in absolute top-9 right-0 z-30 w-40 overflow-hidden rounded-xl bg-surface py-1 text-sm shadow-xl ring-1 ring-line">
             {!handled && (
               <button type="button" className="block w-full px-3.5 py-2 text-left hover:bg-surface-2" onClick={toTomorrow}>
-                내일로 미루기
+                {item.no_date ? "내일 하기" : "내일로 미루기"}
               </button>
             )}
             {target > 1 && dayCount > 0 && !timeTarget && (

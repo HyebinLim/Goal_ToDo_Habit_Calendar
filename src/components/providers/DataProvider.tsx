@@ -12,6 +12,7 @@ import {
 import { useRouter } from "next/navigation";
 import type { AppData, CompletionStatus, Goal, Item, Occurrence, Review } from "@/lib/types";
 import { LocalRepo, SupabaseRepo, withGoals, type Repo } from "@/lib/repo";
+import { todayKey } from "@/lib/date";
 import { getSupabase } from "@/lib/supabase/client";
 import { buildIndex, dayCap, dayCountOf, defaultStep, occurrencesOn, targetOf, type DataIndex } from "@/lib/recurrence";
 import { useToast } from "./ToastProvider";
@@ -278,28 +279,44 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [run],
   );
 
+  /** An undated todo is recorded on the day it gets done (or failed): its date moves to today. */
+  const undatedDay = useCallback(
+    async (itemId: string, date: string, status: CompletionStatus | null) => {
+      const item = dataRef.current.items.find((i) => i.id === itemId);
+      const today = todayKey();
+      if (!item?.no_date || !status || item.date === today) return date;
+      await saveItem({ ...item, date: today });
+      return today;
+    },
+    [saveItem],
+  );
+
   const setStatus = useCallback(
-    (itemId: string, date: string, status: CompletionStatus | null) =>
-      run(
+    async (itemId: string, at: string, status: CompletionStatus | null) => {
+      const date = await undatedDay(itemId, at, status);
+      return run(
         (d) => {
           const rest = d.completions.filter((c) => !(c.item_id === itemId && c.date === date));
           return { ...d, completions: status ? [...rest, { item_id: itemId, date, status }] : rest };
         },
         (r) => r.setCompletion(itemId, date, status),
-      ),
-    [run],
+      );
+    },
+    [run, undatedDay],
   );
 
   const writeCompletion = useCallback(
-    (itemId: string, date: string, status: CompletionStatus | null, count: number | null) =>
-      run(
+    async (itemId: string, at: string, status: CompletionStatus | null, count: number | null) => {
+      const date = await undatedDay(itemId, at, status);
+      return run(
         (d) => {
           const rest = d.completions.filter((c) => !(c.item_id === itemId && c.date === date));
           return { ...d, completions: status ? [...rest, { item_id: itemId, date, status, count }] : rest };
         },
         (r) => r.setCompletion(itemId, date, status, count),
-      ),
-    [run],
+      );
+    },
+    [run, undatedDay],
   );
 
   const setCount = useCallback(
@@ -345,7 +362,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     async (occ: Pick<Occurrence, "item" | "date" | "origin">, toDate: string) => {
       const { item, origin } = occ;
       if (item.recurrence === "none") {
-        await saveItem({ ...item, date: toDate });
+        // Picking a date for an undated todo gives it one.
+        await saveItem({ ...item, date: toDate, no_date: false });
         return;
       }
       if (toDate === origin) {

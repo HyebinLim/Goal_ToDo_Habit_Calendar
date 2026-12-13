@@ -75,7 +75,11 @@ export function SearchResults({ query }: { query: string }) {
                 </div>
                 <div className="mt-0.5 flex min-w-0 items-center gap-2 overflow-hidden text-xs whitespace-nowrap text-muted">
                   <span className="shrink-0">
-                    {item.recurrence === "none" ? formatKoreanDate(item.date) : recurrenceText(item)}
+                    {item.recurrence !== "none"
+                      ? recurrenceText(item)
+                      : item.no_date && !index.done.has(`${item.id}|${item.date}`)
+                        ? "날짜 없음"
+                        : formatKoreanDate(item.date)}
                   </span>
                   {item.start_time && <span className="shrink-0">{item.start_time.slice(0, 5)}</span>}
                   {finished && <span className="shrink-0">{item.recurrence === "none" ? "완료" : "종료"}</span>}

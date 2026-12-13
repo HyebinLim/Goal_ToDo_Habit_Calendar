@@ -65,6 +65,8 @@ alter table public.items add column if not exists target_count smallint
   check (target_count between 2 and 99);
 alter table public.items drop constraint if exists items_target_count_check;
 alter table public.items add constraint items_target_count_check check (target_count between 1 and 9999);
+-- Undated todos ("언젠가"): date then holds the day it got done.
+alter table public.items add column if not exists no_date boolean not null default false;
 -- Time targets ("주에 6시간"): count / hour / minute; null = check-ins. Time is logged in minutes.
 alter table public.items add column if not exists target_unit text
   check (target_unit in ('count', 'hour', 'minute'));

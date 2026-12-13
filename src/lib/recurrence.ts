@@ -78,6 +78,8 @@ export function recurrenceText(item: Item): string {
 
 /** Whether the recurrence rule (ignoring overrides) places the item on `date`. */
 export function ruleOccurs(item: Item, date: string): boolean {
+  // Undated todos never land on a day (calendar, Today, reminders, Google feed).
+  if (item.no_date) return false;
   if (date < item.date) return false;
   if (item.end_date && date > item.end_date) return false;
   switch (item.recurrence) {

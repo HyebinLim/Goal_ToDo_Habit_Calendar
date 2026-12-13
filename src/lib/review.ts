@@ -38,6 +38,8 @@ function itemResult(item: Item, index: DataIndex, start: string, end: string, to
   if (item.recurrence === "none") {
     if (item.date < start) return null;
     const done = index.done.has(`${item.id}|${item.date}`);
+    // An undated todo only counts once it's done (on that day); until then it isn't due.
+    if (item.no_date && !done) return null;
     return { item, done: done ? 1 : 0, sched: 1, label: done ? "완료" : "미완료", oneOff: true };
   }
   const st = periodStats(item, index, start, end, today);

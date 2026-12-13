@@ -60,12 +60,14 @@ export default function TodosPage() {
     const active = [...open, ...doneRecurringToday].sort((a, b) => Number(handled(a)) - Number(handled(b)));
     if (group === "date") {
       const week = addDays(today, 7);
+      const dated = active.filter((e) => !e.item.no_date);
       const s = [
-        { key: "overdue", title: "밀린 할 일", color: "#ef4444", list: active.filter((e) => e.date < today && e.item.recurrence === "none") },
-        { key: "today", title: "오늘", color: undefined, list: active.filter((e) => e.date === today) },
-        { key: "tomorrow", title: "내일", color: undefined, list: active.filter((e) => e.date === addDays(today, 1)) },
-        { key: "week", title: "이번 주", color: undefined, list: active.filter((e) => e.date > addDays(today, 1) && e.date <= week) },
-        { key: "later", title: "나중에", color: undefined, list: active.filter((e) => e.date > week) },
+        { key: "overdue", title: "밀린 할 일", color: "#ef4444", list: dated.filter((e) => e.date < today && e.item.recurrence === "none") },
+        { key: "today", title: "오늘", color: undefined, list: dated.filter((e) => e.date === today) },
+        { key: "tomorrow", title: "내일", color: undefined, list: dated.filter((e) => e.date === addDays(today, 1)) },
+        { key: "week", title: "이번 주", color: undefined, list: dated.filter((e) => e.date > addDays(today, 1) && e.date <= week) },
+        { key: "later", title: "나중에", color: undefined, list: dated.filter((e) => e.date > week) },
+        { key: "nodate", title: "날짜 없음", color: "var(--line)", list: active.filter((e) => e.item.no_date) },
       ];
       return s.filter((x) => x.list.length > 0);
     }
@@ -121,8 +123,8 @@ export default function TodosPage() {
                     date={e.date}
                     origin={e.origin}
                     done={e.done}
-                    showDate
-                    overdue={e.date < today}
+                    showDate={!e.item.no_date}
+                    overdue={!e.item.no_date && e.date < today}
                   />
                 ))}
               </div>

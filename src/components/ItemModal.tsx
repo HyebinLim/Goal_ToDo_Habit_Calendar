@@ -63,7 +63,7 @@ function modernize(item: Item): Item {
 
 /** Fills fields older saved items may lack. */
 function withDefaults(item: Item): Item {
-  return { ...item, target_unit: item.target_unit ?? null };
+  return { ...item, target_unit: item.target_unit ?? null, no_date: Boolean(item.no_date) };
 }
 
 const AMOUNT_UNITS: Record<TargetUnit, string> = { count: "번", hour: "시간", minute: "분" };
@@ -107,6 +107,7 @@ export function ItemModal({
       target_count: null,
       target_period: null,
       target_unit: null,
+      no_date: false,
       priority: null,
       end_date: null,
       start_time: null,
@@ -209,6 +210,7 @@ export function ItemModal({
     const item: Item = {
       ...form,
       title: form.title.trim(),
+      no_date: form.kind === "todo" && form.recurrence === "none" && form.no_date,
       note: form.note?.trim() ? form.note.trim() : null,
       recur_days: form.recurrence === "custom" || form.recurrence === "weeks" ? form.recur_days : [],
       recur_month_mode: form.recurrence === "months" ? monthMode : null,
@@ -228,6 +230,10 @@ export function ItemModal({
         return { reminder_times: list, reminder_time: list[0] ?? null };
       })(),
     };
+    if (item.no_date) {
+      // Undated todos have no time span or reminders (nothing to land on).
+      Object.assign(item, { start_time: null, end_time: null, reminder_time: null, reminder_times: [] });
+    }
     onClose();
     await saveItem(item);
     toast({ kind: "info", title: editing ? "수정했어요" : "추가했어요", body: item.title });
@@ -361,15 +367,45 @@ export function ItemModal({
         </Field>
         )}
 
-        <Field label={form.recurrence === "none" ? "날짜" : "시작일"}>
-          <input
-            type="date"
-            className={inputCls}
-            value={form.date}
-            onChange={(e) => e.target.value && set("date", e.target.value)}
-          />
+        <Field
+          label={form.recurrence === "none" ? "날짜" : "시작일"}
+          right={
+            form.kind === "todo" && (
+              <label className="flex items-center gap-1.5 text-xs text-muted">
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 accent-[var(--accent)]"
+                  checked={form.no_date}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      no_date: e.target.checked,
+                      // An undated todo can't repeat; picking a date again starts from today.
+                      recurrence: e.target.checked ? "none" : f.recurrence,
+                      date: e.target.checked ? f.date : f.no_date ? today : f.date,
+                    }))
+                  }
+                />
+                날짜 없음
+              </label>
+            )
+          }
+        >
+          {form.no_date ? (
+            <p className="rounded-xl border border-dashed border-line px-3 py-2 text-sm text-muted">
+              언젠가 할 일 · 완료하면 그날 날짜로 기록돼요
+            </p>
+          ) : (
+            <input
+              type="date"
+              className={inputCls}
+              value={form.date}
+              onChange={(e) => e.target.value && set("date", e.target.value)}
+            />
+          )}
         </Field>
 
+        {!form.no_date && (<>
         {/* Recurrence */}
         <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
           <div className="flex items-center gap-2 text-sm font-medium">
@@ -488,6 +524,7 @@ export function ItemModal({
             </div>
           )}
         </div>
+        </>)}
 
         {/* Target count */}
         <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
@@ -569,6 +606,7 @@ export function ItemModal({
           {countError && <p className="text-xs text-red-500">{countError}</p>}
         </div>
 
+        {!form.no_date && (<>
         {/* Time span */}
         <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
           <div className="flex items-center justify-between">
@@ -693,9 +731,10 @@ export function ItemModal({
             </div>
           )}
         </div>
+        </>)}
 
         {/* Postpone */}
-        {editing && occurrence && (
+        {editing && occurrence && !form.no_date && (
           <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
             <div className="flex items-center gap-2 text-sm font-medium">
               <IconArrowRight width={17} height={17} className="text-muted" /> 날짜 이동

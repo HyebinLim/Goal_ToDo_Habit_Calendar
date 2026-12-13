@@ -100,7 +100,11 @@ function GoalCard({ goal, s }: { goal: Goal; s: GoalStats }) {
           {i.title}
         </button>
         <span className="shrink-0 text-[11px] text-muted">
-          {i.recurrence === "none" ? formatKoreanDate(i.date, false) : recurrenceText(i)}
+          {i.recurrence !== "none"
+            ? recurrenceText(i)
+            : i.no_date && !index.done.has(`${i.id}|${i.date}`)
+              ? "날짜 없음"
+              : formatKoreanDate(i.date, false)}
         </span>
       </li>
     );

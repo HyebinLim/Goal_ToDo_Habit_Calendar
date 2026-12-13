@@ -254,7 +254,13 @@ function ItemPicker({
               <span className="font-semibold" style={{ color: KIND_COLOR[i.kind] }}>
                 {i.kind === "todo" ? "할 일" : "습관"}
               </span>
-              <span>{i.recurrence === "none" ? i.date.slice(5).replace("-", "/") : recurrenceText(i)}</span>
+              <span>
+                {i.recurrence !== "none"
+                  ? recurrenceText(i)
+                  : i.no_date && !isDone(i)
+                    ? "날짜 없음"
+                    : i.date.slice(5).replace("-", "/")}
+              </span>
               {others.map((g) => (
                 <span key={g.id} className="inline-flex items-center gap-1">
                   <GoalDot color={g.color} size={6} />

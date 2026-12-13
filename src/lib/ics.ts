@@ -177,7 +177,7 @@ export function buildIcs(
     const uid = `${item.id}@goal-todo-habit`;
     const start = timeToMinutes(item.start_time);
     // Like the app's calendar: only items with a time span (start time) are shown.
-    if (start === null) continue;
+    if (start === null || item.no_date) continue;
     const timed = true;
     const end = timed ? (timeToMinutes(item.end_time) ?? Math.min(start + 30, 24 * 60 - 1)) : 0;
 

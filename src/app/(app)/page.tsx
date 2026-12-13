@@ -53,6 +53,7 @@ export default function TodayPage() {
           (i) =>
             i.kind === "todo" &&
             i.recurrence === "none" &&
+            !i.no_date &&
             isToday &&
             i.date < today &&
             !index.done.has(`${i.id}|${i.date}`),
