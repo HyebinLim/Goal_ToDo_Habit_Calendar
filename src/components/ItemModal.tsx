@@ -1023,9 +1023,10 @@ function TitleMatches({
   const today = todayKey();
   const q = title.trim().toLowerCase().replace(/\s+/g, " ");
   const matches = useMemo(() => {
-    if (!q) return [];
     const squash = (t: string) => t.toLowerCase().replace(/\s+/g, "");
     const qs = squash(q);
+    // One letter matches too much; start suggesting from two (Korean or English alike).
+    if ([...qs].length < 2) return [];
     return items
       .filter((i) => squash(i.title).includes(qs))
       .map((i) => ({
