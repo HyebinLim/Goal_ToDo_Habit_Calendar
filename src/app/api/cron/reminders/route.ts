@@ -34,6 +34,8 @@ export async function GET(request: Request) {
   webpush.setVapidDetails("https://github.com/web-push-libs/web-push", publicKey, privateKey);
 
   const sb = createClient(SUPABASE_URL, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  // Heartbeat for 설정 → 알림 점검: shows the scheduler is calling.
+  await sb.from("reminder_pushes").upsert({ key: "cron:heartbeat", sent_at: new Date().toISOString() });
   const { data: subs, error } = await sb.from("push_subscriptions").select("*");
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
@@ -93,6 +95,6 @@ export async function GET(request: Request) {
   }
 
   // Forget sent reminders after a few days.
-  await sb.from("reminder_pushes").delete().lt("sent_at", new Date(Date.now() - 3 * 86400000).toISOString());
+  await sb.from("reminder_pushes").delete().neq("key", "cron:heartbeat").lt("sent_at", new Date(Date.now() - 3 * 86400000).toISOString());
   return Response.json({ ok: true, sent });
 }
