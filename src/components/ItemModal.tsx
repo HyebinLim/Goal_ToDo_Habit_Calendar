@@ -20,6 +20,7 @@ import {
   monthModeText,
   nextOccurrence,
   nthOfMonth,
+  recurrenceText,
 } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
@@ -28,7 +29,7 @@ import type { DataIndex } from "@/lib/recurrence";
 import { useToast } from "./providers/ToastProvider";
 import { GoalMultiSelect } from "./GoalMultiSelect";
 import { PRIORITIES, PRIORITY_ORDER } from "@/lib/priority";
-import { Field, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
+import { Field, KIND_COLOR, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
 import { IconArrowRight, IconBell, IconCheck, IconClock, IconPlus, IconRepeat, IconTrash, IconX } from "./icons";
 
 export interface ItemEditorRequest {
@@ -368,6 +369,17 @@ export function ItemModal({
           value={form.title}
           onChange={(e) => set("title", e.target.value)}
         />
+        {!editing && (
+          <TitleMatches
+            title={form.title}
+            items={data.items}
+            index={index}
+            onOpen={(it) => {
+              if (form.title.trim() && !window.confirm(`작성 중인 내용은 저장되지 않아요. '${it.title}'을(를) 열까요?`)) return;
+              openItem({ item: it });
+            }}
+          />
+        )}
 
         <Field label="목표">
           {parent ? (
@@ -993,5 +1005,70 @@ function ChildList({
         </div>
       </div>
     </Field>
+  );
+}
+
+/** While typing a new title, shows existing items with a similar name so duplicates are noticed. */
+function TitleMatches({
+  title,
+  items,
+  index,
+  onOpen,
+}: {
+  title: string;
+  items: Item[];
+  index: DataIndex;
+  onOpen: (item: Item) => void;
+}) {
+  const today = todayKey();
+  const q = title.trim().toLowerCase().replace(/\s+/g, " ");
+  const matches = useMemo(() => {
+    if (!q) return [];
+    const squash = (t: string) => t.toLowerCase().replace(/\s+/g, "");
+    const qs = squash(q);
+    return items
+      .filter((i) => squash(i.title).includes(qs))
+      .map((i) => ({
+        item: i,
+        exact: squash(i.title) === qs,
+        finished: (i.recurrence === "none" && index.done.has(`${i.id}|${i.date}`)) || Boolean(i.end_date && i.end_date < today),
+      }))
+      .sort((a, b) => Number(b.exact) - Number(a.exact) || Number(a.finished) - Number(b.finished) || a.item.title.length - b.item.title.length);
+  }, [items, index, q, today]);
+  if (matches.length === 0) return null;
+  const shown = matches.slice(0, 4);
+  return (
+    <div className="-mt-3 overflow-hidden rounded-xl bg-surface-2">
+      <div className={cx("px-3 pt-2 text-[11.5px] font-semibold", matches[0].exact ? "text-orange-500" : "text-muted")}>
+        {matches[0].exact ? "같은 이름이 이미 있어요" : `비슷한 항목 ${matches.length}개`}
+      </div>
+      <ul className="py-1">
+        {shown.map(({ item, finished }) => (
+          <li key={item.id}>
+            <button
+              type="button"
+              onClick={() => onOpen(item)}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13.5px] hover:bg-surface"
+            >
+              <span
+                className="shrink-0 rounded-md px-1.5 py-px text-[11px] font-semibold"
+                style={{ background: `${KIND_COLOR[item.kind]}1a`, color: KIND_COLOR[item.kind] }}
+              >
+                {item.kind === "todo" ? "할일" : "습관"}
+              </span>
+              <span className={cx("min-w-0 truncate", finished && "text-muted line-through")}>{item.title}</span>
+              <span className="ml-auto shrink-0 text-[11px] text-muted">
+                {finished
+                  ? item.recurrence === "none" ? "완료" : "종료"
+                  : item.no_date ? "날짜 없음" : item.recurrence !== "none" ? recurrenceText(item) : relativeLabel(item.date)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {matches.length > shown.length && (
+        <div className="px-3 pb-2 text-[11px] text-muted">외 {matches.length - shown.length}개</div>
+      )}
+    </div>
   );
 }
