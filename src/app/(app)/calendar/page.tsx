@@ -104,6 +104,45 @@ export default function CalendarPage() {
     if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return;
     move(dx < 0 ? 1 : -1);
   };
+  // PC: a quick mouse flick works the same way.
+  const onMouseFlickDown = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    swipe.current = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+  };
+  const onMouseFlickUp = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    const s0 = swipe.current;
+    swipe.current = null;
+    if (!s0 || e.timeStamp - s0.t > SWIPE_MAX_MS) return;
+    const dx = e.clientX - s0.x;
+    const dy = e.clientY - s0.y;
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    move(dx < 0 ? 1 : -1);
+  };
+  // PC: a two-finger sideways swipe on a trackpad (or shift + wheel).
+  const wheel = useRef({ sum: 0, until: 0 });
+  const onWheel = (e: React.WheelEvent) => {
+    const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
+    if (Math.abs(dx) <= Math.abs(e.shiftKey ? 0 : e.deltaY)) return;
+    const w = wheel.current;
+    if (e.timeStamp < w.until) return;
+    w.sum += dx;
+    if (Math.abs(w.sum) < 80) return;
+    move(w.sum > 0 ? 1 : -1);
+    w.sum = 0;
+    w.until = e.timeStamp + 600;
+  };
+  // PC: ← / → keys.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.altKey || e.ctrlKey || e.metaKey || t?.closest("input, textarea, select, [contenteditable], [role=dialog]")) return;
+      if (e.key === "ArrowLeft") move(-1);
+      else if (e.key === "ArrowRight") move(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const title = useMemo(() => {
     const d = fromKey(cursor);
@@ -167,7 +206,15 @@ export default function CalendarPage() {
         </div>
       </div>
 
-      <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onTouchCancel={() => (swipe.current = null)}>
+      <div
+        className="overscroll-x-contain"
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={() => (swipe.current = null)}
+        onPointerDownCapture={onMouseFlickDown}
+        onPointerUpCapture={onMouseFlickUp}
+        onWheel={onWheel}
+      >
       {view === "month" ? (
         <MonthView
           cursor={cursor}
