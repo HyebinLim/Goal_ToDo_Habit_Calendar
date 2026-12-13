@@ -13,15 +13,12 @@ import { useCurrentTab } from "@/components/useCurrentTab";
 import {
   HabitTracker,
   periodBounds,
-  amountLabel,
-  periodStats,
   type TrackRange,
 } from "@/components/HabitTracker";
 import {
   EmptyState,
   KIND_COLOR,
   PageHeader,
-  ProgressBar,
   SectionHeader,
   Segmented,
   btn,
@@ -99,23 +96,6 @@ export default function HabitsPage() {
   const doneToday = active.filter((h) => todayOcc.has(h.id) && index.done.has(`${h.id}|${today}`)).length;
   const dueToday = active.filter((h) => todayOcc.has(h.id)).length;
 
-  // Selected period: times due in the whole period vs. done.
-  const overall = habits.reduce(
-    (acc, h) => {
-      const st = periodStats(h, index, start, end, today);
-      const time = st.scale > 1;
-      return {
-        // The % weighs each time period ("주에 6시간") as one 회; the labels keep 회 and 시간 apart.
-        done: acc.done + st.done / st.scale,
-        scheduled: acc.scheduled + st.scheduled / st.scale,
-        cDone: acc.cDone + (time ? 0 : st.done),
-        cSched: acc.cSched + (time ? 0 : st.scheduled),
-        tDone: acc.tDone + (time ? st.done : 0),
-        tSched: acc.tSched + (time ? st.scheduled : 0),
-      };
-    },
-    { done: 0, scheduled: 0, cDone: 0, cSched: 0, tDone: 0, tSched: 0 },
-  );
 
   const row = (h: Item) => {
     const occ = todayOcc.get(h.id) ?? { date: today, origin: today };
@@ -197,17 +177,6 @@ export default function HabitsPage() {
                 </button>
               )}
             </div>
-          </div>
-          <div className="mt-3 flex items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <ProgressBar value={overall.scheduled ? overall.done / overall.scheduled : 0} />
-            </div>
-            <span className="shrink-0 text-xs text-muted">
-              {amountLabel(overall)}
-            </span>
-            <b className="w-10 shrink-0 text-right text-sm text-accent">
-              {overall.scheduled ? Math.round((overall.done / overall.scheduled) * 100) : 0}%
-            </b>
           </div>
         </div>
       )}

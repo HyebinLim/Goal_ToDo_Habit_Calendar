@@ -1,7 +1,7 @@
 import type { Item } from "./types";
 import { addDays, fromKey, weekOfMonth } from "./date";
 import { isPeriodTarget, ruleOccurs, type DataIndex } from "./recurrence";
-import { periodBounds, periodStats, type TrackRange } from "@/components/HabitTracker";
+import { periodBounds, periodStats, type AmountTotals, type TrackRange } from "@/components/HabitTracker";
 
 export interface ItemPeriod {
   item: Item;
@@ -19,6 +19,7 @@ export interface GoalPeriod {
   scheduled: number;
   rate: number | null;
   items: ItemPeriod[];
+  amounts: AmountTotals;
 }
 
 /**
@@ -27,14 +28,19 @@ export interface GoalPeriod {
  * compares fairly with last week.
  */
 export function goalPeriod(goalId: string, items: Item[], index: DataIndex, start: string, end: string, today: string): GoalPeriod {
+  return itemsPeriod(items.filter((i) => i.goal_ids.includes(goalId)), index, start, end, today);
+}
+
+/** Same as goalPeriod, for any set of items (e.g. everything linked to an active goal). */
+export function itemsPeriod(items: Item[], index: DataIndex, start: string, end: string, today: string): GoalPeriod {
   const yesterday = addDays(today, -1);
   const until = end < yesterday ? end : yesterday;
   const countToday = start <= today && today <= end;
   let done = 0;
   let scheduled = 0;
   const out: ItemPeriod[] = [];
+  const amounts: AmountTotals = { cDone: 0, cSched: 0, tDone: 0, tSched: 0 };
   for (const i of items) {
-    if (!i.goal_ids.includes(goalId)) continue;
     let d = 0;
     let s = 0;
     let scale = 1;
@@ -63,8 +69,15 @@ export function goalPeriod(goalId: string, items: Item[], index: DataIndex, star
     out.push({ item: i, done: d, scheduled: s, rate: d / s });
     done += d / scale;
     scheduled += s / scale;
+    if (scale > 1) {
+      amounts.tDone += d;
+      amounts.tSched += s;
+    } else {
+      amounts.cDone += d;
+      amounts.cSched += s;
+    }
   }
-  return { start, end, done, scheduled, rate: scheduled ? done / scheduled : null, items: out };
+  return { start, end, done, scheduled, rate: scheduled ? done / scheduled : null, items: out, amounts };
 }
 
 /** The period before / after the one containing `anchor`. */

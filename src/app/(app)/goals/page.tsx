@@ -2,16 +2,16 @@
 
 import { useState } from "react";
 import type { Goal, Item } from "@/lib/types";
-import { addDays, diffDays, formatKoreanDate, todayKey } from "@/lib/date";
-import { goalPeriod } from "@/lib/goalStats";
-import { GoalReview } from "@/components/GoalReview";
+import { diffDays, formatKoreanDate, todayKey } from "@/lib/date";
+import { PREV_NAME, goalPeriod, itemsPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
+import { Delta, GoalReview, pct } from "@/components/GoalReview";
 import { useSettings } from "@/components/providers/SettingsProvider";
 import { nextOccurrence, recurrenceText, type DataIndex } from "@/lib/recurrence";
-import { amountLabel, periodBounds, periodStats, type AmountTotals } from "@/components/HabitTracker";
+import { amountLabel, periodBounds, periodStats, type AmountTotals, type TrackRange } from "@/components/HabitTracker";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
-import { EmptyState, PageHeader, ProgressBar, btn, cx, CheckCircle } from "@/components/ui";
-import { IconChevronRight, IconPlus } from "@/components/icons";
+import { EmptyState, PageHeader, ProgressBar, Segmented, btn, cx, CheckCircle } from "@/components/ui";
+import { IconChevronLeft, IconChevronRight, IconPlus } from "@/components/icons";
 
 interface GoalStats {
   todos: Item[];
@@ -68,7 +68,19 @@ function computeStats(goal: Goal, items: Item[], index: DataIndex, today: string
 /** A goal is finished when its circle is ticked (stored in the archived flag). */
 const isFinished = (goal: Goal) => goal.archived;
 
-function GoalCard({ goal, s, onReview }: { goal: Goal; s: GoalStats; onReview: () => void }) {
+function GoalCard({
+  goal,
+  s,
+  range,
+  anchor,
+  onReview,
+}: {
+  goal: Goal;
+  s: GoalStats;
+  range: TrackRange;
+  anchor: string;
+  onReview: () => void;
+}) {
   const { data, index, setDone, saveGoal } = useData();
   const { settings } = useSettings();
   const { openItem } = useEditor();
@@ -76,10 +88,13 @@ function GoalCard({ goal, s, onReview }: { goal: Goal; s: GoalStats; onReview: (
   const today = todayKey();
   const finished = isFinished(goal);
   const dday = goal.target_date ? diffDays(goal.target_date, today) : null;
-  // This week so far vs. last week.
-  const wk = periodBounds("week", today, settings.weekStart);
-  const thisWeek = goalPeriod(goal.id, data.items, index, wk.start, wk.end, today);
-  const lastWeek = goalPeriod(goal.id, data.items, index, addDays(wk.start, -7), addDays(wk.start, -1), today);
+  // The selected period (so far) vs. the one before it.
+  const ws = settings.weekStart;
+  const bounds = periodBounds(range, anchor, ws);
+  const isCurrent = bounds.start <= today && today <= bounds.end;
+  const now = goalPeriod(goal.id, data.items, index, bounds.start, bounds.end, today);
+  const pb = periodBounds(range, shiftPeriod(range, anchor, ws, -1), ws);
+  const prev = goalPeriod(goal.id, data.items, index, pb.start, pb.end, today);
 
   const lineDate = (i: Item) => (i.recurrence === "none" ? i.date : (nextOccurrence(i, index, today) ?? today));
   const lineDone = (i: Item) => index.done.has(`${i.id}|${lineDate(i)}`);
@@ -144,21 +159,22 @@ function GoalCard({ goal, s, onReview }: { goal: Goal; s: GoalStats; onReview: (
               </span>
             )}
           </button>
-          <span className="shrink-0 text-base font-bold" style={{ color: goal.color }}>
-            {Math.round(s.progress * 100)}%
+          <span className="flex shrink-0 items-baseline gap-1.5">
+            <span className="text-[11.5px] font-semibold">
+              <Delta now={now.rate} prev={prev.rate} />
+            </span>
+            <span className="text-base font-bold" style={{ color: goal.color }}>
+              {pct(now.rate)}
+            </span>
           </span>
         </div>
         {goal.description && <p className="mt-0.5 truncate text-xs text-muted">{goal.description}</p>}
 
         <div className="mt-2 flex items-center gap-2">
           <div className="min-w-0 flex-1">
-            <ProgressBar value={s.progress} color={goal.color} />
+            <ProgressBar value={now.rate ?? 0} color={goal.color} />
           </div>
-          {s.scheduled > 0 && (
-            <span className="shrink-0 text-[11px] text-muted">
-              {amountLabel(s.amounts)}
-            </span>
-          )}
+          {now.scheduled > 0 && <span className="shrink-0 text-[11px] text-muted">{amountLabel(now.amounts)}</span>}
           {linkedCount > 0 ? (
             <button
               type="button"
@@ -174,28 +190,20 @@ function GoalCard({ goal, s, onReview }: { goal: Goal; s: GoalStats; onReview: (
           )}
         </div>
 
-        {(thisWeek.rate !== null || lastWeek.rate !== null) && (
-          <button
-            type="button"
-            onClick={onReview}
-            className="mt-1.5 flex w-full items-center gap-1.5 text-left text-[11.5px] text-muted"
-          >
-            <span>
-              이번 주 <b className="text-fg">{thisWeek.rate === null ? "–" : `${Math.round(thisWeek.rate * 100)}%`}</b>
-            </span>
-            <span>·</span>
-            <span>지난주 {lastWeek.rate === null ? "–" : `${Math.round(lastWeek.rate * 100)}%`}</span>
-            {thisWeek.rate !== null && lastWeek.rate !== null && Math.round((thisWeek.rate - lastWeek.rate) * 100) !== 0 && (
-              <b className={thisWeek.rate > lastWeek.rate ? "text-emerald-500" : "text-red-500"}>
-                {thisWeek.rate > lastWeek.rate ? "↑" : "↓"}
-                {Math.abs(Math.round((thisWeek.rate - lastWeek.rate) * 100))}%p
-              </b>
-            )}
-            <span className="ml-auto inline-flex items-center">
-              리뷰 <IconChevronRight width={13} height={13} />
-            </span>
-          </button>
-        )}
+        <button type="button" onClick={onReview} className="mt-1.5 flex w-full items-center gap-1.5 text-left text-[11.5px] text-muted">
+          <span>
+            {isCurrent ? PREV_NAME[range] : "이전"} {pct(prev.rate)}
+          </span>
+          {s.scheduled > 0 && (
+            <>
+              <span>·</span>
+              <span className="truncate">전체 기간 {Math.round(s.progress * 100)}%</span>
+            </>
+          )}
+          <span className="ml-auto inline-flex shrink-0 items-center">
+            리뷰 <IconChevronRight width={13} height={13} />
+          </span>
+        </button>
 
         {expanded && (
           <ul className="mt-2 border-t border-line pt-1.5">{ordered([...s.habits, ...s.todos]).map(itemLine)}</ul>
@@ -208,8 +216,20 @@ function GoalCard({ goal, s, onReview }: { goal: Goal; s: GoalStats; onReview: (
 export default function GoalsPage() {
   const { data, index } = useData();
   const { openGoal } = useEditor();
+  const { settings } = useSettings();
+  const ws = settings.weekStart;
   const [review, setReview] = useState<Goal | null>(null);
   const today = todayKey();
+  const [range, setRange] = useState<TrackRange>("week");
+  const [anchor, setAnchor] = useState(today);
+  const bounds = periodBounds(range, anchor, ws);
+  const isCurrent = bounds.start <= today && today <= bounds.end;
+  // Everything linked to a goal still in progress, this period vs. the one before.
+  const activeIds = new Set(data.goals.filter((g) => !isFinished(g)).map((g) => g.id));
+  const linked = data.items.filter((i) => i.goal_ids.some((g) => activeIds.has(g)));
+  const overall = itemsPeriod(linked, index, bounds.start, bounds.end, today);
+  const pb = periodBounds(range, shiftPeriod(range, anchor, ws, -1), ws);
+  const overallPrev = itemsPeriod(linked, index, pb.start, pb.end, today);
   // Finished goals sink to the bottom of the same list.
   const cards = data.goals
     .map((g, n) => ({ g, n, s: computeStats(g, data.items, index, today) }))
@@ -239,13 +259,80 @@ export default function GoalsPage() {
           }
         />
       ) : (
+        <>
+        <div className="mb-4 rounded-2xl bg-surface p-4 ring-1 ring-line/70">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Segmented<TrackRange>
+              size="sm"
+              value={range}
+              onChange={(v) => {
+                setRange(v);
+                setAnchor(today);
+              }}
+              options={[
+                { value: "week", label: "주간" },
+                { value: "month", label: "월간" },
+                { value: "year", label: "연간" },
+              ]}
+            />
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                aria-label="이전 기간"
+                className={cx(btn.ghost, "px-1.5 py-1.5")}
+                onClick={() => setAnchor(shiftPeriod(range, anchor, ws, -1))}
+              >
+                <IconChevronLeft width={18} height={18} />
+              </button>
+              <span className="min-w-[6.5rem] text-center text-sm font-semibold">{periodLabel(range, bounds.start, today, ws)}</span>
+              <button
+                type="button"
+                aria-label="다음 기간"
+                className={cx(btn.ghost, "px-1.5 py-1.5")}
+                disabled={isCurrent}
+                onClick={() => setAnchor(shiftPeriod(range, anchor, ws, 1))}
+              >
+                <IconChevronRight width={18} height={18} className={cx(isCurrent && "opacity-30")} />
+              </button>
+              {!isCurrent && (
+                <button type="button" className={cx(btn.ghost, "px-2 py-1 text-xs text-accent")} onClick={() => setAnchor(today)}>
+                  오늘
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="mt-3 flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <ProgressBar value={overall.rate ?? 0} />
+            </div>
+            {overall.scheduled > 0 && <span className="shrink-0 text-xs text-muted">{amountLabel(overall.amounts)}</span>}
+            <b className="shrink-0 text-right text-sm text-accent">{pct(overall.rate)}</b>
+          </div>
+          <div className="mt-1 flex items-center gap-1.5 text-[11.5px] text-muted">
+            <span>
+              {isCurrent ? PREV_NAME[range] : "이전"} {pct(overallPrev.rate)}
+            </span>
+            <span className="font-semibold">
+              <Delta now={overall.rate} prev={overallPrev.rate} />
+            </span>
+          </div>
+        </div>
         <div className="grid gap-3 md:grid-cols-2">
           {cards.map((c) => (
-            <GoalCard key={c.g.id} goal={c.g} s={c.s} onReview={() => setReview(c.g)} />
+            <GoalCard key={c.g.id} goal={c.g} s={c.s} range={range} anchor={anchor} onReview={() => setReview(c.g)} />
           ))}
         </div>
+        </>
       )}
-      {review && <GoalReview key={review.id} goal={data.goals.find((g) => g.id === review.id) ?? review} onClose={() => setReview(null)} />}
+      {review && (
+        <GoalReview
+          key={review.id}
+          goal={data.goals.find((g) => g.id === review.id) ?? review}
+          initialRange={range}
+          initialAnchor={anchor}
+          onClose={() => setReview(null)}
+        />
+      )}
     </div>
   );
 }

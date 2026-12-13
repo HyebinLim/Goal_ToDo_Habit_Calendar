@@ -12,10 +12,10 @@ import { useSettings } from "./providers/SettingsProvider";
 import { KIND_COLOR, Modal, ProgressBar, Segmented, btn, cx } from "./ui";
 import { IconChevronLeft, IconChevronRight } from "./icons";
 
-const pct = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
+export const pct = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
 
 /** Change in percentage points, shown as ↑12%p / ↓5%p. */
-function Delta({ now, prev }: { now: number | null; prev: number | null }) {
+export function Delta({ now, prev }: { now: number | null; prev: number | null }) {
   if (now === null || prev === null) return null;
   const d = Math.round((now - prev) * 100);
   if (d === 0) return <span className="text-muted">→ 0%p</span>;
@@ -23,14 +23,24 @@ function Delta({ now, prev }: { now: number | null; prev: number | null }) {
 }
 
 /** Goal review: how the goal went this week / month / year, the trend, and item by item. */
-export function GoalReview({ goal, onClose }: { goal: Goal; onClose: () => void }) {
+export function GoalReview({
+  goal,
+  onClose,
+  initialRange = "week",
+  initialAnchor,
+}: {
+  goal: Goal;
+  onClose: () => void;
+  initialRange?: TrackRange;
+  initialAnchor?: string;
+}) {
   const { data, index } = useData();
   const { openGoal, openItem } = useEditor();
   const { settings } = useSettings();
   const weekStart = settings.weekStart;
   const today = todayKey();
-  const [range, setRange] = useState<TrackRange>("week");
-  const [anchor, setAnchor] = useState(today);
+  const [range, setRange] = useState<TrackRange>(initialRange);
+  const [anchor, setAnchor] = useState(initialAnchor ?? today);
 
   const { start, end } = periodBounds(range, anchor, weekStart);
   const isCurrent = start <= today && today <= end;
