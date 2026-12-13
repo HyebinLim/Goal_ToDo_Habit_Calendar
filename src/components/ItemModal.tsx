@@ -91,7 +91,8 @@ export function ItemModal({
   const { data, saveItem, removeItem, postpone, index } = useData();
   const { openItem } = useEditor();
   const toast = useToast();
-  const editing = request.item;
+  // An occurrence may carry its own time: the editor always edits the series itself.
+  const editing = request.item ? (data.items.find((i) => i.id === request.item!.id) ?? request.item) : undefined;
   const today = todayKey();
 
   const init: Item = useMemo(() => {

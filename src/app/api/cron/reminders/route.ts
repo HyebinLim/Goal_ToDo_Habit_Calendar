@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import * as webpush from "web-push";
 import { SUPABASE_URL } from "@/lib/supabase/config";
-import { normalizeItem } from "@/lib/repo";
+import { normalizeItem, normalizeOverride } from "@/lib/repo";
 import { buildIndex, occurrencesOn } from "@/lib/recurrence";
 import { dueReminders, nowInZone, reminderTimesOf } from "@/lib/reminders";
 import { addDays } from "@/lib/date";
@@ -47,14 +47,14 @@ export async function GET(request: Request) {
       sb.from("items").select("*").eq("user_id", userId).limit(5000),
       // A year back covers "연에 N번" targets.
       sb.from("completions").select("item_id,date,status,count").eq("user_id", userId).gte("date", addDays(date, -366)).limit(20000),
-      sb.from("overrides").select("item_id,from_date,to_date").eq("user_id", userId).limit(20000),
+      sb.from("overrides").select("*").eq("user_id", userId).limit(20000),
     ]);
     if (items.error || completions.error || overrides.error) continue;
     const data: AppData = {
       goals: [],
       items: (items.data ?? []).map(normalizeItem).filter((i) => reminderTimesOf(i).length > 0),
       completions: (completions.data ?? []) as Completion[],
-      overrides: (overrides.data ?? []) as Override[],
+      overrides: ((overrides.data ?? []) as Override[]).map(normalizeOverride),
     };
     if (!data.items.length) continue;
     // Sundays-first matches the app's default; only "주에 N번" items depend on it.

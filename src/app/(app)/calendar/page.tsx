@@ -457,7 +457,7 @@ function TimeGrid({
   }
 
   async function moveBlock(p: Placed, to: { day: string; start: number; end: number }) {
-    const item = p.occ.item;
+    const item = p.occ.item; // this occurrence (its own time, if it has one)
     const s = toReal(to.day, to.start);
     const e = toReal(to.day, to.end);
     const times = {
@@ -469,9 +469,8 @@ function TimeGrid({
       if (timeChanged || s.date !== p.occ.date) await saveItem({ ...item, ...times, date: s.date });
       return;
     }
-    // Repeating: the time applies to the series, the day change only to this occurrence.
-    if (timeChanged) await saveItem({ ...item, ...times });
-    if (s.date !== p.occ.date) await postpone(p.occ, s.date);
+    // Repeating: only this occurrence moves (day and/or time); the rest of the series stays.
+    if (timeChanged || s.date !== p.occ.date) await postpone(p.occ, s.date, timeChanged ? times : undefined);
   }
 
   const single = days.length === 1;

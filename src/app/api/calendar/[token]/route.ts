@@ -1,4 +1,4 @@
-import { withGoals, withReminders } from "@/lib/repo";
+import { normalizeOverride, withGoals, withReminders } from "@/lib/repo";
 import { createClient } from "@supabase/supabase-js";
 import { isSupabaseConfigured, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 import { buildIcs } from "@/lib/ics";
@@ -48,7 +48,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/calendar/[to
       ...withGoals(i.goal_ids, i.goal_id),
     })),
     completions: feed.completions,
-    overrides: feed.overrides,
+    overrides: feed.overrides.map(normalizeOverride),
   };
   const goalTitles = new Map(feed.goals.map((g) => [g.id, g.title]));
   const ics = buildIcs(appData, goalTitles, {

@@ -42,6 +42,16 @@ export function normalizeItem(row: Record<string, unknown>): Item {
   };
 }
 
+export function normalizeOverride(r: Override): Override {
+  return {
+    item_id: r.item_id,
+    from_date: r.from_date,
+    to_date: r.to_date,
+    start_time: normTime(r.start_time ?? null),
+    end_time: normTime(r.end_time ?? null),
+  };
+}
+
 /** Builds goal_ids/goal_id, falling back to the old single column. */
 export function withGoals(ids: readonly (string | null)[] | null | undefined, single?: string | null) {
   const list = [...new Set((ids && ids.length ? ids : [single ?? null]).filter((x): x is string => Boolean(x)))];
@@ -117,9 +127,9 @@ export class SupabaseRepo implements Repo {
       this.fetchAll<Goal>("goals", "*", ["created_at", "id"]),
       this.fetchAll<Record<string, unknown>>("items", "*", ["created_at", "id"]),
       this.fetchAll<Completion>("completions", "item_id,date,status,count", ["item_id", "date"]),
-      this.fetchAll<Override>("overrides", "item_id,from_date,to_date", ["item_id", "from_date"]),
+      this.fetchAll<Override>("overrides", "*", ["item_id", "from_date"]),
     ]);
-    return { goals, items: items.map(normalizeItem), completions, overrides };
+    return { goals, items: items.map(normalizeItem), completions, overrides: overrides.map(normalizeOverride) };
   }
 
   async upsertGoal(goal: Goal) {
@@ -176,7 +186,15 @@ export class SupabaseRepo implements Repo {
   }
 
   async upsertOverride(o: Override) {
-    const { error } = await this.sb.from("overrides").upsert({ ...o, user_id: this.userId });
+    const row = {
+      item_id: o.item_id,
+      from_date: o.from_date,
+      to_date: o.to_date,
+      user_id: this.userId,
+      // Only sent when set, so a database without the time columns still takes plain moves.
+      ...(o.start_time ? { start_time: o.start_time, end_time: o.end_time ?? null } : {}),
+    };
+    const { error } = await this.sb.from("overrides").upsert(row);
     this.check(error);
   }
 

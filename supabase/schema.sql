@@ -152,6 +152,9 @@ create table if not exists public.overrides (
   primary key (item_id, from_date)
 );
 create index if not exists overrides_user_idx on public.overrides (user_id);
+-- One occurrence of a repeating item can have its own time (moved in the calendar).
+alter table public.overrides add column if not exists start_time time;
+alter table public.overrides add column if not exists end_time time;
 
 -- ---------------------------------------------------------------------
 -- updated_at trigger
@@ -303,7 +306,8 @@ language sql stable security definer set search_path = public as $$
       from public.completions c
       where c.user_id = (select user_id from f) and c.date >= current_date - 366), '[]'::json),
     'overrides', coalesce((
-      select json_agg(json_build_object('item_id', o.item_id, 'from_date', o.from_date, 'to_date', o.to_date))
+      select json_agg(json_build_object('item_id', o.item_id, 'from_date', o.from_date, 'to_date', o.to_date,
+                                       'start_time', o.start_time, 'end_time', o.end_time))
       from public.overrides o where o.user_id = (select user_id from f)), '[]'::json)
   ) end;
 $$;

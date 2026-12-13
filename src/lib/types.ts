@@ -85,6 +85,9 @@ export interface Override {
   item_id: string;
   from_date: string;
   to_date: string;
+  /** This occurrence's own time span (null: the series' time). */
+  start_time?: string | null;
+  end_time?: string | null;
 }
 
 /** A concrete instance of an item on a specific date. */

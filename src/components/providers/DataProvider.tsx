@@ -50,7 +50,12 @@ interface DataCtx {
   /** Mark an occurrence done, failed, or clear it (null). */
   setStatus: (itemId: string, date: string, status: CompletionStatus | null) => Promise<void>;
   /** Move one occurrence (or a one-off item) to another date. */
-  postpone: (occ: Pick<Occurrence, "item" | "date" | "origin">, toDate: string) => Promise<void>;
+  /** Moves one occurrence; `times` gives it its own time span (repeating items only). */
+  postpone: (
+    occ: Pick<Occurrence, "item" | "date" | "origin">,
+    toDate: string,
+    times?: { start_time: string | null; end_time: string | null },
+  ) => Promise<void>;
   reload: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -380,14 +385,23 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   );
 
   const postpone = useCallback(
-    async (occ: Pick<Occurrence, "item" | "date" | "origin">, toDate: string) => {
-      const { item, origin } = occ;
+    async (
+      occ: Pick<Occurrence, "item" | "date" | "origin">,
+      toDate: string,
+      times?: { start_time: string | null; end_time: string | null },
+    ) => {
+      const { origin } = occ;
+      const item = dataRef.current.items.find((i) => i.id === occ.item.id) ?? occ.item;
       if (item.recurrence === "none") {
         // Picking a date for an undated todo gives it one.
-        await saveItem({ ...item, date: toDate, no_date: false });
+        await saveItem({ ...item, date: toDate, no_date: false, ...(times ?? {}) });
         return;
       }
-      if (toDate === origin) {
+      // Keep this occurrence's own time when only its date changes; drop it when it matches the series.
+      const had = dataRef.current.overrides.find((o) => o.item_id === item.id && o.from_date === origin);
+      let own = times ?? (had?.start_time ? { start_time: had.start_time, end_time: had.end_time ?? null } : null);
+      if (own && own.start_time === item.start_time && (own.end_time ?? null) === (item.end_time ?? null)) own = null;
+      if (toDate === origin && !own) {
         await run(
           (d) => ({
             ...d,
@@ -399,7 +413,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         );
         return;
       }
-      const o = { item_id: item.id, from_date: origin, to_date: toDate };
+      const o = { item_id: item.id, from_date: origin, to_date: toDate, ...(own ?? {}) };
       await run(
         (d) => ({
           ...d,

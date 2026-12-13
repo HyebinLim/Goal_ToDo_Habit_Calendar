@@ -181,9 +181,9 @@ export function buildIcs(
     const timed = true;
     const end = timed ? (timeToMinutes(item.end_time) ?? Math.min(start + 30, 24 * 60 - 1)) : 0;
 
-    const when = (date: string, prop: "DTSTART" | "DTEND" | "RECURRENCE-ID" | "EXDATE") => {
+    const when = (date: string, prop: "DTSTART" | "DTEND" | "RECURRENCE-ID" | "EXDATE", own?: { start: number; end: number }) => {
       if (timed) {
-        const t = prop === "DTEND" ? end : start;
+        const t = prop === "DTEND" ? (own?.end ?? end) : (own?.start ?? start);
         return `${prop};TZID=${timeZone}:${compactDate(date)}T${compactTime(minutesToTime(t))}`;
       }
       return `${prop};VALUE=DATE:${compactDate(prop === "DTEND" ? addDays(date, 1) : date)}`;
@@ -245,10 +245,13 @@ export function buildIcs(
       if (o.item_id !== item.id || !ruleOccurs(item, o.from_date)) continue;
       moved.add(o.from_date);
       if (merged(o)) continue;
+      // This occurrence's own time, if it was moved to another hour.
+      const os = timeToMinutes(o.start_time ?? null);
+      const own = os === null ? undefined : { start: os, end: timeToMinutes(o.end_time ?? null) ?? Math.min(os + 30, 24 * 60 - 1) };
       event([
         when(o.from_date, "RECURRENCE-ID"),
-        when(o.to_date, "DTSTART"),
-        when(o.to_date, "DTEND"),
+        when(o.to_date, "DTSTART", own),
+        when(o.to_date, "DTEND", own),
         `SUMMARY:${title(status.get(`${item.id}|${o.to_date}`))}`,
       ]);
     }
