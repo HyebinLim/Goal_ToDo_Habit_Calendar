@@ -93,7 +93,8 @@ export function ItemRow({
   return (
     <div
       className={cx(
-        "group relative rounded-2xl bg-surface px-3.5 py-3 ring-1 ring-line/70 transition hover:ring-line",
+        "group relative bg-surface px-3.5 ring-1 ring-line/70 transition hover:ring-line",
+        minimal ? "rounded-xl py-1.5" : "rounded-2xl py-3",
         nested && "ml-6",
       )}
     >

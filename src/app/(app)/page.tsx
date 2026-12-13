@@ -224,7 +224,7 @@ export default function TodayPage() {
       {overdue.length > 0 && (
         <section className="mb-6">
           <SectionHeader title="밀린 할 일" count={overdue.length} color="#ef4444" />
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {overdue.map((i) => (
               <ItemRow key={i.id} item={i} date={i.date} done={false} showDate overdue minimal />
             ))}
@@ -254,7 +254,7 @@ export default function TodayPage() {
           {groups.map((g) => (
             <section key={g.key}>
               <SectionHeader title={g.title} count={g.list.length} color={g.color} />
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 {nestUnderParents(g.list).map(({ entry: o, nested }) => (
                   <ItemRow
                     key={`${o.item.id}|${o.origin}`}
