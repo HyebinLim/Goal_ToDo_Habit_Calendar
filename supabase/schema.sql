@@ -68,6 +68,8 @@ alter table public.items add constraint items_target_count_check check (target_c
 -- Undated todos ("언젠가"): date then holds the day it got done.
 alter table public.items add column if not exists no_date boolean not null default false;
 -- 세부 할 일: [{ id, title, done }] where done is the date it was ticked for.
+-- Earlier time spans of a repeating item ([{until, start_time, end_time}]): past occurrences keep their time.
+alter table public.items add column if not exists time_history jsonb not null default '[]'::jsonb;
 -- 세부 할 일: a todo can belong to a parent todo (deleted with it).
 alter table public.items add column if not exists parent_id uuid references public.items (id) on delete cascade;
 create index if not exists items_parent_idx on public.items (parent_id);

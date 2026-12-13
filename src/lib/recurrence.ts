@@ -285,11 +285,23 @@ export function buildIndex(data: AppData, weekStart: 0 | 1 = 0): DataIndex {
   return { done, failed, counts, dayCounts, periodSums, weekStart, movedFrom, movedTo, itemsById };
 }
 
+/** The time span a repeating item had on `date` (its history keeps earlier spans). */
+export function timesOn(item: Pick<Item, "start_time" | "end_time" | "time_history">, date: string) {
+  const h = (item.time_history ?? []).find((x) => date < x.until);
+  return h ? { start_time: h.start_time, end_time: h.end_time } : { start_time: item.start_time, end_time: item.end_time };
+}
+
+/** The item as it was on `date`: a copy with that day's time span when it differs. */
+export function itemOn(item: Item, date: string): Item {
+  const t = timesOn(item, date);
+  return t.start_time === item.start_time && t.end_time === item.end_time ? item : { ...item, ...t };
+}
+
 export function occurrencesOn(data: AppData, idx: DataIndex, date: string): Occurrence[] {
   const out: Occurrence[] = [];
   for (const item of data.items) {
     if (ruleOccurs(item, date) && !idx.movedFrom.has(`${item.id}|${date}`)) {
-      out.push({ item, date, origin: date, done: idx.done.has(`${item.id}|${date}`), failed: idx.failed.has(`${item.id}|${date}`), count: 0 });
+      out.push({ item: itemOn(item, date), date, origin: date, done: idx.done.has(`${item.id}|${date}`), failed: idx.failed.has(`${item.id}|${date}`), count: 0 });
     }
   }
   for (const o of idx.movedTo.get(date) ?? []) {
@@ -297,7 +309,7 @@ export function occurrencesOn(data: AppData, idx: DataIndex, date: string): Occu
     // Moved onto a day it already occurs (e.g. "다음 일정"): the two merge into one.
     if (!base || out.some((x) => x.item.id === base.id)) continue;
     // An occurrence with its own time shows (and rings) at that time; editing still opens the series.
-    const item = o.start_time ? { ...base, start_time: o.start_time, end_time: o.end_time ?? null } : base;
+    const item = o.start_time ? { ...base, start_time: o.start_time, end_time: o.end_time ?? null } : itemOn(base, o.from_date);
     out.push({ item, date, origin: o.from_date, done: idx.done.has(`${item.id}|${date}`), failed: idx.failed.has(`${item.id}|${date}`), count: 0 });
   }
   for (const o of out) o.count = countOf(idx, o.item, o.date);

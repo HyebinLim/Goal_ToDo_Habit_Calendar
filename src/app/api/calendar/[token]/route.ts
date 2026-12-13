@@ -1,4 +1,4 @@
-import { normalizeOverride, withGoals, withReminders } from "@/lib/repo";
+import { normalizeOverride, toTimeHistory, withGoals, withReminders } from "@/lib/repo";
 import { createClient } from "@supabase/supabase-js";
 import { isSupabaseConfigured, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 import { buildIcs } from "@/lib/ics";
@@ -40,6 +40,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/calendar/[to
       target_unit: i.target_unit === "hour" || i.target_unit === "minute" ? i.target_unit : null,
       no_date: Boolean(i.no_date),
       parent_id: (i.parent_id as string | null) ?? null,
+      time_history: toTimeHistory(i.time_history),
       priority: null,
       recur_month_mode: i.recur_month_mode ?? null,
       start_time: normTime(i.start_time),

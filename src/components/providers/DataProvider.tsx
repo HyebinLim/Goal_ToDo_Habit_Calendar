@@ -14,7 +14,7 @@ import type { AppData, CompletionStatus, Goal, Item, Occurrence } from "@/lib/ty
 import { LocalRepo, SupabaseRepo, withGoals, type Repo } from "@/lib/repo";
 import { todayKey } from "@/lib/date";
 import { getSupabase } from "@/lib/supabase/client";
-import { buildIndex, dayCap, dayCountOf, defaultStep, occurrencesOn, targetOf, type DataIndex } from "@/lib/recurrence";
+import { buildIndex, dayCap, dayCountOf, defaultStep, occurrencesOn, targetOf, timesOn, type DataIndex } from "@/lib/recurrence";
 import { useToast } from "./ToastProvider";
 import { useSettings } from "./SettingsProvider";
 
@@ -400,7 +400,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       // Keep this occurrence's own time when only its date changes; drop it when it matches the series.
       const had = dataRef.current.overrides.find((o) => o.item_id === item.id && o.from_date === origin);
       let own = times ?? (had?.start_time ? { start_time: had.start_time, end_time: had.end_time ?? null } : null);
-      if (own && own.start_time === item.start_time && (own.end_time ?? null) === (item.end_time ?? null)) own = null;
+      const usual = timesOn(item, origin);
+      if (own && own.start_time === usual.start_time && (own.end_time ?? null) === (usual.end_time ?? null)) own = null;
       if (toDate === origin && !own) {
         await run(
           (d) => ({

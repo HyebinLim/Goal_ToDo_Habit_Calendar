@@ -44,6 +44,11 @@ export interface Item {
   /** Checklist inside a todo (세부 할 일). */
   /** 세부 할 일: the parent todo this one belongs to (goals follow the parent). */
   parent_id: string | null;
+  /**
+   * Earlier time spans of a repeating item: occurrences before `until` keep the time they had
+   * (so changing the time "from this day on" leaves the past alone). Sorted by `until`.
+   */
+  time_history: TimeSpan[];
   /** One-off todo with no due date ("언젠가"). `date` then holds the day it was completed (or created). */
   no_date: boolean;
   recurrence: Recurrence;
@@ -81,6 +86,12 @@ export interface Completion {
 }
 
 /** Moves a single occurrence of a recurring item to another date. */
+export interface TimeSpan {
+  until: string; // first date this span no longer applies to
+  start_time: string | null;
+  end_time: string | null;
+}
+
 export interface Override {
   item_id: string;
   from_date: string;

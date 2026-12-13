@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toPriority } from "./priority";
-import type { AppData, Completion, CompletionStatus, Goal, Item, Override } from "./types";
+import type { AppData, Completion, CompletionStatus, Goal, Item, Override, TimeSpan } from "./types";
 import { normTime, normTimes } from "./date";
 
 export interface Repo {
@@ -34,12 +34,22 @@ export function normalizeItem(row: Record<string, unknown>): Item {
     target_unit: r.target_unit === "hour" || r.target_unit === "minute" ? r.target_unit : null,
     no_date: Boolean(r.no_date),
     parent_id: r.parent_id ?? null,
+    time_history: toTimeHistory(r.time_history),
     priority: toPriority(r.priority),
     recur_month_mode: r.recur_month_mode ?? null,
     start_time: normTime(r.start_time),
     end_time: normTime(r.end_time),
     ...withReminders(r.reminder_times, r.reminder_time),
   };
+}
+
+/** Keeps well-formed entries, sorted by date. */
+export function toTimeHistory(v: unknown): TimeSpan[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((x) => x && typeof x.until === "string")
+    .map((x) => ({ until: x.until, start_time: normTime(x.start_time ?? null), end_time: normTime(x.end_time ?? null) }))
+    .sort((a, b) => a.until.localeCompare(b.until));
 }
 
 export function normalizeOverride(r: Override): Override {
@@ -82,6 +92,7 @@ function itemPayload(item: Item, userId: string) {
     target_unit: item.target_unit,
     no_date: item.no_date,
     parent_id: item.parent_id,
+    time_history: item.time_history,
     priority: item.priority,
     recur_month_mode: item.recur_month_mode,
     end_date: item.end_date,
@@ -244,6 +255,7 @@ export class LocalRepo implements Repo {
           target_unit: i.target_unit ?? null,
           no_date: Boolean(i.no_date),
           parent_id: i.parent_id ?? null,
+          time_history: toTimeHistory(i.time_history),
           priority: toPriority(i.priority),
           recur_month_mode: i.recur_month_mode ?? null,
           ...withGoals(i.goal_ids, i.goal_id),

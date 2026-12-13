@@ -239,6 +239,13 @@ export function buildIcs(
     const exdates = [...dropped].filter((d) => d > first).map((d) => when(d, "EXDATE"));
     event([when(first, "DTSTART"), when(first, "DTEND"), `RRULE:${rule}`, ...exdates, `SUMMARY:${title(undefined)}`]);
 
+    // The time an occurrence had before a "from this day on" time change, if any.
+    const spanOf = (d: string) => {
+      const h = item.time_history.find((x) => d < x.until);
+      const hs = h ? timeToMinutes(h.start_time) : null;
+      return hs === null ? undefined : { start: hs, end: timeToMinutes(h!.end_time) ?? Math.min(hs + 30, 24 * 60 - 1) };
+    };
+
     // Postponed occurrences: move that one instance to its new date.
     const moved = new Set<string>();
     for (const o of data.overrides) {
@@ -247,7 +254,8 @@ export function buildIcs(
       if (merged(o)) continue;
       // This occurrence's own time, if it was moved to another hour.
       const os = timeToMinutes(o.start_time ?? null);
-      const own = os === null ? undefined : { start: os, end: timeToMinutes(o.end_time ?? null) ?? Math.min(os + 30, 24 * 60 - 1) };
+      const own =
+        os === null ? spanOf(o.from_date) : { start: os, end: timeToMinutes(o.end_time ?? null) ?? Math.min(os + 30, 24 * 60 - 1) };
       event([
         when(o.from_date, "RECURRENCE-ID"),
         when(o.to_date, "DTSTART", own),
@@ -256,11 +264,15 @@ export function buildIcs(
       ]);
     }
 
-    // Completed / failed occurrences (recent history): replace that instance with a ✅ / ❌ title.
-    for (const c of completions) {
-      if (c.item_id !== item.id || c.date < historyStart || moved.has(c.date)) continue;
-      if (!ruleOccurs(item, c.date)) continue;
-      event([when(c.date, "RECURRENCE-ID"), when(c.date, "DTSTART"), when(c.date, "DTEND"), `SUMMARY:${title(c.status ?? "done")}`]);
+    // Recent occurrences that differ from the series: ✅ / ❌ title, or the time they had
+    // before a "from this day on" time change.
+    const lastHistory = item.time_history.length ? item.time_history[item.time_history.length - 1].until : null;
+    for (let d = historyStart > first ? historyStart : first; lastHistory && d < lastHistory || d <= today; d = addDays(d, 1)) {
+      if (moved.has(d) || dropped.has(d) || !ruleOccurs(item, d)) continue;
+      const st = status.get(`${item.id}|${d}`);
+      const own = spanOf(d);
+      if (!st && !own) continue;
+      event([when(d, "RECURRENCE-ID"), when(d, "DTSTART", own), when(d, "DTEND", own), `SUMMARY:${title(st)}`]);
     }
   }
 
