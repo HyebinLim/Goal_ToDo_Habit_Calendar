@@ -203,12 +203,14 @@ interface Placed {
   cols: number;
 }
 
-function layoutDay(list: Occurrence[]): Placed[] {
+/** `shift` moves real minutes onto the column's timeline (see DAY_START). */
+function layoutDay(list: { occ: Occurrence; shift: number }[]): Placed[] {
   const evs = list
-    .map((occ) => {
-      const start = timeToMinutes(occ.item.start_time)!;
+    .map(({ occ, shift }) => {
+      const real = timeToMinutes(occ.item.start_time)!;
       const endRaw = timeToMinutes(occ.item.end_time);
-      const end = endRaw !== null && endRaw > start ? endRaw : start + DEFAULT_DURATION;
+      const start = real + shift;
+      const end = Math.min(24 * 60, (endRaw !== null && endRaw > real ? endRaw : real + DEFAULT_DURATION) + shift);
       return { occ, start, end, col: 0, cols: 1 };
     })
     .sort((a, b) => a.start - b.start || b.end - a.end);
@@ -238,6 +240,20 @@ function layoutDay(list: Occurrence[]): Placed[] {
   flush();
   return out;
 }
+
+/**
+ * The timeline runs from 02:00 to 02:00 the next morning, so late-night items aren't
+ * pinned to the bottom edge. Positions use "timeline minutes" (0 = 02:00, 1440 = next 02:00);
+ * a column's last two hours hold the next date's 00:00–02:00 items.
+ */
+const DAY_START = 2 * 60;
+/** Timeline minutes in `day`'s column → the real date and minutes since midnight. */
+function toReal(day: string, tm: number): { date: string; min: number } {
+  const m = tm + DAY_START;
+  return m >= 24 * 60 ? { date: addDays(day, 1), min: m - 24 * 60 } : { date: day, min: m };
+}
+/** Label for timeline minutes. */
+const tmTime = (tm: number) => minutesToTime((tm + DAY_START) % (24 * 60));
 
 const snap = (m: number) => Math.round(m / SNAP) * SNAP;
 const clampMin = (m: number) => Math.max(0, Math.min(24 * 60, m));
@@ -269,16 +285,27 @@ function TimeGrid({
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = Math.max(0, (Math.min(nowMinutes() / 60, 17) - 1.5) * HOUR);
+    const m = nowMinutes();
+    const tm = m >= DAY_START ? m - DAY_START : m + 24 * 60 - DAY_START;
+    if (el) el.scrollTop = Math.max(0, (Math.min(tm / 60, 15) - 1.5) * HOUR);
   }, []);
 
-  const perDay = days.map((d) => {
-    const all = getOcc(d);
-    return {
-      day: d,
-      timed: layoutDay(all.filter((o) => o.item.start_time)),
-    };
-  });
+  const startOf = (o: Occurrence) => timeToMinutes(o.item.start_time) ?? -1;
+  const perDay = days.map((d) => ({
+    day: d,
+    timed: layoutDay([
+      // This date from 02:00 on, then the next date's small hours at the bottom.
+      ...getOcc(d)
+        .filter((o) => startOf(o) >= DAY_START)
+        .map((occ) => ({ occ, shift: -DAY_START })),
+      ...getOcc(addDays(d, 1))
+        .filter((o) => startOf(o) >= 0 && startOf(o) < DAY_START)
+        .map((occ) => ({ occ, shift: 24 * 60 - DAY_START })),
+    ]),
+  }));
+  // The now line: today's column, or yesterday's bottom before 02:00.
+  const nowCol = now >= DAY_START ? today : addDays(today, -1);
+  const nowTm = now >= DAY_START ? now - DAY_START : now + 24 * 60 - DAY_START;
 
   const yToMin = (el: HTMLElement, clientY: number) => {
     const rect = el.getBoundingClientRect();
@@ -326,12 +353,15 @@ function TimeGrid({
     press.current = null;
     setSelection(null);
     if (!p?.active || !sel) return; // a short tap does nothing
+    const a = toReal(sel.day, sel.a);
+    const b = toReal(sel.day, sel.b);
     openItem({
       defaults: {
         kind: defaultKind,
-        date: sel.day,
-        start_time: minutesToTime(sel.a),
-        end_time: minutesToTime(Math.min(sel.b, 24 * 60 - 1)),
+        date: a.date,
+        start_time: minutesToTime(a.min),
+        // A range can't run past midnight: it ends at 23:59 then.
+        end_time: minutesToTime(b.date === a.date ? Math.min(b.min, 24 * 60 - 1) : 24 * 60 - 1),
       },
     });
   }
@@ -436,15 +466,20 @@ function TimeGrid({
 
   async function moveBlock(p: Placed, to: { day: string; start: number; end: number }) {
     const item = p.occ.item;
-    const times = { start_time: minutesToTime(to.start), end_time: minutesToTime(Math.min(to.end, 24 * 60 - 1)) };
-    const timeChanged = to.start !== p.start;
+    const s = toReal(to.day, to.start);
+    const e = toReal(to.day, to.end);
+    const times = {
+      start_time: minutesToTime(s.min),
+      end_time: minutesToTime(e.date === s.date ? Math.min(e.min, 24 * 60 - 1) : 24 * 60 - 1),
+    };
+    const timeChanged = times.start_time !== item.start_time?.slice(0, 5);
     if (item.recurrence === "none") {
-      if (timeChanged || to.day !== p.occ.date) await saveItem({ ...item, ...times, date: to.day });
+      if (timeChanged || s.date !== p.occ.date) await saveItem({ ...item, ...times, date: s.date });
       return;
     }
     // Repeating: the time applies to the series, the day change only to this occurrence.
     if (timeChanged) await saveItem({ ...item, ...times });
-    if (to.day !== p.occ.date) await postpone(p.occ, to.day);
+    if (s.date !== p.occ.date) await postpone(p.occ, s.date);
   }
 
   const single = days.length === 1;
@@ -487,7 +522,11 @@ function TimeGrid({
           <div className="relative w-11 shrink-0">
             {Array.from({ length: 24 }, (_, h) => (
               <div key={h} className="absolute right-1.5 -translate-y-1/2 text-[10px] text-muted" style={{ top: h * HOUR }}>
-                {h === 0 ? "" : `${h < 12 ? "오전" : "오후"} ${h % 12 === 0 ? 12 : h % 12}`}
+                {(() => {
+                  if (h === 0) return "";
+                  const r = (h + DAY_START / 60) % 24; // real hour at this line
+                  return `${r < 12 ? "오전" : "오후"} ${r % 12 === 0 ? 12 : r % 12}`;
+                })()}
               </div>
             ))}
           </div>
@@ -513,7 +552,7 @@ function TimeGrid({
                   className="pointer-events-none absolute inset-x-1 z-10 rounded-lg border-2 border-dashed border-accent bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent"
                   style={{ top: (selection.a / 60) * HOUR, height: ((selection.b - selection.a) / 60) * HOUR }}
                 >
-                  {minutesToTime(selection.a)} ~ {minutesToTime(selection.b)}
+                  {tmTime(selection.a)} ~ {tmTime(selection.b)}
                 </div>
               )}
 
@@ -555,7 +594,7 @@ function TimeGrid({
                       cursor: "pointer",
                       WebkitTouchCallout: "none",
                     }}
-                    onPointerDown={(e) => startBlockDrag(e, p, p.occ.date)}
+                    onPointerDown={(e) => startBlockDrag(e, p, day)}
                     onClick={(e) => e.stopPropagation()}
                     onContextMenu={(e) => e.preventDefault()}
                   >
@@ -579,7 +618,7 @@ function TimeGrid({
                         </div>
                         {!compact && (
                           <div className={cx("truncate text-[10px] leading-tight", faded ? "text-muted" : "text-white/85")}>
-                            {formatTimeRange(minutesToTime(start), minutesToTime(Math.min(end, 1439)))}
+                            {formatTimeRange(tmTime(start), end - start >= 24 * 60 ? tmTime(end - 1) : tmTime(end))}
                           </div>
                         )}
                       </div>
@@ -589,8 +628,8 @@ function TimeGrid({
               })}
 
               {/* Now line */}
-              {day === today && (
-                <div className="pointer-events-none absolute inset-x-0 z-20" style={{ top: (now / 60) * HOUR }}>
+              {day === nowCol && (
+                <div className="pointer-events-none absolute inset-x-0 z-20" style={{ top: (nowTm / 60) * HOUR }}>
                   <div className="relative h-0.5 bg-red-500">
                     <span className="absolute -top-[4px] -left-[5px] h-2.5 w-2.5 rounded-full bg-red-500" />
                   </div>
