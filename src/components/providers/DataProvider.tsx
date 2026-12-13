@@ -14,7 +14,7 @@ import type { AppData, CompletionStatus, Goal, Item, Occurrence, Review } from "
 import { LocalRepo, SupabaseRepo, withGoals, type Repo } from "@/lib/repo";
 import { todayKey } from "@/lib/date";
 import { getSupabase } from "@/lib/supabase/client";
-import { buildIndex, dayCap, dayCountOf, defaultStep, occurrencesOn, targetOf, type DataIndex } from "@/lib/recurrence";
+import { buildIndex, dayCap, dayCountOf, defaultStep, occurrencesOn, subtaskDone, targetOf, type DataIndex } from "@/lib/recurrence";
 import { useToast } from "./ToastProvider";
 import { useSettings } from "./SettingsProvider";
 
@@ -51,6 +51,8 @@ interface DataCtx {
   setStatus: (itemId: string, date: string, status: CompletionStatus | null) => Promise<void>;
   /** Move one occurrence (or a one-off item) to another date. */
   postpone: (occ: Pick<Occurrence, "item" | "date" | "origin">, toDate: string) => Promise<void>;
+  /** Tick / untick one checklist step; ticking the last one completes the todo, unticking reopens it. */
+  toggleSubtask: (itemId: string, subId: string, date: string) => Promise<void>;
   /** Save a weekly / monthly / yearly review (both texts empty removes it). */
   saveReview: (r: Review) => Promise<void>;
   reload: () => Promise<void>;
@@ -179,6 +181,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     async (optimistic: (d: AppData) => AppData, op: (repo: Repo) => Promise<void>) => {
       const repo = repoRef.current;
       if (!repo) return;
+      // Keep the ref current right away so chained writes read what was just written.
+      dataRef.current = optimistic(dataRef.current);
       setData(optimistic);
       pending.current++;
       try {
@@ -338,6 +342,22 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [writeCompletion, setCount],
   );
 
+  const toggleSubtask = useCallback(
+    async (itemId: string, subId: string, date: string) => {
+      const item = dataRef.current.items.find((i) => i.id === itemId);
+      if (!item) return;
+      const subtasks = item.subtasks.map((s) =>
+        s.id === subId ? { ...s, done: subtaskDone(item, s, date) ? null : date } : s,
+      );
+      await saveItem({ ...item, subtasks });
+      const allDone = subtasks.every((s) => subtaskDone(item, s, date));
+      const doneNow = buildIndex(dataRef.current, weekStartRef.current).done.has(`${itemId}|${date}`);
+      if (allDone && !doneNow) await setStatus(itemId, date, "done");
+      else if (!allDone && doneNow) await setStatus(itemId, date, null);
+    },
+    [saveItem, setStatus],
+  );
+
   const saveReview = useCallback(
     (r: Review) =>
       run(
@@ -424,6 +444,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setCount,
       checkIn,
       postpone,
+      toggleSubtask,
       saveReview,
       reload,
       signOut,
@@ -445,6 +466,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setCount,
       checkIn,
       postpone,
+      toggleSubtask,
       saveReview,
       reload,
       signOut,

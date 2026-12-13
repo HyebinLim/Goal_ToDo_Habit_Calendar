@@ -4,13 +4,13 @@ import { PRIORITIES } from "@/lib/priority";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "@/lib/types";
 import { addDays, formatTimeRange, relativeLabel, todayKey } from "@/lib/date";
-import { countOf, dayCountOf, formatProgress, isPeriodTarget, isTimeTarget, periodNowLabel, recurrenceText, targetOf } from "@/lib/recurrence";
+import { countOf, dayCountOf, formatProgress, isPeriodTarget, isTimeTarget, periodNowLabel, recurrenceText, subtaskDone, targetOf } from "@/lib/recurrence";
 import { TimeLogSheet } from "@/components/TimeLogSheet";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { useToast } from "./providers/ToastProvider";
 import { CheckCircle, GoalDot, KIND_COLOR, cx } from "./ui";
-import { IconBell, IconCheck, IconClock, IconFlame, IconMore, IconRepeat, IconX } from "./icons";
+import { IconBell, IconCheck, IconChecklist, IconClock, IconFlame, IconMore, IconRepeat, IconX } from "./icons";
 
 export interface ItemRowProps {
   item: Item;
@@ -41,7 +41,10 @@ export function ItemRow({
   streak,
   overdue,
 }: ItemRowProps) {
-  const { goalsById, setDone, setStatus, setCount, checkIn, postpone, removeItem, index } = useData();
+  const { goalsById, setDone, setStatus, setCount, checkIn, postpone, removeItem, toggleSubtask, index } = useData();
+  const subs = item.kind === "todo" ? item.subtasks : [];
+  const subsDone = subs.filter((s) => subtaskDone(item, s, date)).length;
+  const [subsOpen, setSubsOpen] = useState(false);
   const failed = !done && index.failed.has(`${item.id}|${date}`);
   const handled = done || failed;
   const target = targetOf(item);
@@ -220,6 +223,22 @@ export function ItemRow({
         {extra}
       </button>
 
+      {subs.length > 0 && (
+        <button
+          type="button"
+          aria-expanded={subsOpen}
+          aria-label={`세부 할 일 ${subsDone}/${subs.length} ${subsOpen ? "접기" : "펼치기"}`}
+          onClick={() => setSubsOpen((o) => !o)}
+          className={cx(
+            "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11.5px] font-semibold tabular-nums transition",
+            subsOpen ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2",
+          )}
+          style={subsDone === subs.length ? { color } : undefined}
+        >
+          <IconChecklist width={14} height={14} />
+          {subsDone}/{subs.length}
+        </button>
+      )}
       <div ref={menuRef} className="relative">
         <button
           type="button"
@@ -284,6 +303,32 @@ export function ItemRow({
         )}
       </div>
     </div>
+    {subsOpen && subs.length > 0 && (
+      <ul className="mt-2 ml-[30px] space-y-0.5 border-l border-line pl-2.5">
+        {subs.map((s) => {
+          const on = subtaskDone(item, s, date);
+          return (
+            <li key={s.id}>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={on}
+                onClick={() => void toggleSubtask(item.id, s.id, date)}
+                className="flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left text-[13.5px] hover:bg-surface-2"
+              >
+                <span
+                  className="grid h-4 w-4 shrink-0 place-items-center rounded-full transition"
+                  style={on ? { background: color, boxShadow: `0 0 0 1.5px ${color}` } : { boxShadow: "0 0 0 1.5px var(--color-line)" }}
+                >
+                  {on && <IconCheck width={10} height={10} strokeWidth={3.5} className="text-white" />}
+                </span>
+                <span className={cx("min-w-0 truncate", on && "text-muted line-through")}>{s.title}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    )}
     {footer}
     {timeLog && <TimeLogSheet item={item} date={date} onClose={() => setTimeLog(false)} />}
     </div>

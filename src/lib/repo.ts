@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toPriority } from "./priority";
-import type { AppData, Completion, CompletionStatus, Goal, Item, Override, Review } from "./types";
+import type { AppData, Completion, CompletionStatus, Goal, Item, Override, Review, Subtask } from "./types";
 import { normTime, normTimes } from "./date";
 
 export interface Repo {
@@ -24,6 +24,14 @@ const EMPTY: AppData = { goals: [], items: [], completions: [], overrides: [], r
 
 const reviewEmpty = (r: Review) => !r.good?.trim() && !r.improve?.trim();
 
+/** Keep only well-formed checklist entries. */
+export function toSubtasks(v: unknown): Subtask[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((x) => x && typeof x.id === "string" && typeof x.title === "string")
+    .map((x) => ({ id: x.id, title: x.title, done: typeof x.done === "string" ? x.done : null }));
+}
+
 export function normalizeItem(row: Record<string, unknown>): Item {
   const r = row as unknown as Item;
   return {
@@ -37,6 +45,7 @@ export function normalizeItem(row: Record<string, unknown>): Item {
     target_period: r.target_period && r.target_period !== "day" ? r.target_period : null,
     target_unit: r.target_unit === "hour" || r.target_unit === "minute" ? r.target_unit : null,
     no_date: Boolean(r.no_date),
+    subtasks: toSubtasks(r.subtasks),
     priority: toPriority(r.priority),
     recur_month_mode: r.recur_month_mode ?? null,
     start_time: normTime(r.start_time),
@@ -74,6 +83,7 @@ function itemPayload(item: Item, userId: string) {
     target_period: item.target_period,
     target_unit: item.target_unit,
     no_date: item.no_date,
+    subtasks: item.subtasks,
     priority: item.priority,
     recur_month_mode: item.recur_month_mode,
     end_date: item.end_date,
@@ -241,6 +251,7 @@ export class LocalRepo implements Repo {
           target_period: i.target_period ?? null,
           target_unit: i.target_unit ?? null,
           no_date: Boolean(i.no_date),
+          subtasks: toSubtasks(i.subtasks),
           priority: toPriority(i.priority),
           recur_month_mode: i.recur_month_mode ?? null,
           ...withGoals(i.goal_ids, i.goal_id),

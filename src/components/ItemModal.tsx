@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Item, ItemKind, MonthMode, Recurrence, TargetPeriod, TargetUnit } from "@/lib/types";
+import type { Item, ItemKind, MonthMode, Recurrence, Subtask, TargetPeriod, TargetUnit } from "@/lib/types";
 import {
   addDays,
   dayOfWeek,
@@ -63,7 +63,7 @@ function modernize(item: Item): Item {
 
 /** Fills fields older saved items may lack. */
 function withDefaults(item: Item): Item {
-  return { ...item, target_unit: item.target_unit ?? null, no_date: Boolean(item.no_date) };
+  return { ...item, target_unit: item.target_unit ?? null, no_date: Boolean(item.no_date), subtasks: item.subtasks ?? [] };
 }
 
 const AMOUNT_UNITS: Record<TargetUnit, string> = { count: "번", hour: "시간", minute: "분" };
@@ -108,6 +108,7 @@ export function ItemModal({
       target_period: null,
       target_unit: null,
       no_date: false,
+      subtasks: [],
       priority: null,
       end_date: null,
       start_time: null,
@@ -220,6 +221,10 @@ export function ItemModal({
       target_unit: countOn && unit !== "count" ? unit : null,
       // Habits are built by steady repetition, so urgency doesn't apply: priority is for todos only.
       priority: form.kind === "todo" ? form.priority : null,
+      subtasks:
+        form.kind === "todo"
+          ? form.subtasks.map((x) => ({ ...x, title: x.title.trim() })).filter((x) => x.title)
+          : [],
       goal_ids: form.goal_ids.filter((g) => data.goals.some((x) => x.id === g)),
       goal_id: form.goal_ids.find((g) => data.goals.some((x) => x.id === g)) ?? null,
       end_date: form.recurrence !== "none" && endDateOn ? form.end_date : null,
@@ -802,6 +807,8 @@ export function ItemModal({
           </div>
         )}
 
+        {form.kind === "todo" && <SubtaskEditor value={form.subtasks} onChange={(v) => set("subtasks", v)} />}
+
         <Field label="메모">
           <textarea
             className={cx(inputCls, "min-h-[72px] resize-y")}
@@ -814,5 +821,62 @@ export function ItemModal({
         <button type="submit" className="hidden" />
       </form>
     </Modal>
+  );
+}
+
+function SubtaskEditor({ value, onChange }: { value: Subtask[]; onChange: (v: Subtask[]) => void }) {
+  const [draft, setDraft] = useState("");
+  const add = () => {
+    const title = draft.trim();
+    if (!title) return;
+    onChange([...value, { id: crypto.randomUUID(), title: title.slice(0, 200), done: null }]);
+    setDraft("");
+  };
+  return (
+    <Field label="세부 할 일">
+      <div className="space-y-1.5">
+        {value.map((s) => (
+          <div key={s.id} className="flex items-center gap-1.5">
+            <input
+              className={cx(inputCls, "py-2")}
+              value={s.title}
+              aria-label="세부 할 일 이름"
+              onChange={(e) => onChange(value.map((x) => (x.id === s.id ? { ...x, title: e.target.value } : x)))}
+            />
+            <button
+              type="button"
+              aria-label={`${s.title} 삭제`}
+              onClick={() => onChange(value.filter((x) => x.id !== s.id))}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2"
+            >
+              <IconX width={14} height={14} />
+            </button>
+          </div>
+        ))}
+        <div className="flex items-center gap-1.5">
+          <input
+            className={cx(inputCls, "py-2")}
+            placeholder="세부 할 일 추가"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                add();
+              }
+            }}
+          />
+          <button
+            type="button"
+            aria-label="세부 할 일 추가"
+            onClick={add}
+            disabled={!draft.trim()}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-accent hover:bg-surface-2 disabled:opacity-30"
+          >
+            <IconPlus width={16} height={16} />
+          </button>
+        </div>
+      </div>
+    </Field>
   );
 }

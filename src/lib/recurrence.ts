@@ -341,3 +341,8 @@ export function habitStreak(item: Item, idx: DataIndex, today: string): number {
   }
   return streak;
 }
+
+/** Is this checklist step ticked for the occurrence on `date`? */
+export function subtaskDone(item: Pick<Item, "recurrence">, sub: { done: string | null }, date: string): boolean {
+  return item.recurrence === "none" ? sub.done !== null : sub.done === date;
+}

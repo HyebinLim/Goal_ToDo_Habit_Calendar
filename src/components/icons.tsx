@@ -125,3 +125,10 @@ export const IconSearch = (p: P) => (
     <path d="m20 20-3.5-3.5" />
   </svg>
 );
+export const IconChecklist = (p: P) => (
+  <svg {...base(p)}>
+    <path d="m4 7 1.5 1.5L8.5 5.5" />
+    <path d="m4 15 1.5 1.5 3-3" />
+    <path d="M12 7h8M12 15h8" />
+  </svg>
+);
