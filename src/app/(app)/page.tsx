@@ -76,11 +76,11 @@ export default function TodayPage() {
         { key: "untimed", title: "시간 미정", color: undefined as string | undefined, list: untimed },
       ].filter((g) => g.list.length > 0);
     }
-    // 우선순위별: todos by Eisenhower quadrant, then todos without one, then habits.
+    // 우선순위별: todos by priority, then todos without one, then habits.
     const todos = visible.filter((o) => o.item.kind === "todo");
     const out = PRIORITY_ORDER.map((p) => ({
       key: `p${p}`,
-      title: `${PRIORITIES[p].label} · ${PRIORITIES[p].hint}`,
+      title: PRIORITIES[p].label,
       color: PRIORITIES[p].color as string | undefined,
       list: todos.filter((o) => o.item.priority === p),
     }));

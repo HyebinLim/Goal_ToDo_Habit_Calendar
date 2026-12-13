@@ -72,10 +72,10 @@ export default function TodosPage() {
       ];
       return s.filter((x) => x.list.length > 0);
     }
-    // 우선순위별: Eisenhower quadrants in order, then items without one.
+    // 우선순위별: 높음 → 보통 → 낮음, then items without one.
     const s = PRIORITY_ORDER.map((p) => ({
       key: `p${p}`,
-      title: `${PRIORITIES[p].label} · ${PRIORITIES[p].hint}`,
+      title: PRIORITIES[p].label,
       color: PRIORITIES[p].color as string | undefined,
       list: active.filter((e) => e.item.priority === p),
     }));

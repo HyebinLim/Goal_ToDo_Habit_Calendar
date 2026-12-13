@@ -434,8 +434,7 @@ export function ItemModal({
 
         {form.kind === "todo" && (
         <Field label="우선순위">
-          {/* Eisenhower matrix: rows = 중요 / 덜 중요, columns = 긴급 / 여유. Tap again to clear. */}
-          <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="우선순위">
+          <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="우선순위">
             {PRIORITY_ORDER.map((p) => {
               const meta = PRIORITIES[p];
               const on = form.priority === p;
@@ -447,16 +446,13 @@ export function ItemModal({
                   aria-checked={on}
                   onClick={() => set("priority", on ? null : p)}
                   className={cx(
-                    "rounded-xl px-3 py-2 text-left ring-1 transition",
+                    "flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[13px] font-semibold ring-1 transition",
                     on ? "text-white ring-transparent" : "bg-surface ring-line hover:ring-fg/30",
                   )}
                   style={on ? { background: meta.color } : undefined}
                 >
-                  <div className="flex items-center gap-1.5 text-[13px] font-semibold">
-                    {!on && <span className="h-2 w-2 rounded-full" style={{ background: meta.color }} />}
-                    {meta.label}
-                  </div>
-                  <div className={cx("text-[11px]", on ? "text-white/85" : "text-muted")}>{meta.hint}</div>
+                  {!on && <span className="h-2 w-2 rounded-full" style={{ background: meta.color }} />}
+                  {meta.label}
                 </button>
               );
             })}

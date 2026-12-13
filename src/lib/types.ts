@@ -28,7 +28,7 @@ export type TargetUnit = "count" | "hour" | "minute";
 export type TargetPeriod = "day" | "week" | "month" | "year";
 
 /** Eisenhower quadrant: 1 important+urgent, 2 important, 3 urgent, 4 neither. */
-export type Priority = 1 | 2 | 3 | 4;
+export type Priority = 1 | 2 | 3;
 
 export interface Item {
   id: string;

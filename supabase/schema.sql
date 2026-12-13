@@ -44,7 +44,7 @@ create table if not exists public.items (
   end_time      time,
   target_count  smallint check (target_count between 1 and 9999), -- optional: amount needed per day / target_period
   target_period text check (target_period in ('week', 'month', 'year')), -- null = per day
-  priority      smallint check (priority between 1 and 4),  -- Eisenhower: 1 important+urgent, 2 important, 3 urgent, 4 neither
+  priority      smallint check (priority between 1 and 3),  -- 1 높음, 2 보통, 3 낮음
   reminder_time time,                                     -- earliest reminder (kept for older clients)
   reminder_times time[] not null default '{}',            -- all reminder times
   created_at    timestamptz not null default now(),
@@ -102,7 +102,26 @@ alter table public.items add column if not exists target_unit text
 alter table public.items add column if not exists target_period text
   check (target_period in ('week', 'month', 'year'));
 alter table public.items add column if not exists priority smallint
-  check (priority between 1 and 4);
+  check (priority between 1 and 3);
+-- 우선순위 4단계(아이젠하워) → 3단계: 중요·긴급→높음, 중요·긴급 아님 둘→보통, 낮음→낮음.
+-- Runs only while a check still allows 4, so re-running never maps twice.
+do $$
+declare c text;
+begin
+  if exists (select 1 from pg_constraint
+             where conrelid = 'public.items'::regclass and contype = 'c'
+               and pg_get_constraintdef(oid) ilike '%priority%' and pg_get_constraintdef(oid) like '%4%') then
+    for c in select conname from pg_constraint
+             where conrelid = 'public.items'::regclass and contype = 'c'
+               and pg_get_constraintdef(oid) ilike '%priority%'
+    loop
+      execute format('alter table public.items drop constraint %I', c);
+    end loop;
+    update public.items set priority = case priority when 3 then 2 when 4 then 3 else priority end
+      where priority in (3, 4);
+    alter table public.items add constraint items_priority_check check (priority between 1 and 3);
+  end if;
+end $$;
 alter table public.items add column if not exists recur_month_mode text
   check (recur_month_mode in ('day', 'nth', 'last'));
 alter table public.items add column if not exists goal_ids uuid[] not null default '{}';
