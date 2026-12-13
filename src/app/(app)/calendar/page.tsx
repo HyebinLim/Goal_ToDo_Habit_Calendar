@@ -36,6 +36,9 @@ type Getter = (date: string) => Occurrence[];
 
 /** Hold this long on an empty slot to create an item there, or on a block to move it. */
 const LONG_PRESS_MS = 450;
+/** A horizontal flick at least this long and this quick changes the period. */
+const SWIPE_MIN_PX = 60;
+const SWIPE_MAX_MS = 400;
 /** Pointer movement (px) still treated as "not moved". */
 const MOVE_TOLERANCE = 10;
 
@@ -80,6 +83,24 @@ export default function CalendarPage() {
     if (view === "day") setCursor((c) => addDays(c, dir));
     else if (view === "week") setCursor((c) => addDays(c, 7 * dir));
     else setCursor((c) => addMonths(c, dir));
+  };
+
+  // Swipe left / right: next / previous day, week or month. A quick flick only:
+  // a press held longer is a long-press (create or move a block), not a swipe.
+  const swipe = useRef<{ x: number; y: number; t: number } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => {
+    const p = e.touches[0];
+    swipe.current = e.touches.length === 1 ? { x: p.clientX, y: p.clientY, t: e.timeStamp } : null;
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const s0 = swipe.current;
+    swipe.current = null;
+    const p = e.changedTouches[0];
+    if (!s0 || !p || e.timeStamp - s0.t > SWIPE_MAX_MS) return;
+    const dx = p.clientX - s0.x;
+    const dy = p.clientY - s0.y;
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    move(dx < 0 ? 1 : -1);
   };
 
   const title = useMemo(() => {
@@ -141,6 +162,7 @@ export default function CalendarPage() {
         </div>
       </div>
 
+      <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onTouchCancel={() => (swipe.current = null)}>
       {view === "month" ? (
         <MonthView
           cursor={cursor}
@@ -162,6 +184,7 @@ export default function CalendarPage() {
           }}
         />
       )}
+      </div>
     </div>
   );
 }
