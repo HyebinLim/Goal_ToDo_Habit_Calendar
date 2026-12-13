@@ -30,10 +30,11 @@ function periodLabel(range: TrackRange, start: string, end: string) {
   const s = fromKey(start);
   const e = fromKey(end);
   if (range === "year") return `${s.getFullYear()}년`;
-  if (range === "month") return `${s.getFullYear()}년 ${s.getMonth() + 1}월`;
+  const thisYear = new Date().getFullYear();
+  if (range === "month") return s.getFullYear() === thisYear ? `${s.getMonth() + 1}월` : `${s.getFullYear()}년 ${s.getMonth() + 1}월`;
   return s.getMonth() === e.getMonth()
-    ? `${s.getMonth() + 1}월 ${s.getDate()}일 – ${e.getDate()}일`
-    : `${s.getMonth() + 1}월 ${s.getDate()}일 – ${e.getMonth() + 1}월 ${e.getDate()}일`;
+    ? `${s.getMonth() + 1}/${s.getDate()}–${e.getDate()}`
+    : `${s.getMonth() + 1}/${s.getDate()}–${e.getMonth() + 1}/${e.getDate()}`;
 }
 
 export default function HabitsPage() {
@@ -142,8 +143,8 @@ export default function HabitsPage() {
       <GoalFilter value={goalFilter} onChange={setGoalFilter} />
 
       {habits.length > 0 && (
-        <div className="mb-6 rounded-2xl bg-surface p-4 ring-1 ring-line/70">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-6 rounded-2xl bg-surface px-3 py-2 ring-1 ring-line/70">
+          <div className="flex items-center justify-between gap-1">
             <Segmented<TrackRange>
               size="sm"
               value={range}
@@ -157,22 +158,22 @@ export default function HabitsPage() {
                 { value: "year", label: "연간" },
               ]}
             />
-            <div className="flex items-center gap-0.5">
-              <button type="button" aria-label="이전 기간" className={cx(btn.ghost, "px-1.5 py-1.5")} onClick={() => shift(-1)}>
+            <div className="flex min-w-0 items-center">
+              <button type="button" aria-label="이전 기간" className={cx(btn.ghost, "px-1 py-1.5")} onClick={() => shift(-1)}>
                 <IconChevronLeft width={18} height={18} />
               </button>
-              <span className="min-w-[7.5rem] text-center text-sm font-semibold">{periodLabel(range, start, end)}</span>
+              <span className="min-w-[3.25rem] text-center text-sm font-semibold whitespace-nowrap tabular-nums">{periodLabel(range, start, end)}</span>
               <button
                 type="button"
                 aria-label="다음 기간"
-                className={cx(btn.ghost, "px-1.5 py-1.5")}
+                className={cx(btn.ghost, "px-1 py-1.5")}
                 disabled={isCurrent}
                 onClick={() => shift(1)}
               >
                 <IconChevronRight width={18} height={18} className={cx(isCurrent && "opacity-30")} />
               </button>
               {!isCurrent && (
-                <button type="button" className={cx(btn.ghost, "px-2 py-1 text-xs text-accent")} onClick={() => setAnchor(today)}>
+                <button type="button" className={cx(btn.ghost, "px-1 py-1 text-xs whitespace-nowrap text-accent")} onClick={() => setAnchor(today)}>
                   오늘
                 </button>
               )}
