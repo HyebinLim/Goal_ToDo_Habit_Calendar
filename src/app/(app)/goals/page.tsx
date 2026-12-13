@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Goal, Item } from "@/lib/types";
 import { diffDays, formatKoreanDate, todayKey } from "@/lib/date";
-import { PREV_NAME, goalPeriod, itemsPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
+import { PREV_NAME, goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
 import { Delta, GoalReview, pct } from "@/components/GoalReview";
 import { useSettings } from "@/components/providers/SettingsProvider";
 import { nextOccurrence, recurrenceText, type DataIndex } from "@/lib/recurrence";
@@ -225,11 +225,17 @@ export default function GoalsPage() {
   const bounds = periodBounds(range, anchor, ws);
   const isCurrent = bounds.start <= today && today <= bounds.end;
   // Everything linked to a goal still in progress, this period vs. the one before.
-  const activeIds = new Set(data.goals.filter((g) => !isFinished(g)).map((g) => g.id));
-  const linked = data.items.filter((i) => i.goal_ids.some((g) => activeIds.has(g)));
-  const overall = itemsPeriod(linked, index, bounds.start, bounds.end, today);
+  // The average of each goal's own rate, so every goal weighs the same however many items it has.
+  const active = data.goals.filter((g) => !isFinished(g));
+  const average = (start: string, end: string) => {
+    const rates = active
+      .map((g) => goalPeriod(g.id, data.items, index, start, end, today).rate)
+      .filter((r): r is number => r !== null);
+    return { rate: rates.length ? rates.reduce((a, r) => a + r, 0) / rates.length : null, goals: rates.length };
+  };
+  const overall = average(bounds.start, bounds.end);
   const pb = periodBounds(range, shiftPeriod(range, anchor, ws, -1), ws);
-  const overallPrev = itemsPeriod(linked, index, pb.start, pb.end, today);
+  const overallPrev = average(pb.start, pb.end);
   // Finished goals sink to the bottom of the same list.
   const cards = data.goals
     .map((g, n) => ({ g, n, s: computeStats(g, data.items, index, today) }))
@@ -305,7 +311,7 @@ export default function GoalsPage() {
             <div className="min-w-0 flex-1">
               <ProgressBar value={overall.rate ?? 0} />
             </div>
-            {overall.scheduled > 0 && <span className="shrink-0 text-xs text-muted">{amountLabel(overall.amounts)}</span>}
+            {overall.goals > 0 && <span className="shrink-0 text-xs text-muted">목표 {overall.goals}개 평균</span>}
             <b className="shrink-0 text-right text-sm text-accent">{pct(overall.rate)}</b>
           </div>
           <div className="mt-1 flex items-center gap-1.5 text-[11.5px] text-muted">
