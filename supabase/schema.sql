@@ -200,6 +200,10 @@ create trigger items_updated_at before update on public.items
 -- grant these automatically). RLS below still limits rows to their owner.
 -- ---------------------------------------------------------------------
 grant usage on schema public to authenticated;
+-- The server (reminder push, calendar feed) uses the service role, which also needs grants.
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+alter default privileges in schema public grant all on tables to service_role;
 grant select, insert, update, delete
   on public.goals, public.items, public.completions, public.overrides
   to authenticated;

@@ -42,10 +42,10 @@ export function PushCheck() {
     const out: Line[] = [];
     out.push({
       ok: typeof Notification !== "undefined" && Notification.permission === "granted",
-      text: "이 기기 알림 권한",
+      text: "이 기기에서 알림 권한이 허용되지 않았어요",
     });
     const ep = await deviceEndpoint();
-    out.push({ ok: Boolean(ep), text: "이 기기 푸시 등록" });
+    out.push({ ok: Boolean(ep), text: "이 기기가 푸시에 등록되지 않았어요" });
     let r: Report = {};
     try {
       const res = await fetch(`/api/push/check${ep ? `?endpoint=${encodeURIComponent(ep)}` : ""}`, { redirect: "manual" });
@@ -62,21 +62,31 @@ export function PushCheck() {
         !c.cronSecret && "CRON_SECRET",
         !c.serviceKey && "SUPABASE_SERVICE_ROLE_KEY",
       ].filter(Boolean);
-      out.push({ ok: missing.length === 0, text: missing.length ? `Vercel 값 없음: ${missing.join(", ")}` : "Vercel 값 4개" });
+      out.push({ ok: missing.length === 0, text: missing.length ? `Vercel 값 없음: ${missing.join(", ")}` : "" });
     }
-    if (r.dbError) out.push({ ok: false, text: `데이터베이스: ${r.dbError}` });
-    if (r.devices !== undefined) {
-      out.push({ ok: r.thisDevice ?? r.devices > 0, text: `서버에 등록된 기기 ${r.devices}대${r.thisDevice === false ? " (이 기기 없음)" : ""}` });
+    if (r.dbError) {
+      // The rest can't be read without the database, so it would only repeat this.
+      out.push({ ok: false, text: `데이터베이스: ${r.dbError}` });
+    } else if (c?.serviceKey) {
+      if (r.devices !== undefined && !(r.thisDevice ?? r.devices > 0)) {
+        out.push({ ok: false, text: r.devices ? "서버에 이 기기가 등록되지 않았어요" : "서버에 등록된 기기가 없어요" });
+      }
+      const fresh = r.lastCron && Date.now() - new Date(r.lastCron).getTime() < 12 * 60_000;
+      if (!fresh) {
+        out.push({
+          ok: false,
+          text: r.lastCron ? `5분마다 확인 요청이 멈췄어요 (마지막 ${ago(r.lastCron)})` : "5분마다 확인 요청이 한 번도 오지 않았어요",
+        });
+      }
     }
-    if (c?.serviceKey) {
-      const fresh = r.lastCron && Date.now() - new Date(r.lastCron).getTime() < 5 * 60_000;
-      out.push({
-        ok: Boolean(fresh),
-        text: r.lastCron ? `1분마다 확인 요청: 마지막 ${ago(r.lastCron)}` : "1분마다 확인 요청: 한 번도 오지 않았어요",
-      });
-      out.push({ ok: null, text: r.lastSent ? `마지막으로 보낸 알림: ${ago(r.lastSent)}` : "서버에서 보낸 알림: 아직 없어요" });
+    const bad = out.filter((l) => l.ok === false);
+    if (!bad.length) {
+      const extra = [r.lastCron && `마지막 확인 ${ago(r.lastCron)}`, r.lastSent && `마지막 알림 ${ago(r.lastSent)}`].filter(Boolean);
+      setLines([{ ok: true, text: `모두 정상이에요${extra.length ? ` · ${extra.join(" · ")}` : ""}` }]);
+      setBusy(false);
+      return;
     }
-    setLines(out);
+    setLines(bad);
     setBusy(false);
   }
 
