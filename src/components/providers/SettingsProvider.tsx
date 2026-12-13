@@ -18,6 +18,8 @@ export interface Settings {
   notifications: boolean;
   showCompleted: boolean;
   tabs: TabConfig[];
+  /** Calendar: show 02:00–05:00 (hidden by default). */
+  showNight: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -29,6 +31,7 @@ const DEFAULTS: Settings = {
   notifications: true,
   showCompleted: true,
   tabs: DEFAULT_TABS,
+  showNight: false,
 };
 
 const KEY = "gthc:settings";

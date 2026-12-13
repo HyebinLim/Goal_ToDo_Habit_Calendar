@@ -254,6 +254,8 @@ function toReal(day: string, tm: number): { date: string; min: number } {
 }
 /** Label for timeline minutes. */
 const tmTime = (tm: number) => minutesToTime((tm + DAY_START) % (24 * 60));
+/** 02:00–05:00 is hidden unless 설정 → "새벽 시간 보기" is on. */
+const NIGHT_HIDDEN = 3 * 60;
 
 const snap = (m: number) => Math.round(m / SNAP) * SNAP;
 const clampMin = (m: number) => Math.max(0, Math.min(24 * 60, m));
@@ -270,6 +272,10 @@ function TimeGrid({
   onOpenDay: (d: string) => void;
 }) {
   const { setDone, saveItem, postpone } = useData();
+  const { settings } = useSettings();
+  // Timeline minutes at the top edge (02:00, or 05:00 with the small hours hidden).
+  const top0 = settings.showNight ? 0 : NIGHT_HIDDEN;
+  const px = (tm: number) => ((tm - top0) / 60) * HOUR;
   const { openItem } = useEditor();
   const colorOf = useColor();
   const today = todayKey();
@@ -287,8 +293,8 @@ function TimeGrid({
     const el = scrollRef.current;
     const m = nowMinutes();
     const tm = m >= DAY_START ? m - DAY_START : m + 24 * 60 - DAY_START;
-    if (el) el.scrollTop = Math.max(0, (Math.min(tm / 60, 15) - 1.5) * HOUR);
-  }, []);
+    if (el) el.scrollTop = Math.max(0, ((Math.min(tm, 15 * 60) - top0) / 60 - 1.5) * HOUR);
+  }, [top0]);
 
   const startOf = (o: Occurrence) => timeToMinutes(o.item.start_time) ?? -1;
   const perDay = days.map((d) => ({
@@ -309,7 +315,7 @@ function TimeGrid({
 
   const yToMin = (el: HTMLElement, clientY: number) => {
     const rect = el.getBoundingClientRect();
-    return clampMin(((clientY - rect.top) / HOUR) * 60);
+    return Math.max(top0, clampMin(((clientY - rect.top) / HOUR) * 60 + top0));
   };
 
   const defaultKind = filter === "habit" ? "habit" : "todo";
@@ -382,7 +388,7 @@ function TimeGrid({
     el.setPointerCapture(e.pointerId);
     // Where in the block it was grabbed, so the block doesn't jump to the finger.
     const column = el.closest<HTMLElement>("[data-day]");
-    const grab = column ? ((y0 - column.getBoundingClientRect().top) / HOUR) * 60 - p.start : 0;
+    const grab = column ? ((y0 - column.getBoundingClientRect().top) / HOUR) * 60 + top0 - p.start : 0;
     let last = { x: x0, y: y0 };
 
     const timer = window.setTimeout(() => {
@@ -403,8 +409,8 @@ function TimeGrid({
         .find((n): n is HTMLElement => n instanceof HTMLElement && Boolean(n.dataset.day));
       const ref = col ?? column;
       if (!ref) return;
-      const m = ((last.y - ref.getBoundingClientRect().top) / HOUR) * 60 - grab;
-      const s = Math.max(0, Math.min(24 * 60 - dur, snap(m)));
+      const m = ((last.y - ref.getBoundingClientRect().top) / HOUR) * 60 + top0 - grab;
+      const s = Math.max(top0, Math.min(24 * 60 - dur, snap(m)));
       cur = { day: col?.dataset.day ?? cur.day, start: s, end: s + dur };
       setDrag({ key, ...cur });
     };
@@ -517,13 +523,13 @@ function TimeGrid({
 
       {/* Timeline */}
       <div ref={scrollRef} className="relative max-h-[calc(100dvh-200px)] min-h-[360px] overflow-y-auto md:max-h-[calc(100dvh-260px)]">
-        <div className="relative flex" style={{ height: HOUR * 24 }}>
+        <div className="relative flex" style={{ height: px(24 * 60) }}>
           {/* Hour gutter */}
           <div className="relative w-11 shrink-0">
-            {Array.from({ length: 24 }, (_, h) => (
-              <div key={h} className="absolute right-1.5 -translate-y-1/2 text-[10px] text-muted" style={{ top: h * HOUR }}>
+            {Array.from({ length: 24 - top0 / 60 }, (_, i) => i + top0 / 60).map((h) => (
+              <div key={h} className="absolute right-1.5 -translate-y-1/2 text-[10px] text-muted" style={{ top: px(h * 60) }}>
                 {(() => {
-                  if (h === 0) return "";
+                  if (h * 60 === top0) return "";
                   const r = (h + DAY_START / 60) % 24; // real hour at this line
                   return `${r < 12 ? "오전" : "오후"} ${r % 12 === 0 ? 12 : r % 12}`;
                 })()}
@@ -550,7 +556,7 @@ function TimeGrid({
               {selection?.day === day && (
                 <div
                   className="pointer-events-none absolute inset-x-1 z-10 rounded-lg border-2 border-dashed border-accent bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent"
-                  style={{ top: (selection.a / 60) * HOUR, height: ((selection.b - selection.a) / 60) * HOUR }}
+                  style={{ top: px(selection.a), height: ((selection.b - selection.a) / 60) * HOUR }}
                 >
                   {tmTime(selection.a)} ~ {tmTime(selection.b)}
                 </div>
@@ -569,8 +575,10 @@ function TimeGrid({
                 const key = `${p.occ.item.id}|${p.occ.origin}`;
                 const active = drag?.key === key ? drag : null;
                 if (active && active.day !== day) return null; // shown in the column it's dragged to
-                const start = active ? active.start : p.start;
+                const realStart = active ? active.start : p.start;
                 const end = active ? active.end : p.end;
+                if (end <= top0) return null; // entirely in the hidden small hours
+                const start = Math.max(realStart, top0);
                 const color = colorOf(p.occ);
                 const height = Math.max(((end - start) / 60) * HOUR, 20);
                 const compact = height < 30;
@@ -586,7 +594,7 @@ function TimeGrid({
                       faded ? "text-muted saturate-[.35]" : "text-white",
                     )}
                     style={{
-                      top: (start / 60) * HOUR + 0.5,
+                      top: px(start) + 0.5,
                       height: height - 1,
                       left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
                       width: `calc(${100 / p.cols}% - 4px)`,
@@ -618,7 +626,7 @@ function TimeGrid({
                         </div>
                         {!compact && (
                           <div className={cx("truncate text-[10px] leading-tight", faded ? "text-muted" : "text-white/85")}>
-                            {formatTimeRange(tmTime(start), end - start >= 24 * 60 ? tmTime(end - 1) : tmTime(end))}
+                            {formatTimeRange(tmTime(realStart), end >= 24 * 60 ? tmTime(end - 1) : tmTime(end))}
                           </div>
                         )}
                       </div>
@@ -628,8 +636,8 @@ function TimeGrid({
               })}
 
               {/* Now line */}
-              {day === nowCol && (
-                <div className="pointer-events-none absolute inset-x-0 z-20" style={{ top: (nowTm / 60) * HOUR }}>
+              {day === nowCol && nowTm >= top0 && (
+                <div className="pointer-events-none absolute inset-x-0 z-20" style={{ top: px(nowTm) }}>
                   <div className="relative h-0.5 bg-red-500">
                     <span className="absolute -top-[4px] -left-[5px] h-2.5 w-2.5 rounded-full bg-red-500" />
                   </div>
