@@ -28,7 +28,7 @@ import {
 import { CheckCircle, KIND_COLOR, Segmented, btn, cx } from "@/components/ui";
 import { IconChevronLeft, IconChevronRight } from "@/components/icons";
 
-const HOUR = 52; // px per hour
+const HOUR = 35; // px per hour
 const SNAP = 15; // minutes
 const DEFAULT_DURATION = 30;
 
@@ -36,6 +36,8 @@ type Getter = (date: string) => Occurrence[];
 
 /** Hold this long on an empty slot to create an item there, or on a block to move it. */
 const LONG_PRESS_MS = 450;
+/** While dragging a block this close (px) to the timeline's top / bottom edge, it scrolls. */
+const EDGE_PX = 48;
 /** A horizontal flick at least this long and this quick changes the period. */
 const SWIPE_MIN_PX = 60;
 const SWIPE_MAX_MS = 400;
@@ -348,6 +350,10 @@ function TimeGrid({
     let ended = false;
     let cur = { day: fromDay, start: p.start, end: p.end };
     el.setPointerCapture(e.pointerId);
+    // Where in the block it was grabbed, so the block doesn't jump to the finger.
+    const column = el.closest<HTMLElement>("[data-day]");
+    const grab = column ? ((y0 - column.getBoundingClientRect().top) / HOUR) * 60 - p.start : 0;
+    let last = { x: x0, y: y0 };
 
     const timer = window.setTimeout(() => {
       held = true;
@@ -360,11 +366,33 @@ function TimeGrid({
     };
     window.addEventListener("touchmove", noScroll, { passive: false });
 
-    const dayAt = (cx: number, cy: number) => {
+    // Block position from the finger's place in the (possibly scrolled) timeline.
+    const place = () => {
       const col = document
-        .elementsFromPoint(cx, cy)
+        .elementsFromPoint(last.x, last.y)
         .find((n): n is HTMLElement => n instanceof HTMLElement && Boolean(n.dataset.day));
-      return col?.dataset.day ?? cur.day;
+      const ref = col ?? column;
+      if (!ref) return;
+      const m = ((last.y - ref.getBoundingClientRect().top) / HOUR) * 60 - grab;
+      const s = Math.max(0, Math.min(24 * 60 - dur, snap(m)));
+      cur = { day: col?.dataset.day ?? cur.day, start: s, end: s + dur };
+      setDrag({ key, ...cur });
+    };
+    // Near the top / bottom edge of the timeline, scroll it so hidden hours can be reached.
+    let raf = 0;
+    const autoScroll = () => {
+      raf = 0;
+      const box = scrollRef.current;
+      if (ended || !moved || !box) return;
+      const r = box.getBoundingClientRect();
+      const top = last.y - r.top;
+      const bottom = r.bottom - last.y;
+      const v = top < EDGE_PX ? -Math.ceil((EDGE_PX - top) / 4) : bottom < EDGE_PX ? Math.ceil((EDGE_PX - bottom) / 4) : 0;
+      if (!v) return;
+      const before = box.scrollTop;
+      box.scrollTop += v;
+      if (box.scrollTop !== before) place();
+      raf = requestAnimationFrame(autoScroll);
     };
     const onMove = (ev: PointerEvent) => {
       if (ended) return;
@@ -377,14 +405,15 @@ function TimeGrid({
       }
       if (!moved && Math.hypot(dx, dy) <= MOVE_TOLERANCE) return;
       moved = true;
-      const s = Math.max(0, Math.min(24 * 60 - dur, p.start + snap((dy / HOUR) * 60)));
-      cur = { day: dayAt(ev.clientX, ev.clientY), start: s, end: s + dur };
-      setDrag({ key, ...cur });
+      last = { x: ev.clientX, y: ev.clientY };
+      place();
+      if (!raf) raf = requestAnimationFrame(autoScroll);
     };
     const finish = (commit: boolean) => {
       if (ended) return;
       ended = true;
       window.clearTimeout(timer);
+      if (raf) cancelAnimationFrame(raf);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
@@ -505,24 +534,24 @@ function TimeGrid({
                 const end = active ? active.end : p.end;
                 const color = colorOf(p.occ);
                 const height = Math.max(((end - start) / 60) * HOUR, 20);
-                const compact = height < 40;
+                const compact = height < 30;
                 // Solid until handled; done / failed blocks fade to a pale, desaturated tint.
                 const faded = p.occ.done || p.occ.failed;
                 return (
                   <div
                     key={key}
                     className={cx(
-                      "group absolute z-20 overflow-hidden rounded-lg border-l-[3px] px-1.5 py-1 text-left shadow-sm transition-shadow hover:shadow-md",
-                      active && "z-30 opacity-90 shadow-lg ring-2 ring-accent",
+                      // Flat, Google Calendar-like: solid fill, small radius, no shadow or edge.
+                      "absolute z-20 overflow-hidden rounded-[4px] px-1.5 py-0.5 text-left",
+                      active && "z-30 opacity-80 ring-2 ring-fg/60",
                       faded ? "text-muted saturate-[.35]" : "text-white",
                     )}
                     style={{
-                      top: (start / 60) * HOUR + 1,
-                      height: height - 2,
+                      top: (start / 60) * HOUR + 0.5,
+                      height: height - 1,
                       left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
                       width: `calc(${100 / p.cols}% - 4px)`,
                       background: faded ? `color-mix(in srgb, ${color} 14%, var(--surface))` : color,
-                      borderColor: faded ? `color-mix(in srgb, ${color} 45%, var(--surface))` : `color-mix(in srgb, ${color} 70%, #000)`,
                       cursor: "pointer",
                       WebkitTouchCallout: "none",
                     }}
