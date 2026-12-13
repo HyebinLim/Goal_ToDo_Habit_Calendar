@@ -68,7 +68,32 @@ alter table public.items add constraint items_target_count_check check (target_c
 -- Undated todos ("언젠가"): date then holds the day it got done.
 alter table public.items add column if not exists no_date boolean not null default false;
 -- 세부 할 일: [{ id, title, done }] where done is the date it was ticked for.
-alter table public.items add column if not exists subtasks jsonb not null default '[]'::jsonb;
+-- 세부 할 일: a todo can belong to a parent todo (deleted with it).
+alter table public.items add column if not exists parent_id uuid references public.items (id) on delete cascade;
+create index if not exists items_parent_idx on public.items (parent_id);
+-- Earlier checklist steps (subtasks jsonb) become real child todos, once.
+do $$
+declare p record; st jsonb; new_id uuid;
+begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'items' and column_name = 'subtasks') then
+    for p in execute 'select id, user_id, goal_ids, goal_id, date, no_date, subtasks from public.items
+                      where jsonb_typeof(subtasks) = ''array'' and jsonb_array_length(subtasks) > 0' loop
+      for st in select * from jsonb_array_elements(p.subtasks) loop
+        continue when coalesce(btrim(st->>'title'), '') = '';
+        insert into public.items (user_id, kind, title, goal_ids, goal_id, date, no_date, parent_id)
+        values (p.user_id, 'todo', left(btrim(st->>'title'), 300), p.goal_ids, p.goal_id,
+                coalesce((st->>'done')::date, p.date), p.no_date and st->>'done' is null, p.id)
+        returning id into new_id;
+        if st->>'done' is not null then
+          insert into public.completions (user_id, item_id, date, status)
+          values (p.user_id, new_id, (st->>'done')::date, 'done') on conflict do nothing;
+        end if;
+      end loop;
+    end loop;
+    alter table public.items drop column subtasks;
+  end if;
+end $$;
 -- Time targets ("주에 6시간"): count / hour / minute; null = check-ins. Time is logged in minutes.
 alter table public.items add column if not exists target_unit text
   check (target_unit in ('count', 'hour', 'minute'));

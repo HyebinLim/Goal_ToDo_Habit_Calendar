@@ -39,7 +39,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/calendar/[to
       target_period: i.target_period && i.target_period !== "day" ? i.target_period : null,
       target_unit: i.target_unit === "hour" || i.target_unit === "minute" ? i.target_unit : null,
       no_date: Boolean(i.no_date),
-      subtasks: [],
+      parent_id: (i.parent_id as string | null) ?? null,
       priority: null,
       recur_month_mode: i.recur_month_mode ?? null,
       start_time: normTime(i.start_time),

@@ -42,7 +42,8 @@ export interface Item {
   goal_id: string | null;
   date: string; // YYYY-MM-DD (due date, or start date for recurring)
   /** Checklist inside a todo (세부 할 일). */
-  subtasks: Subtask[];
+  /** 세부 할 일: the parent todo this one belongs to (goals follow the parent). */
+  parent_id: string | null;
   /** One-off todo with no due date ("언젠가"). `date` then holds the day it was completed (or created). */
   no_date: boolean;
   recurrence: Recurrence;
@@ -95,16 +96,6 @@ export interface Occurrence {
   failed: boolean;
   /** Check-ins so far (0 … target). */
   count: number;
-}
-
-/**
- * One step of a todo. `done` is the date it was ticked for: one-off todos treat any date as
- * ticked, repeating ones only the occurrence on that date (so each occurrence starts fresh).
- */
-export interface Subtask {
-  id: string;
-  title: string;
-  done: string | null;
 }
 
 export type ReviewPeriod = "week" | "month" | "year";

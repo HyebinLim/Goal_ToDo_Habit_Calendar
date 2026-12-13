@@ -14,7 +14,7 @@ import type { AppData, CompletionStatus, Goal, Item, Occurrence, Review } from "
 import { LocalRepo, SupabaseRepo, withGoals, type Repo } from "@/lib/repo";
 import { todayKey } from "@/lib/date";
 import { getSupabase } from "@/lib/supabase/client";
-import { buildIndex, dayCap, dayCountOf, defaultStep, occurrencesOn, subtaskDone, targetOf, type DataIndex } from "@/lib/recurrence";
+import { buildIndex, dayCap, dayCountOf, defaultStep, occurrencesOn, targetOf, type DataIndex } from "@/lib/recurrence";
 import { useToast } from "./ToastProvider";
 import { useSettings } from "./SettingsProvider";
 
@@ -51,8 +51,6 @@ interface DataCtx {
   setStatus: (itemId: string, date: string, status: CompletionStatus | null) => Promise<void>;
   /** Move one occurrence (or a one-off item) to another date. */
   postpone: (occ: Pick<Occurrence, "item" | "date" | "origin">, toDate: string) => Promise<void>;
-  /** Tick / untick one checklist step; ticking the last one completes the todo, unticking reopens it. */
-  toggleSubtask: (itemId: string, subId: string, date: string) => Promise<void>;
   /** Save a weekly / monthly / yearly review (both texts empty removes it). */
   saveReview: (r: Review) => Promise<void>;
   reload: () => Promise<void>;
@@ -229,16 +227,25 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   );
 
   const saveItem = useCallback(
-    (item: Item) =>
-      run(
+    (input: Item) => {
+      const items = dataRef.current.items;
+      // 세부 할 일 take their goals from the parent todo; a parent's goals flow down to them.
+      const parent = input.parent_id ? items.find((i) => i.id === input.parent_id) : undefined;
+      const item = parent ? { ...input, ...withGoals(parent.goal_ids) } : input;
+      const same = (a: string[], b: string[]) => a.length === b.length && a.every((g, k) => g === b[k]);
+      const kids = items
+        .filter((i) => i.parent_id === item.id && !same(i.goal_ids, item.goal_ids))
+        .map((i) => ({ ...i, ...withGoals(item.goal_ids) }));
+      const all = [item, ...kids];
+      const ids = new Set(all.map((i) => i.id));
+      return run(
         (d) => ({
           ...d,
-          items: d.items.some((i) => i.id === item.id)
-            ? d.items.map((i) => (i.id === item.id ? item : i))
-            : [...d.items, item],
+          items: [...d.items.filter((i) => !ids.has(i.id)), ...all],
         }),
-        (r) => r.upsertItem(item),
-      ),
+        (r) => (kids.length ? r.upsertItems(all) : r.upsertItem(item)),
+      );
+    },
     [run],
   );
 
@@ -272,12 +279,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const removeItem = useCallback(
     (id: string) =>
       run(
-        (d) => ({
-          ...d,
-          items: d.items.filter((i) => i.id !== id),
-          completions: d.completions.filter((c) => c.item_id !== id),
-          overrides: d.overrides.filter((o) => o.item_id !== id),
-        }),
+        (d) => {
+          const gone = new Set([id, ...d.items.filter((i) => i.parent_id === id).map((i) => i.id)]);
+          return {
+            ...d,
+            items: d.items.filter((i) => !gone.has(i.id)),
+            completions: d.completions.filter((c) => !gone.has(c.item_id)),
+            overrides: d.overrides.filter((o) => !gone.has(o.item_id)),
+          };
+        },
         (r) => r.deleteItem(id),
       ),
     [run],
@@ -295,32 +305,56 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [saveItem],
   );
 
-  const setStatus = useCallback(
-    async (itemId: string, at: string, status: CompletionStatus | null) => {
+  /** Raw completion write for one item (no parent bookkeeping). */
+  const putStatus = useCallback(
+    async (itemId: string, at: string, status: CompletionStatus | null, count?: number | null) => {
       const date = await undatedDay(itemId, at, status);
-      return run(
+      await run(
         (d) => {
           const rest = d.completions.filter((c) => !(c.item_id === itemId && c.date === date));
-          return { ...d, completions: status ? [...rest, { item_id: itemId, date, status }] : rest };
+          const row = count === undefined ? { item_id: itemId, date, status: status! } : { item_id: itemId, date, status: status!, count };
+          return { ...d, completions: status ? [...rest, row] : rest };
         },
-        (r) => r.setCompletion(itemId, date, status),
+        (r) => (count === undefined ? r.setCompletion(itemId, date, status) : r.setCompletion(itemId, date, status, count)),
       );
     },
     [run, undatedDay],
   );
 
+  /**
+   * Finishing the last one-off 세부 할 일 completes its (one-off) parent; reopening one reopens it.
+   */
+  const syncParent = useCallback(
+    async (childId: string) => {
+      const d = dataRef.current;
+      const child = d.items.find((i) => i.id === childId);
+      const parent = child?.parent_id ? d.items.find((i) => i.id === child.parent_id) : undefined;
+      if (!child || !parent || parent.recurrence !== "none" || child.recurrence !== "none") return;
+      const idx = buildIndex(d, weekStartRef.current);
+      const kids = d.items.filter((i) => i.parent_id === parent.id && i.recurrence === "none");
+      const allDone = kids.every((k) => idx.done.has(`${k.id}|${k.date}`));
+      const parentDone = idx.done.has(`${parent.id}|${parent.date}`);
+      const childDone = idx.done.has(`${child.id}|${child.date}`);
+      if (allDone && !parentDone) await putStatus(parent.id, parent.date, "done");
+      else if (!childDone && parentDone) await putStatus(parent.id, parent.date, null);
+    },
+    [putStatus],
+  );
+
+  const setStatus = useCallback(
+    async (itemId: string, at: string, status: CompletionStatus | null) => {
+      await putStatus(itemId, at, status);
+      await syncParent(itemId);
+    },
+    [putStatus, syncParent],
+  );
+
   const writeCompletion = useCallback(
     async (itemId: string, at: string, status: CompletionStatus | null, count: number | null) => {
-      const date = await undatedDay(itemId, at, status);
-      return run(
-        (d) => {
-          const rest = d.completions.filter((c) => !(c.item_id === itemId && c.date === date));
-          return { ...d, completions: status ? [...rest, { item_id: itemId, date, status, count }] : rest };
-        },
-        (r) => r.setCompletion(itemId, date, status, count),
-      );
+      await putStatus(itemId, at, status, count);
+      await syncParent(itemId);
     },
-    [run, undatedDay],
+    [putStatus, syncParent],
   );
 
   const setCount = useCallback(
@@ -340,22 +374,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       return setCount(itemId, date, dayCountOf(buildIndex(d, weekStartRef.current), item, date) + defaultStep(item));
     },
     [writeCompletion, setCount],
-  );
-
-  const toggleSubtask = useCallback(
-    async (itemId: string, subId: string, date: string) => {
-      const item = dataRef.current.items.find((i) => i.id === itemId);
-      if (!item) return;
-      const subtasks = item.subtasks.map((s) =>
-        s.id === subId ? { ...s, done: subtaskDone(item, s, date) ? null : date } : s,
-      );
-      await saveItem({ ...item, subtasks });
-      const allDone = subtasks.every((s) => subtaskDone(item, s, date));
-      const doneNow = buildIndex(dataRef.current, weekStartRef.current).done.has(`${itemId}|${date}`);
-      if (allDone && !doneNow) await setStatus(itemId, date, "done");
-      else if (!allDone && doneNow) await setStatus(itemId, date, null);
-    },
-    [saveItem, setStatus],
   );
 
   const saveReview = useCallback(
@@ -444,7 +462,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setCount,
       checkIn,
       postpone,
-      toggleSubtask,
       saveReview,
       reload,
       signOut,
@@ -466,7 +483,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setCount,
       checkIn,
       postpone,
-      toggleSubtask,
       saveReview,
       reload,
       signOut,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Item, ItemKind, MonthMode, Recurrence, Subtask, TargetPeriod, TargetUnit } from "@/lib/types";
+import type { Item, ItemKind, MonthMode, Recurrence, TargetPeriod, TargetUnit } from "@/lib/types";
 import {
   addDays,
   dayOfWeek,
@@ -22,6 +22,9 @@ import {
   nthOfMonth,
 } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
+import { useEditor } from "./providers/EditorProvider";
+import { withGoals } from "@/lib/repo";
+import type { DataIndex } from "@/lib/recurrence";
 import { useToast } from "./providers/ToastProvider";
 import { GoalMultiSelect } from "./GoalMultiSelect";
 import { PRIORITIES, PRIORITY_ORDER } from "@/lib/priority";
@@ -63,7 +66,7 @@ function modernize(item: Item): Item {
 
 /** Fills fields older saved items may lack. */
 function withDefaults(item: Item): Item {
-  return { ...item, target_unit: item.target_unit ?? null, no_date: Boolean(item.no_date), subtasks: item.subtasks ?? [] };
+  return { ...item, target_unit: item.target_unit ?? null, no_date: Boolean(item.no_date), parent_id: item.parent_id ?? null };
 }
 
 const AMOUNT_UNITS: Record<TargetUnit, string> = { count: "번", hour: "시간", minute: "분" };
@@ -85,6 +88,7 @@ export function ItemModal({
   onClose: () => void;
 }) {
   const { data, saveItem, removeItem, postpone, index } = useData();
+  const { openItem } = useEditor();
   const toast = useToast();
   const editing = request.item;
   const today = todayKey();
@@ -108,7 +112,7 @@ export function ItemModal({
       target_period: null,
       target_unit: null,
       no_date: false,
-      subtasks: [],
+      parent_id: null,
       priority: null,
       end_date: null,
       start_time: null,
@@ -120,6 +124,10 @@ export function ItemModal({
   }, [editing, request.defaults, today]);
 
   const [form, setForm] = useState<Item>(init);
+  // 세부 할 일 added before this todo is saved; they're saved right after it.
+  const [drafts, setDrafts] = useState<Item[]>([]);
+  const parent = form.parent_id ? data.items.find((i) => i.id === form.parent_id) : undefined;
+  const children = [...data.items.filter((i) => i.parent_id === form.id), ...drafts];
   const [recurrenceTouched, setRecurrenceTouched] = useState(Boolean(editing));
   const [timeOn, setTimeOn] = useState(Boolean(init.start_time));
   const [countOn, setCountOn] = useState(Boolean(init.target_count && (init.target_count > 1 || init.target_period || init.target_unit)));
@@ -208,6 +216,13 @@ export function ItemModal({
 
   async function handleSave() {
     if (!canSave) return;
+    const item = buildItem();
+    onClose();
+    await persist(item);
+    toast({ kind: "info", title: editing ? "수정했어요" : "추가했어요", body: item.title });
+  }
+
+  function buildItem(): Item {
     const item: Item = {
       ...form,
       title: form.title.trim(),
@@ -221,10 +236,7 @@ export function ItemModal({
       target_unit: countOn && unit !== "count" ? unit : null,
       // Habits are built by steady repetition, so urgency doesn't apply: priority is for todos only.
       priority: form.kind === "todo" ? form.priority : null,
-      subtasks:
-        form.kind === "todo"
-          ? form.subtasks.map((x) => ({ ...x, title: x.title.trim() })).filter((x) => x.title)
-          : [],
+      parent_id: form.kind === "todo" ? form.parent_id : null,
       goal_ids: form.goal_ids.filter((g) => data.goals.some((x) => x.id === g)),
       goal_id: form.goal_ids.find((g) => data.goals.some((x) => x.id === g)) ?? null,
       end_date: form.recurrence !== "none" && endDateOn ? form.end_date : null,
@@ -239,14 +251,31 @@ export function ItemModal({
       // Undated todos have no time span or reminders (nothing to land on).
       Object.assign(item, { start_time: null, end_time: null, reminder_time: null, reminder_times: [] });
     }
-    onClose();
+    return item;
+  }
+
+  /** Saves this todo, then any 세부 할 일 typed in before it existed. */
+  async function persist(item: Item) {
     await saveItem(item);
-    toast({ kind: "info", title: editing ? "수정했어요" : "추가했어요", body: item.title });
+    for (const k of drafts) await saveItem({ ...k, ...withGoals(item.goal_ids), parent_id: item.id });
+    setDrafts([]);
+  }
+
+  /** Opening a 세부 할 일 replaces this editor, so this todo is saved first. */
+  async function openChild(child: Item) {
+    if (!canSave) {
+      toast({ kind: "info", title: "먼저 할 일 이름을 입력해 주세요" });
+      return;
+    }
+    const item = buildItem();
+    await persist(item);
+    openItem({ item: { ...child, ...withGoals(item.goal_ids), parent_id: item.id } });
   }
 
   async function handleDelete() {
     if (!editing) return;
-    if (!window.confirm(`'${editing.title}'을(를) 삭제할까요?`)) return;
+    const kids = data.items.filter((i) => i.parent_id === editing.id).length;
+    if (!window.confirm(`'${editing.title}'을(를) 삭제할까요?${kids ? `\n세부 할 일 ${kids}개도 함께 삭제돼요.` : ""}`)) return;
     onClose();
     await removeItem(editing.id);
     toast({ kind: "info", title: "삭제했어요" });
@@ -301,7 +330,19 @@ export function ItemModal({
           void handleSave();
         }}
       >
-        {!editing && (
+        {parent && (
+          <button
+            type="button"
+            onClick={() => openItem({ item: parent })}
+            className="flex w-full items-center gap-1.5 rounded-xl bg-surface-2 px-3 py-2 text-left text-[13px] text-muted"
+          >
+            <span className="shrink-0">상위 할 일</span>
+            <span className="min-w-0 truncate font-semibold text-fg">{parent.title}</span>
+            <IconArrowRight width={13} height={13} className="ml-auto shrink-0" />
+          </button>
+        )}
+
+        {!editing && !parent && (
           <Segmented
             className="w-full"
             value={form.kind}
@@ -329,7 +370,14 @@ export function ItemModal({
         />
 
         <Field label="목표">
-          {data.goals.some((g) => !g.archived || form.goal_ids.includes(g.id)) ? (
+          {parent ? (
+            <p className="text-[13px] text-muted">
+              {form.goal_ids.length
+                ? `${form.goal_ids.map((g) => data.goals.find((x) => x.id === g)?.title).filter(Boolean).join(", ")} · `
+                : ""}
+              상위 할 일의 목표를 따라가요
+            </p>
+          ) : data.goals.some((g) => !g.archived || form.goal_ids.includes(g.id)) ? (
             <GoalMultiSelect
               goals={data.goals.filter((g) => !g.archived || form.goal_ids.includes(g.id))}
               value={form.goal_ids}
@@ -807,7 +855,47 @@ export function ItemModal({
           </div>
         )}
 
-        {form.kind === "todo" && <SubtaskEditor value={form.subtasks} onChange={(v) => set("subtasks", v)} />}
+        {form.kind === "todo" && !parent && (
+          <ChildList
+            items={children}
+            index={index}
+            onAdd={(title) =>
+              setDrafts((d) => [
+                ...d,
+                {
+                  ...init,
+                  id: crypto.randomUUID(),
+                  kind: "todo",
+                  title,
+                  note: null,
+                  date: form.no_date ? today : form.date,
+                  no_date: form.no_date,
+                  recurrence: "none",
+                  recur_days: [],
+                  recur_interval: null,
+                  recur_month_mode: null,
+                  target_count: null,
+                  target_period: null,
+                  target_unit: null,
+                  priority: null,
+                  end_date: null,
+                  start_time: null,
+                  end_time: null,
+                  reminder_time: null,
+                  reminder_times: [],
+                  ...withGoals(form.goal_ids),
+                  parent_id: form.id,
+                },
+              ])
+            }
+            onOpen={(c) => void openChild(c)}
+            onRemove={async (c) => {
+              if (drafts.some((d) => d.id === c.id)) return setDrafts((d) => d.filter((x) => x.id !== c.id));
+              if (!window.confirm(`'${c.title}'을(를) 삭제할까요?`)) return;
+              await removeItem(c.id);
+            }}
+          />
+        )}
 
         <Field label="메모">
           <textarea
@@ -824,36 +912,63 @@ export function ItemModal({
   );
 }
 
-function SubtaskEditor({ value, onChange }: { value: Subtask[]; onChange: (v: Subtask[]) => void }) {
+function ChildList({
+  items,
+  index,
+  onAdd,
+  onOpen,
+  onRemove,
+}: {
+  items: Item[];
+  index: DataIndex;
+  onAdd: (title: string) => void;
+  onOpen: (item: Item) => void;
+  onRemove: (item: Item) => void;
+}) {
   const [draft, setDraft] = useState("");
   const add = () => {
-    const title = draft.trim();
+    const title = draft.trim().slice(0, 300);
     if (!title) return;
-    onChange([...value, { id: crypto.randomUUID(), title: title.slice(0, 200), done: null }]);
+    onAdd(title);
     setDraft("");
   };
   return (
     <Field label="세부 할 일">
-      <div className="space-y-1.5">
-        {value.map((s) => (
-          <div key={s.id} className="flex items-center gap-1.5">
-            <input
-              className={cx(inputCls, "py-2")}
-              value={s.title}
-              aria-label="세부 할 일 이름"
-              onChange={(e) => onChange(value.map((x) => (x.id === s.id ? { ...x, title: e.target.value } : x)))}
-            />
-            <button
-              type="button"
-              aria-label={`${s.title} 삭제`}
-              onClick={() => onChange(value.filter((x) => x.id !== s.id))}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2"
-            >
-              <IconX width={14} height={14} />
-            </button>
-          </div>
-        ))}
-        <div className="flex items-center gap-1.5">
+      <div className="space-y-1">
+        {items.map((c) => {
+          const done = c.recurrence === "none" && index.done.has(`${c.id}|${c.date}`);
+          return (
+            <div key={c.id} className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onOpen(c)}
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-left"
+              >
+                <span
+                  className="grid h-4 w-4 shrink-0 place-items-center rounded-full"
+                  style={done ? { background: "var(--accent)" } : { boxShadow: "inset 0 0 0 1.5px var(--color-line)" }}
+                >
+                  {done && <IconCheck width={10} height={10} strokeWidth={3.5} className="text-white" />}
+                </span>
+                <span className={cx("min-w-0 truncate text-[14px]", done && "text-muted line-through")}>{c.title}</span>
+                <span className="ml-auto shrink-0 text-[11.5px] text-muted">
+                  {c.no_date ? "날짜 없음" : relativeLabel(c.date)}
+                  {c.start_time ? ` · ${c.start_time}` : ""}
+                </span>
+                <IconArrowRight width={12} height={12} className="shrink-0 text-muted" />
+              </button>
+              <button
+                type="button"
+                aria-label={`${c.title} 삭제`}
+                onClick={() => onRemove(c)}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2"
+              >
+                <IconX width={14} height={14} />
+              </button>
+            </div>
+          );
+        })}
+        <div className="flex items-center gap-1">
           <input
             className={cx(inputCls, "py-2")}
             placeholder="세부 할 일 추가"

@@ -4,7 +4,7 @@ import { PRIORITIES } from "@/lib/priority";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "@/lib/types";
 import { addDays, formatTimeRange, relativeLabel, todayKey } from "@/lib/date";
-import { countOf, dayCountOf, formatProgress, isPeriodTarget, isTimeTarget, periodNowLabel, recurrenceText, subtaskDone, targetOf } from "@/lib/recurrence";
+import { countOf, dayCountOf, formatProgress, isPeriodTarget, isTimeTarget, periodNowLabel, recurrenceText, targetOf } from "@/lib/recurrence";
 import { TimeLogSheet } from "@/components/TimeLogSheet";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
@@ -41,9 +41,13 @@ export function ItemRow({
   streak,
   overdue,
 }: ItemRowProps) {
-  const { goalsById, setDone, setStatus, setCount, checkIn, postpone, removeItem, toggleSubtask, index } = useData();
-  const subs = item.kind === "todo" ? item.subtasks : [];
-  const subsDone = subs.filter((s) => subtaskDone(item, s, date)).length;
+  const { data, goalsById, setDone, setStatus, setCount, checkIn, postpone, removeItem, index } = useData();
+  const subs = item.kind === "todo" ? data.items.filter((i) => i.parent_id === item.id) : [];
+  // A one-off 세부 할 일 counts on its own date; a repeating one on this row's date.
+  const subDate = (s: Item) => (s.recurrence === "none" ? s.date : date);
+  const subIsDone = (s: Item) => index.done.has(`${s.id}|${subDate(s)}`);
+  const subsDone = subs.filter(subIsDone).length;
+  const parentItem = item.parent_id ? data.items.find((i) => i.id === item.parent_id) : undefined;
   const [subsOpen, setSubsOpen] = useState(false);
   const failed = !done && index.failed.has(`${item.id}|${date}`);
   const handled = done || failed;
@@ -169,6 +173,11 @@ export function ItemRow({
           </div>
         </div>
         <div className="mt-0.5 flex items-center gap-x-2.5 overflow-hidden text-[11.5px] whitespace-nowrap text-muted [&>*]:shrink-0">
+          {parentItem && (
+            <span className="inline-flex min-w-0 !shrink items-center gap-0.5">
+              ↳ <span className="truncate">{parentItem.title}</span>
+            </span>
+          )}
           {item.kind === "todo" && item.priority && (
             <span className="font-semibold" style={{ color: PRIORITIES[item.priority].color }}>
               {PRIORITIES[item.priority].label}
@@ -292,7 +301,7 @@ export function ItemRow({
               className="block w-full px-3.5 py-2 text-left text-red-500 hover:bg-surface-2"
               onClick={async () => {
                 setMenu(false);
-                if (!window.confirm(`'${item.title}'을(를) 삭제할까요?`)) return;
+                if (!window.confirm(`'${item.title}'을(를) 삭제할까요?${subs.length ? `\n세부 할 일 ${subs.length}개도 함께 삭제돼요.` : ""}`)) return;
                 await removeItem(item.id);
                 toast({ kind: "info", title: "삭제했어요" });
               }}
@@ -306,23 +315,34 @@ export function ItemRow({
     {subsOpen && subs.length > 0 && (
       <ul className="mt-2 ml-[30px] space-y-0.5 border-l border-line pl-2.5">
         {subs.map((s) => {
-          const on = subtaskDone(item, s, date);
+          const on = subIsDone(s);
           return (
-            <li key={s.id}>
+            <li key={s.id} className="flex items-center gap-1">
               <button
                 type="button"
                 role="checkbox"
                 aria-checked={on}
-                onClick={() => void toggleSubtask(item.id, s.id, date)}
-                className="flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left text-[13.5px] hover:bg-surface-2"
+                aria-label={`${s.title} ${on ? "완료 취소" : "완료"}`}
+                onClick={() => void setDone(s.id, subDate(s), !on)}
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-full"
               >
                 <span
-                  className="grid h-4 w-4 shrink-0 place-items-center rounded-full transition"
-                  style={on ? { background: color, boxShadow: `0 0 0 1.5px ${color}` } : { boxShadow: "0 0 0 1.5px var(--color-line)" }}
+                  className="grid h-4 w-4 place-items-center rounded-full transition"
+                  style={on ? { background: color } : { boxShadow: "inset 0 0 0 1.5px var(--color-line)" }}
                 >
                   {on && <IconCheck width={10} height={10} strokeWidth={3.5} className="text-white" />}
                 </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openItem({ item: s, occurrence: { date: subDate(s), origin: subDate(s) } })}
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-1 text-left text-[13.5px] hover:bg-surface-2"
+              >
                 <span className={cx("min-w-0 truncate", on && "text-muted line-through")}>{s.title}</span>
+                <span className="ml-auto shrink-0 text-[11px] text-muted">
+                  {s.no_date ? "" : s.recurrence !== "none" ? recurrenceText(s) : relativeLabel(s.date)}
+                  {s.start_time ? ` · ${s.start_time}` : ""}
+                </span>
               </button>
             </li>
           );
