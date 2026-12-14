@@ -168,15 +168,13 @@ export function ItemModal({
     return next ? { date: next, origin: next } : null;
   }, [editing, request.occurrence, index, today]);
 
-  // Changing a repeating item's time: just this day, from this day on (default), or every day.
-  const [timeScope, setTimeScope] = useState<"only" | "from" | "all">("from");
+  // Changing a repeating item's time applies from today on; past days keep the time they had.
   const newStart = timeOn ? form.start_time : null;
   const newEnd = timeOn && form.start_time ? form.end_time : null;
   const hhmm = (t: string | null | undefined) => t?.slice(0, 5) ?? null;
   const timeChanged =
     Boolean(editing) && (hhmm(newStart) !== hhmm(editing?.start_time) || hhmm(newEnd) !== hhmm(editing?.end_time));
-  const askScope = Boolean(editing && editing.recurrence !== "none" && form.recurrence !== "none" && occurrence && timeChanged);
-  const scope = !newStart && timeScope === "only" ? "from" : timeScope;
+  const keepPastTimes = Boolean(editing && editing.recurrence !== "none" && form.recurrence !== "none" && timeChanged);
 
   const startMin = timeToMinutes(form.start_time);
   const endMin = timeToMinutes(form.end_time);
@@ -231,27 +229,12 @@ export function ItemModal({
 
   async function handleSave() {
     if (!canSave) return;
-    let item = buildItem();
+    const item = buildItem();
     onClose();
-    if (askScope && editing && occurrence) {
-      if (scope === "only") {
-        // The series keeps its time; this day gets its own.
-        const times = { start_time: item.start_time, end_time: item.end_time };
-        item = { ...item, start_time: editing.start_time, end_time: editing.end_time, time_history: editing.time_history };
-        await persist(item);
-        await postpone({ item, ...occurrence }, occurrence.date, times);
-        toast({ kind: "info", title: "이 날만 시간을 바꿨어요", body: item.title });
-        return;
-      }
-      if (scope === "from") {
-        // Earlier occurrences keep the old time.
-        const from = occurrence.origin;
-        const kept = editing.time_history.filter((h) => h.until <= from);
-        item.time_history =
-          from > editing.date ? [...kept, { until: from, start_time: editing.start_time, end_time: editing.end_time }] : kept;
-      } else {
-        item.time_history = [];
-      }
+    if (keepPastTimes && editing) {
+      const kept = editing.time_history.filter((h) => h.until <= today);
+      item.time_history =
+        today > editing.date ? [...kept, { until: today, start_time: editing.start_time, end_time: editing.end_time }] : kept;
     }
     await persist(item);
     toast({ kind: "info", title: editing ? "수정했어요" : "추가했어요", body: item.title });
@@ -750,19 +733,6 @@ export function ItemModal({
             </div>
           )}
           {timeError && <p className="text-xs text-red-500">{timeError}</p>}
-          {askScope && occurrence && (
-            <Segmented
-              size="sm"
-              className="w-full"
-              value={scope}
-              onChange={setTimeScope}
-              options={[
-                ...(newStart ? [{ value: "only" as const, label: `${shortDay(occurrence.date, today)}만` }] : []),
-                { value: "from" as const, label: `${shortDay(occurrence.date, today)}부터` },
-                { value: "all" as const, label: "지난 일정까지" },
-              ]}
-            />
-          )}
         </div>
 
         {/* Reminder */}
@@ -1106,11 +1076,4 @@ function TitleMatches({
       )}
     </div>
   );
-}
-
-/** "오늘" / "내일" / "12/16" for compact buttons. */
-function shortDay(date: string, today: string): string {
-  if (date === today) return "오늘";
-  if (date === addDays(today, 1)) return "내일";
-  return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
 }
