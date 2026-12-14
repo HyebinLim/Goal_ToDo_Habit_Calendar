@@ -81,12 +81,20 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const repoRef = useRef<Repo | null>(null);
   const pending = useRef(0);
   const staleWhilePending = useRef(false);
+  /** Bumped by every write, so a load that started before a write can tell it is out of date. */
+  const writes = useRef(0);
 
   const reload = useCallback(async () => {
     const repo = repoRef.current;
     if (!repo) return;
     try {
-      const fresh = await repo.load();
+      let fresh: AppData;
+      // A write that started and finished while a snapshot was loading may be missing from it: load again.
+      for (let tries = 0; ; tries++) {
+        const seen = writes.current;
+        fresh = await repo.load();
+        if (writes.current === seen || pending.current > 0 || tries >= 2) break;
+      }
       // Don't clobber optimistic updates with a snapshot taken mid-write.
       if (pending.current > 0) {
         staleWhilePending.current = true;
@@ -185,6 +193,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       // Keep the ref current right away so chained writes read what was just written.
       dataRef.current = optimistic(dataRef.current);
       setData(optimistic);
+      writes.current++;
       pending.current++;
       try {
         await op(repo);
