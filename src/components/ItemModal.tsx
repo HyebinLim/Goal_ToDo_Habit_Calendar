@@ -806,7 +806,7 @@ export function ItemModal({
         {editing && occurrence && !form.no_date && (
           <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
             <div className="flex items-center gap-2 text-sm font-medium">
-              <IconArrowRight width={17} height={17} className="text-muted" /> 날짜 이동
+              <IconArrowRight width={17} height={17} className="text-muted" /> 이동
             </div>
             <div className={cx("grid gap-1.5", occurrence.date > today && editing.recurrence !== "none" ? "grid-cols-4" : "grid-cols-3")}>
               {/* A future occurrence can be pulled in and done early. */}
