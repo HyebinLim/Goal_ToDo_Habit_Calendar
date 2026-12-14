@@ -1,7 +1,8 @@
 "use client";
 
 import { PRIORITIES, PRIORITY_ORDER } from "@/lib/priority";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { listTimeOf } from "@/lib/reminders";
 import type { Occurrence } from "@/lib/types";
 import { addDays, formatFullKoreanDate, relativeLabel, timeToMinutes, todayKey } from "@/lib/date";
 import { IconChevronLeft, IconChevronRight, IconSearch, IconX } from "@/components/icons";
@@ -23,9 +24,9 @@ import {
   inputCls,
 } from "@/components/ui";
 
-function byTime(a: Occurrence, b: Occurrence) {
-  const ta = timeToMinutes(a.item.start_time) ?? timeToMinutes(a.item.reminder_time) ?? 9999;
-  const tb = timeToMinutes(b.item.start_time) ?? timeToMinutes(b.item.reminder_time) ?? 9999;
+function byTime(a: Occurrence, b: Occurrence, at: (o: Occurrence) => string | null) {
+  const ta = timeToMinutes(at(a)) ?? 9999;
+  const tb = timeToMinutes(at(b)) ?? 9999;
   if (ta !== tb) return ta - tb;
   if (a.item.kind !== b.item.kind) return a.item.kind === "habit" ? -1 : 1;
   return a.item.title.localeCompare(b.item.title, "ko");
@@ -44,7 +45,24 @@ export default function TodayPage() {
   const isToday = day === today;
   const dayLabel = relativeLabel(day, today);
 
-  const occurrences = useMemo(() => occurrencesOn(day).sort((a, b) => Number(a.done || a.failed) - Number(b.done || b.failed) || byTime(a, b)), [occurrencesOn, day]);
+  // Read the clock once a minute so the "next reminder" time moves on.
+  const [nowMin, setNowMin] = useState(() => {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  });
+  useEffect(() => {
+    const t = setInterval(() => {
+      const d = new Date();
+      setNowMin(d.getHours() * 60 + d.getMinutes());
+    }, 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const timeOf = useCallback((o: Occurrence) => listTimeOf(o, today, nowMin), [today, nowMin]);
+
+  const occurrences = useMemo(
+    () => occurrencesOn(day).sort((a, b) => Number(a.done || a.failed) - Number(b.done || b.failed) || byTime(a, b, timeOf)),
+    [occurrencesOn, day, timeOf],
+  );
 
   const overdue = useMemo(
     () =>
@@ -265,6 +283,7 @@ export default function TodayPage() {
                     done={o.done}
                     showKind
                     minimal
+                    time={timeOf(o)}
                     streak={o.item.kind === "habit" ? habitStreak(o.item, index, today) : undefined}
                   />
                 ))}

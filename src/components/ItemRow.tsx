@@ -30,6 +30,8 @@ export interface ItemRowProps {
   nested?: boolean;
   /** Just the title (and streak, and the date when showDate): no second line of details. */
   minimal?: boolean;
+  /** Time shown first in a minimal row (start time or next reminder). */
+  time?: string | null;
 }
 
 export function ItemRow({
@@ -46,6 +48,7 @@ export function ItemRow({
   overdue,
   nested,
   minimal,
+  time,
 }: ItemRowProps) {
   const { data, goalsById, setDone, setStatus, setCount, checkIn, postpone, removeItem, index } = useData();
   const subs = item.kind === "todo" ? data.items.filter((i) => i.parent_id === item.id) : [];
@@ -166,10 +169,8 @@ export function ItemRow({
         className="min-w-0 flex-1 text-left"
       >
         <div className="flex min-w-0 items-center gap-1.5">
-          {minimal && (item.start_time || item.reminder_time) && (
-            <span className="shrink-0 text-[12.5px] font-semibold text-muted tabular-nums">
-              {(item.start_time || item.reminder_time)!.slice(0, 5)}
-            </span>
+          {minimal && time && (
+            <span className="shrink-0 text-[12.5px] font-semibold text-muted tabular-nums">{time}</span>
           )}
           {showKind && (
             <span
