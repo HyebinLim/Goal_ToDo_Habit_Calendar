@@ -47,7 +47,7 @@ function parse(raw: unknown): Request | null {
  * fail, or pick a date to postpone to.
  */
 export function ReminderActions() {
-  const { ready, data, index, setStatus, checkIn, postpone, reload } = useData();
+  const { ready, data, index, setStatus, checkIn, postpone, reload, occurrencesOn } = useData();
   const toast = useToast();
   const [queue, setQueue] = useState<Request[]>([]);
   const [sheet, setSheet] = useState<ReminderRef | null>(null);
@@ -123,6 +123,12 @@ export function ReminderActions() {
   }, [ready, queue, data.items, index, postpone, setStatus, checkIn, toast]);
 
   const item = sheet ? data.items.find((i) => i.id === sheet.itemId) : undefined;
+  const occ =
+    sheet && item
+      ? occurrencesOn(sheet.date).find((o) => o.item.id === item.id && o.origin === sheet.origin) ??
+        occurrencesOn(sheet.date).find((o) => o.item.id === item.id)
+      : undefined;
+  const recorded: CompletionStatus | null = occ?.done ? "done" : occ?.failed ? "failed" : null;
   return (
     <Modal open={Boolean(sheet && item)} onClose={() => setSheet(null)} title={sheet?.fromCalendar ? "일정" : "알림"} centered>
       {sheet && item && (
@@ -132,10 +138,16 @@ export function ReminderActions() {
           sheet={sheet}
           nextDate={item.recurrence === "none" ? null : nextOccurrence(item, index, addDays(sheet.date, 1))}
           isHabit={item.kind === "habit"}
+          recorded={recorded}
           failLabel={targetOf(item) > 1 ? "❌ 이번 회 실패" : "❌ 실패"}
           doneLabel={checkInLabel(item, countOf(index, item, sheet.date))}
           onStatus={async (status) => {
             setSheet(null);
+            if (status === null) {
+              await setStatus(item.id, sheet.date, null);
+              toast({ kind: "info", title: recorded === "failed" ? "실패를 취소했어요" : "완료를 취소했어요", body: item.title });
+              return;
+            }
             const counted = targetOf(item) > 1;
             if (status === "done") await checkIn(item.id, sheet.date);
             else if (!counted) await setStatus(item.id, sheet.date, status);
@@ -174,15 +186,18 @@ function ReminderSheet({
   onStatus,
   onPostpone,
   isHabit,
+  recorded,
 }: {
   title: string;
   doneLabel: string;
   failLabel: string;
   sheet: ReminderRef;
   nextDate: string | null;
-  onStatus: (s: CompletionStatus) => void;
+  onStatus: (s: CompletionStatus | null) => void;
   onPostpone: (to: string) => void;
   isHabit: boolean;
+  /** Already completed / failed: the only action is to undo it. */
+  recorded: CompletionStatus | null;
 }) {
   const today = todayKey();
   const base = sheet.date > today ? sheet.date : today;
@@ -196,6 +211,12 @@ function ReminderSheet({
         <div className="mt-0.5 text-xs text-muted">{formatKoreanDate(sheet.date)}</div>
       </div>
 
+      {recorded ? (
+        <button type="button" className={cx(btn.outline, "w-full")} onClick={() => onStatus(null)}>
+          ↩ {recorded === "failed" ? "실패 취소" : "완료 취소"}
+        </button>
+      ) : (
+      <>
       <div className={cx("grid gap-2", isHabit && "grid-cols-2")}>
         <button type="button" className={btn.primary} onClick={() => onStatus("done")}>
           {doneLabel}
@@ -253,6 +274,8 @@ function ReminderSheet({
           </div>
         )}
       </div>
+      )}
+      </>
       )}
     </div>
   );
