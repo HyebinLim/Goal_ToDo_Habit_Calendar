@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { IconCheck, IconX } from "./icons";
+import { IconCheck, IconSort, IconX } from "./icons";
 
 export const GOAL_COLORS = [
   "#6366f1", // indigo
@@ -71,6 +71,35 @@ export function CheckCircle({
           />
         )}
       </span>
+    </button>
+  );
+}
+
+/* Sort toggle: one pill that cycles through its options ------------------------ */
+export function SortToggle<T extends string>({
+  value,
+  onChange,
+  options,
+  size = "md",
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string }[];
+  size?: "sm" | "md";
+}) {
+  const i = Math.max(0, options.findIndex((o) => o.value === value));
+  return (
+    <button
+      type="button"
+      aria-label="정렬 바꾸기"
+      className={cx(
+        "flex shrink-0 items-center gap-1 rounded-full bg-surface-2 font-medium whitespace-nowrap hover:text-accent",
+        size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-[13px]",
+      )}
+      onClick={() => onChange(options[(i + 1) % options.length].value)}
+    >
+      <IconSort width={size === "sm" ? 13 : 15} height={size === "sm" ? 13 : 15} className="text-muted" />
+      {options[i].label}
     </button>
   );
 }

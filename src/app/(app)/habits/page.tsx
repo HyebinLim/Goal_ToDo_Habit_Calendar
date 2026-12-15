@@ -21,6 +21,7 @@ import {
   PageHeader,
   SectionHeader,
   Segmented,
+  SortToggle,
   btn,
   cx,
 } from "@/components/ui";
@@ -130,7 +131,7 @@ export default function HabitsPage() {
         title={tab?.label ?? "습관"}
         subtitle={dueToday ? `오늘 ${doneToday}/${dueToday} 달성` : "작은 반복이 큰 변화를 만들어요"}
         right={
-          <Segmented
+          <SortToggle
             value={group}
             onChange={setGroup}
             options={[

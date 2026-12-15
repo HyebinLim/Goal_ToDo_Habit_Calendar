@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { listTimeOf } from "@/lib/reminders";
 import type { Occurrence } from "@/lib/types";
 import { addDays, formatFullKoreanDate, relativeLabel, timeToMinutes, todayKey } from "@/lib/date";
-import { IconChevronLeft, IconChevronRight, IconSearch, IconSort, IconX } from "@/components/icons";
+import { IconChevronLeft, IconChevronRight, IconSearch, IconX } from "@/components/icons";
 import { SearchResults } from "@/components/SearchPanel";
 import { habitStreak } from "@/lib/recurrence";
 import { useData } from "@/components/providers/DataProvider";
@@ -18,6 +18,7 @@ import {
   KIND_COLOR,
   ProgressBar,
   SectionHeader,
+  SortToggle,
   btn,
   cx,
   inputCls,
@@ -159,15 +160,14 @@ export default function TodayPage() {
         >
           <IconSearch width={20} height={20} />
         </button>
-        <button
-          type="button"
-          aria-label="정렬 바꾸기"
-          className="flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1.5 text-[13px] font-medium whitespace-nowrap hover:text-accent"
-          onClick={() => update({ todaySort: settings.todaySort === "time" ? "priority" : "time" })}
-        >
-          <IconSort width={15} height={15} className="text-muted" />
-          {settings.todaySort === "time" ? "시간별" : "우선순위별"}
-        </button>
+        <SortToggle
+          value={settings.todaySort === "goal" ? "priority" : settings.todaySort}
+          onChange={(v) => update({ todaySort: v })}
+          options={[
+            { value: "time", label: "시간별" },
+            { value: "priority", label: "우선순위별" },
+          ]}
+        />
         </div>
       </div>
 

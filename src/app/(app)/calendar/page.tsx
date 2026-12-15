@@ -27,7 +27,7 @@ import {
   type CalendarView,
 } from "@/components/providers/SettingsProvider";
 import { NO_PRIORITY_SHADE, PRIORITY_SHADES } from "@/lib/priority";
-import { CheckCircle, KIND_COLOR, Segmented, btn, cx } from "@/components/ui";
+import { CheckCircle, KIND_COLOR, Segmented, SortToggle, btn, cx } from "@/components/ui";
 
 const HOUR = 35; // px per hour
 const SNAP = 15; // minutes
@@ -172,7 +172,7 @@ export default function CalendarPage() {
               오늘
             </button>
           )}
-          <Segmented<CalendarColor>
+          <SortToggle<CalendarColor>
             size="sm"
             value={settings.calendarColor}
             onChange={(v) => update({ calendarColor: v })}

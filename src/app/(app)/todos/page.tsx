@@ -11,7 +11,7 @@ import { useEditor } from "@/components/providers/EditorProvider";
 import { ItemRow } from "@/components/ItemRow";
 import { GoalFilter, matchesGoal } from "@/components/GoalFilter";
 import { useCurrentTab } from "@/components/useCurrentTab";
-import { EmptyState, PageHeader, SectionHeader, Segmented, Switch, btn } from "@/components/ui";
+import { EmptyState, PageHeader, SectionHeader, SortToggle, Switch, btn } from "@/components/ui";
 
 interface Entry {
   item: Item;
@@ -89,7 +89,7 @@ export default function TodosPage() {
         title={tab?.label ?? "할 일"}
         subtitle={`남은 할 일 ${open.length}개`}
         right={
-          <Segmented
+          <SortToggle
             value={group}
             onChange={setGroup}
             options={[
