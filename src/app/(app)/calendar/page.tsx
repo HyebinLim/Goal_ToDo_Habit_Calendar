@@ -64,7 +64,7 @@ export default function CalendarPage() {
   const today = todayKey();
   const [cursor, setCursor] = useState(today);
   const view = settings.calendarView;
-  const filter = settings.calendarFilter;
+  const filter: CalendarFilter = "all";
 
   const getOcc: Getter = useMemo(
     () => (date: string) =>
@@ -172,15 +172,6 @@ export default function CalendarPage() {
               오늘
             </button>
           )}
-          <SortToggle<CalendarColor>
-            size="sm"
-            value={settings.calendarColor}
-            onChange={(v) => update({ calendarColor: v })}
-            options={[
-              { value: "goal", label: "목표별" },
-              { value: "priority", label: "우선순위별" },
-            ]}
-          />
         </div>
         <div className="flex items-center justify-between gap-2">
           <Segmented<CalendarView>
@@ -193,14 +184,12 @@ export default function CalendarPage() {
               { value: "month", label: "월" },
             ]}
           />
-          <Segmented<CalendarFilter>
-            size="sm"
-            value={filter}
-            onChange={(v) => update({ calendarFilter: v })}
+          <SortToggle<CalendarColor>
+            value={settings.calendarColor}
+            onChange={(v) => update({ calendarColor: v })}
             options={[
-              { value: "all", label: "All" },
-              { value: "todo", label: "Todo" },
-              { value: "habit", label: "Habit" },
+              { value: "goal", label: "목표별" },
+              { value: "priority", label: "우선순위별" },
             ]}
           />
         </div>
