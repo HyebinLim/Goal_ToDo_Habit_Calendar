@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import * as webpush from "web-push";
 import { SUPABASE_URL } from "@/lib/supabase/config";
 import { normalizeItem, normalizeOverride } from "@/lib/repo";
-import { buildIndex, checkInLabel, occurrencesOn, targetOf } from "@/lib/recurrence";
+import { buildIndex, occurrencesOn, reminderButtons } from "@/lib/recurrence";
 import { dueReminders, nowInZone, reminderTimesOf } from "@/lib/reminders";
 import { addDays } from "@/lib/date";
 import { signAction } from "@/lib/action-token";
@@ -76,8 +76,7 @@ export async function GET(request: Request) {
           mode: "supabase",
           uid: userId,
           token: signAction(secret, userId, r.occ.item.id, r.occ.date),
-          doneLabel: checkInLabel(r.occ.item, r.occ.count),
-          failLabel: targetOf(r.occ.item) > 1 ? "❌ 이번 회 실패" : "❌ 실패",
+          buttons: reminderButtons(r.occ.item, r.occ.count),
         },
       });
       for (const s of list) {

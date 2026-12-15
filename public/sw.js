@@ -1,5 +1,5 @@
 /* Service worker: offline app shell + notification clicks. */
-const CACHE = "gthc-v6";
+const CACHE = "gthc-v7";
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -77,11 +77,10 @@ self.addEventListener("push", (event) => {
     data: { url: "/", reminder: msg.reminder },
   };
   if (msg.reminder) {
-    options.actions = [
-      { action: "done", title: msg.reminder.doneLabel || "✅ 완료" },
-      { action: "fail", title: msg.reminder.failLabel || "❌ 실패" },
-      { action: "postpone", title: "📅 연기" },
-    ]; // all three: the phone shows as many as it can (Android Chrome: the first two)
+    options.actions = msg.reminder.buttons || [
+      { action: "done", title: "✅ 완료" },
+      { action: "fail", title: "❌ 실패" },
+    ];
   }
   event.waitUntil(self.registration.showNotification(msg.title || "알림", options));
 });
@@ -120,7 +119,7 @@ async function handOff(msg, focus) {
 }
 
 async function record(r, action) {
-  const status = action === "done" ? "done" : "failed";
+  const status = action === "done" ? "done" : action === "postpone" ? "postpone" : "failed";
   if (r.mode === "supabase") {
     try {
       const res = await fetch("/api/reminder-action", {
@@ -129,7 +128,7 @@ async function record(r, action) {
         credentials: "same-origin",
         redirect: "error",
         // Server-sent reminders carry a signed token, so no login cookie is needed.
-        body: JSON.stringify({ itemId: r.itemId, date: r.date, status, uid: r.uid, token: r.token }),
+        body: JSON.stringify({ itemId: r.itemId, date: r.date, origin: r.origin, status, uid: r.uid, token: r.token }),
       });
       if (res.ok) {
         // Open windows refresh (realtime usually does this too).
@@ -148,7 +147,7 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const data = event.notification.data || {};
   const r = data.reminder;
-  if (r && (event.action === "done" || event.action === "fail")) {
+  if (r && (event.action === "done" || event.action === "fail" || event.action === "postpone")) {
     event.waitUntil(record(r, event.action));
     return;
   }

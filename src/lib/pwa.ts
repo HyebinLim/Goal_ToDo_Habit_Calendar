@@ -78,9 +78,8 @@ export interface ReminderTarget {
   origin: string;
   /** "supabase": the service worker can save directly; "local": the open app must do it. */
   mode: "supabase" | "local";
-  /** Button labels, e.g. "✅ +1시간 (2/6시간)" / "❌ 이번 회 실패". */
-  doneLabel?: string;
-  failLabel?: string;
+  /** Notification buttons (habits 완료 / 실패, todos 완료 / 미루기). */
+  buttons?: { action: string; title: string }[];
 }
 
 /**
@@ -107,11 +106,10 @@ export async function showSystemNotification(
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
       if (reminder) {
-        options.actions = [
-          { action: "done", title: reminder.doneLabel ?? "✅ 완료" },
-          { action: "fail", title: reminder.failLabel ?? "❌ 실패" },
-          { action: "postpone", title: "📅 연기" },
-        ]; // the phone shows as many as it can
+        options.actions = reminder.buttons ?? [
+          { action: "done", title: "✅ 완료" },
+          { action: "fail", title: "❌ 실패" },
+        ];
       }
       await reg.showNotification(title, options);
       return true;

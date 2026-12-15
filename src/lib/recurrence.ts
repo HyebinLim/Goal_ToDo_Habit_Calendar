@@ -356,3 +356,18 @@ export function habitStreak(item: Item, idx: DataIndex, today: string): number {
   return streak;
 }
 
+
+/** Where a notification's 📅 미루기 sends an occurrence: the next scheduled day, or the day after. */
+export function quickPostponeTarget(item: Item, idx: DataIndex, date: string): string {
+  if (item.recurrence === "none") return addDays(date, 1);
+  return nextOccurrence(item, idx, addDays(date, 1)) ?? addDays(date, 1);
+}
+
+/** Notification buttons: habits 완료 / 실패, todos 완료 / 미루기. */
+export function reminderButtons(item: Item, count: number): { action: "done" | "fail" | "postpone"; title: string }[] {
+  const done = { action: "done" as const, title: checkInLabel(item, count) };
+  if (item.kind === "todo") {
+    return [done, { action: "postpone", title: item.recurrence === "none" ? "📅 내일로" : "📅 다음 일정으로" }];
+  }
+  return [done, { action: "fail", title: targetOf(item) > 1 ? "❌ 이번 회 실패" : "❌ 실패" }];
+}

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CompletionStatus } from "@/lib/types";
 import { addDays, formatKoreanDate, relativeLabel, todayKey } from "@/lib/date";
-import { checkInLabel, checkInToast, countOf, nextOccurrence, targetOf } from "@/lib/recurrence";
+import { checkInLabel, checkInToast, countOf, nextOccurrence, quickPostponeTarget, targetOf } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
 import { Modal, btn, cx, inputCls } from "./ui";
@@ -106,8 +106,19 @@ export function ReminderActions() {
       toast({ kind: "info", title: "실패로 기록했어요", body: item.title });
       return;
     }
+    if (next.action === "postpone") {
+      // A todo's 미루기 button: the next scheduled day, or tomorrow.
+      const to = quickPostponeTarget(item, index, next.date);
+      void postpone({ item, date: next.date, origin: next.origin }, to);
+      toast({
+        kind: "info",
+        title: item.recurrence === "none" ? `${relativeLabel(to)}로 미뤘어요` : "다음 일정으로 미뤘어요",
+        body: item.title,
+      });
+      return;
+    }
     setSheet({ itemId: next.itemId, date: next.date, origin: next.origin });
-  }, [ready, queue, data.items, setStatus, checkIn, toast]);
+  }, [ready, queue, data.items, index, postpone, setStatus, checkIn, toast]);
 
   const item = sheet ? data.items.find((i) => i.id === sheet.itemId) : undefined;
   return (

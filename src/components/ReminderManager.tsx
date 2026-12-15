@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { nowMinutes, todayKey } from "@/lib/date";
 import { dueReminders } from "@/lib/reminders";
 import { syncPush } from "@/lib/push";
-import { checkInLabel, targetOf } from "@/lib/recurrence";
+import { reminderButtons } from "@/lib/recurrence";
 import { showSystemNotification } from "@/lib/pwa";
 import { useData } from "./providers/DataProvider";
 import { useSettings } from "./providers/SettingsProvider";
@@ -61,8 +61,7 @@ export function ReminderManager() {
             date: occ.date,
             origin: occ.origin,
             mode: user?.demo ? "local" : "supabase",
-            doneLabel: checkInLabel(occ.item, occ.count),
-            failLabel: targetOf(occ.item) > 1 ? "❌ 이번 회 실패" : "❌ 실패",
+            buttons: reminderButtons(occ.item, occ.count),
           });
         }
       }
