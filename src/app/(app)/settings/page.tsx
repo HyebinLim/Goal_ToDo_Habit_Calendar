@@ -144,7 +144,7 @@ export default function SettingsPage() {
             </button>
           )}
         </Row>
-        <Row label="시스템 알림 사용" desc="끄면 앱 안 알림(배너)만 표시돼요">
+        <Row label="알림 받기">
           <Switch checked={settings.notifications} onChange={(v) => update({ notifications: v })} label="시스템 알림" />
         </Row>
         {/* With server push, 알림 점검's 테스트 푸시 covers this. */}
