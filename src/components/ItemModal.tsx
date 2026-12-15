@@ -21,6 +21,9 @@ import {
   nextOccurrence,
   nthOfMonth,
   recurrenceText,
+  dayCountOf,
+  isTimeTarget,
+  targetOf,
 } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
@@ -90,7 +93,7 @@ export function ItemModal({
   request: ItemEditorRequest;
   onClose: () => void;
 }) {
-  const { data, saveItem, removeItem, postpone, index } = useData();
+  const { data, saveItem, removeItem, postpone, index, setCount } = useData();
   const { openItem } = useEditor();
   const toast = useToast();
   // An occurrence may carry its own time: the editor always edits the series itself.
@@ -801,6 +804,26 @@ export function ItemModal({
           )}
         </div>
         </>)}
+
+        {/* Undo one check-in of a several-times item (moved here from the row's ⋯ menu). */}
+        {editing && occurrence && targetOf(editing) > 1 && !isTimeTarget(editing) && dayCountOf(index, editing, occurrence.date) > 0 && (
+          <div className="flex items-center justify-between rounded-2xl bg-surface-2/60 px-3.5 py-2.5 text-sm">
+            <span className="text-muted">
+              {formatKoreanDate(occurrence.date)} 기록 {dayCountOf(index, editing, occurrence.date)}회
+            </span>
+            <button
+              type="button"
+              className={cx(btn.outline, "px-3 py-1 text-xs")}
+              onClick={() => {
+                const n = dayCountOf(index, editing, occurrence.date);
+                void setCount(editing.id, occurrence.date, n - 1);
+                toast({ kind: "info", title: "1회 취소했어요", body: editing.title });
+              }}
+            >
+              1회 취소
+            </button>
+          </div>
+        )}
 
         {/* Postpone */}
         {editing && occurrence && !form.no_date && (

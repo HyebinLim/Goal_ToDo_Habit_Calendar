@@ -1,7 +1,7 @@
 "use client";
 
 import { PRIORITIES } from "@/lib/priority";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { Item } from "@/lib/types";
 import { addDays, formatTimeRange, relativeLabel, todayKey } from "@/lib/date";
 import { countOf, dayCountOf, quickPostponeTarget, formatProgress, isPeriodTarget, isTimeTarget, periodNowLabel, recurrenceText, targetOf } from "@/lib/recurrence";
@@ -10,7 +10,7 @@ import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { useToast } from "./providers/ToastProvider";
 import { CheckCircle, GoalDot, KIND_COLOR, cx } from "./ui";
-import { IconArrowRight, IconBell, IconCheck, IconChecklist, IconClock, IconFlame, IconMore, IconRepeat, IconX } from "./icons";
+import { IconArrowRight, IconBell, IconCheck, IconChecklist, IconClock, IconFlame, IconRepeat, IconX } from "./icons";
 
 export interface ItemRowProps {
   item: Item;
@@ -50,7 +50,7 @@ export function ItemRow({
   minimal,
   time,
 }: ItemRowProps) {
-  const { data, goalsById, setDone, setStatus, setCount, checkIn, postpone, removeItem, index } = useData();
+  const { data, goalsById, setDone, setStatus, setCount, checkIn, postpone, index } = useData();
   const subs = item.kind === "todo" ? data.items.filter((i) => i.parent_id === item.id) : [];
   // A one-off 세부 할 일 counts on its own date; a repeating one on this row's date.
   const subDate = (s: Item) => (s.recurrence === "none" ? s.date : date);
@@ -71,23 +71,11 @@ export function ItemRow({
   const toast = useToast();
   const goals = item.goal_ids.map((g) => goalsById.get(g)).filter((g) => g !== undefined);
   const color = goals[0]?.color ?? KIND_COLOR[item.kind];
-  const [menu, setMenu] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menu) return;
-    const close = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenu(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [menu]);
 
   const occ = { date, origin: origin ?? date };
   const today = todayKey();
 
   async function toTomorrow() {
-    setMenu(false);
     const target = addDays(date > today && !item.no_date ? date : today, 1);
     await postpone({ item, ...occ }, target);
     toast({ kind: "info", title: item.no_date ? `${relativeLabel(target)} 할 일로 옮겼어요` : `${relativeLabel(target)}로 미뤘어요`, body: item.title });
@@ -295,7 +283,6 @@ export function ItemRow({
           {subsDone}/{subs.length}
         </button>
       )}
-      {minimal ? (
         <div className="grid w-8 shrink-0 place-items-center">
           {!handled && (
             <button
@@ -315,71 +302,6 @@ export function ItemRow({
             </button>
           )}
         </div>
-      ) : (
-      <div ref={menuRef} className="relative">
-        <button
-          type="button"
-          aria-label="더보기"
-          onClick={() => setMenu((m) => !m)}
-          className="rounded-full p-1.5 text-muted opacity-60 transition hover:bg-surface-2 hover:opacity-100"
-        >
-          <IconMore width={18} height={18} />
-        </button>
-        {menu && (
-          <div className="pop-in absolute top-9 right-0 z-30 w-40 overflow-hidden rounded-xl bg-surface py-1 text-sm shadow-xl ring-1 ring-line">
-            {!handled && (
-              <button type="button" className="block w-full px-3.5 py-2 text-left hover:bg-surface-2" onClick={toTomorrow}>
-                {item.no_date ? "내일 하기" : "내일로 미루기"}
-              </button>
-            )}
-            {target > 1 && dayCount > 0 && !timeTarget && (
-              <button
-                type="button"
-                className="block w-full px-3.5 py-2 text-left hover:bg-surface-2"
-                onClick={() => {
-                  setMenu(false);
-                  void setCount(item.id, date, dayCount - 1);
-                }}
-              >
-                1회 취소 ({count - 1}/{target})
-              </button>
-            )}
-            <button
-              type="button"
-              className="block w-full px-3.5 py-2 text-left hover:bg-surface-2"
-              onClick={() => {
-                setMenu(false);
-                void setStatus(item.id, date, failed ? null : "failed");
-              }}
-            >
-              {failed ? "실패 표시 취소" : "실패로 표시"}
-            </button>
-            <button
-              type="button"
-              className="block w-full px-3.5 py-2 text-left hover:bg-surface-2"
-              onClick={() => {
-                setMenu(false);
-                openItem({ item, occurrence: occ });
-              }}
-            >
-              편집 · 날짜 변경
-            </button>
-            <button
-              type="button"
-              className="block w-full px-3.5 py-2 text-left text-red-500 hover:bg-surface-2"
-              onClick={async () => {
-                setMenu(false);
-                if (!window.confirm(`'${item.title}'을(를) 삭제할까요?${subs.length ? `\n세부 할 일 ${subs.length}개도 함께 삭제돼요.` : ""}`)) return;
-                await removeItem(item.id);
-                toast({ kind: "info", title: "삭제했어요" });
-              }}
-            >
-              삭제
-            </button>
-          </div>
-        )}
-      </div>
-      )}
     </div>
     {subsOpen && subs.length > 0 && (
       <ul className="mt-2 ml-[30px] space-y-0.5 border-l border-line pl-2.5">
