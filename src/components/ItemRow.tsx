@@ -4,13 +4,13 @@ import { PRIORITIES } from "@/lib/priority";
 import { useEffect, useRef, useState } from "react";
 import type { Item } from "@/lib/types";
 import { addDays, formatTimeRange, relativeLabel, todayKey } from "@/lib/date";
-import { countOf, dayCountOf, formatProgress, isPeriodTarget, isTimeTarget, periodNowLabel, recurrenceText, targetOf } from "@/lib/recurrence";
+import { countOf, dayCountOf, quickPostponeTarget, formatProgress, isPeriodTarget, isTimeTarget, periodNowLabel, recurrenceText, targetOf } from "@/lib/recurrence";
 import { TimeLogSheet } from "@/components/TimeLogSheet";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { useToast } from "./providers/ToastProvider";
 import { CheckCircle, GoalDot, KIND_COLOR, cx } from "./ui";
-import { IconBell, IconCheck, IconChecklist, IconClock, IconFlame, IconMore, IconRepeat, IconX } from "./icons";
+import { IconArrowRight, IconBell, IconCheck, IconChecklist, IconClock, IconFlame, IconMore, IconRepeat, IconX } from "./icons";
 
 export interface ItemRowProps {
   item: Item;
@@ -91,6 +91,19 @@ export function ItemRow({
     const target = addDays(date > today && !item.no_date ? date : today, 1);
     await postpone({ item, ...occ }, target);
     toast({ kind: "info", title: item.no_date ? `${relativeLabel(target)} 할 일로 옮겼어요` : `${relativeLabel(target)}로 미뤘어요`, body: item.title });
+  }
+
+  // Today tab: one quick action at the far right — todos 미루기 (→), habits 실패 (✕).
+  async function quickAction() {
+    if (item.kind === "habit") {
+      await setStatus(item.id, date, "failed");
+      toast({ kind: "info", title: "실패로 기록했어요", body: item.title });
+      return;
+    }
+    if (item.recurrence === "none") return toTomorrow();
+    const to = quickPostponeTarget(item, index, date);
+    await postpone({ item, ...occ }, to);
+    toast({ kind: "info", title: "다음 일정으로 미뤘어요", body: item.title });
   }
 
   return (
@@ -282,6 +295,27 @@ export function ItemRow({
           {subsDone}/{subs.length}
         </button>
       )}
+      {minimal ? (
+        <div className="grid w-8 shrink-0 place-items-center">
+          {!handled && (
+            <button
+              type="button"
+              aria-label={item.kind === "habit" ? `${item.title} 실패` : `${item.title} 미루기`}
+              onClick={() => void quickAction()}
+              className={cx(
+                "-mr-1.5 rounded-full p-1.5 transition hover:bg-surface-2 active:scale-90",
+                item.kind === "habit" ? "text-red-500/70 hover:text-red-500" : "text-muted hover:text-fg",
+              )}
+            >
+              {item.kind === "habit" ? (
+                <IconX width={18} height={18} strokeWidth={2.5} />
+              ) : (
+                <IconArrowRight width={18} height={18} />
+              )}
+            </button>
+          )}
+        </div>
+      ) : (
       <div ref={menuRef} className="relative">
         <button
           type="button"
@@ -345,6 +379,7 @@ export function ItemRow({
           </div>
         )}
       </div>
+      )}
     </div>
     {subsOpen && subs.length > 0 && (
       <ul className="mt-2 ml-[30px] space-y-0.5 border-l border-line pl-2.5">
