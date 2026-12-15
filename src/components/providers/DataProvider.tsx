@@ -424,15 +424,26 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       const o = { item_id: item.id, from_date: origin, to_date: toDate, ...(own ?? {}) };
+      // Occurrences moved earlier onto this day merged with it (e.g. 다음 일정 twice in a row):
+      // they go along, or they would stay behind here once this one leaves.
+      const merged =
+        toDate === occ.date
+          ? []
+          : dataRef.current.overrides
+              .filter((x) => x.item_id === item.id && x.to_date === occ.date && x.from_date !== origin)
+              .map((x) => ({ item_id: x.item_id, from_date: x.from_date, to_date: toDate }));
+      const moved = [o, ...merged];
       await run(
         (d) => ({
           ...d,
           overrides: [
-            ...d.overrides.filter((x) => !(x.item_id === item.id && x.from_date === origin)),
-            o,
+            ...d.overrides.filter((x) => !(x.item_id === item.id && moved.some((m) => m.from_date === x.from_date))),
+            ...moved,
           ],
         }),
-        (r) => r.upsertOverride(o),
+        async (r) => {
+          for (const m of moved) await r.upsertOverride(m);
+        },
       );
     },
     [run, saveItem],

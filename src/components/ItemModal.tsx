@@ -304,7 +304,7 @@ export function ItemModal({
     onClose();
     await postpone({ item: editing, ...occurrence }, to);
     const verb = to < occurrence.date ? "당겼어요" : "미뤘어요";
-    toast({ kind: "info", title: `${label ?? relativeLabel(to)}로 ${verb}`, body: editing.title });
+    toast({ kind: "info", title: `${label === "다음 일정" ? "다음 일정으로" : `${label ?? relativeLabel(to)}로`} ${verb}`, body: editing.title });
   }
 
   // The recurrence's next scheduled date after this occurrence ("다음 일정").

@@ -143,7 +143,7 @@ export function ReminderActions() {
             await postpone({ item, date: sheet.date, origin: sheet.origin }, to);
             const next = item.recurrence !== "none" && to === nextOccurrence(item, index, addDays(sheet.date, 1));
             const verb = to < sheet.date ? "당겼어요" : "미뤘어요";
-            toast({ kind: "info", title: `${next ? "다음 일정" : relativeLabel(to)}로 ${verb}`, body: item.title });
+            toast({ kind: "info", title: `${next ? "다음 일정으로" : `${relativeLabel(to)}로`} ${verb}`, body: item.title });
           }}
         />
       )}
