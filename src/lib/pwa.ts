@@ -107,12 +107,11 @@ export async function showSystemNotification(
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
       if (reminder) {
-        const max = (Notification as unknown as { maxActions?: number }).maxActions ?? 2;
         options.actions = [
           { action: "done", title: reminder.doneLabel ?? "✅ 완료" },
           { action: "fail", title: reminder.failLabel ?? "❌ 실패" },
           { action: "postpone", title: "📅 연기" },
-        ].slice(0, Math.max(0, max));
+        ]; // the phone shows as many as it can
       }
       await reg.showNotification(title, options);
       return true;

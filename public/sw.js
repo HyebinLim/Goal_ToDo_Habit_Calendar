@@ -1,5 +1,5 @@
 /* Service worker: offline app shell + notification clicks. */
-const CACHE = "gthc-v5";
+const CACHE = "gthc-v6";
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -69,7 +69,6 @@ self.addEventListener("push", (event) => {
   } catch {
     msg = { title: event.data ? event.data.text() : "알림" };
   }
-  const max = typeof Notification !== "undefined" && Notification.maxActions ? Notification.maxActions : 2;
   const options = {
     body: msg.body || "",
     tag: msg.tag,
@@ -82,7 +81,7 @@ self.addEventListener("push", (event) => {
       { action: "done", title: msg.reminder.doneLabel || "✅ 완료" },
       { action: "fail", title: msg.reminder.failLabel || "❌ 실패" },
       { action: "postpone", title: "📅 연기" },
-    ].slice(0, Math.max(0, max));
+    ]; // all three: the phone shows as many as it can (Android Chrome: the first two)
   }
   event.waitUntil(self.registration.showNotification(msg.title || "알림", options));
 });
