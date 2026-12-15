@@ -124,7 +124,7 @@ export function ReminderActions() {
 
   const item = sheet ? data.items.find((i) => i.id === sheet.itemId) : undefined;
   return (
-    <Modal open={Boolean(sheet && item)} onClose={() => setSheet(null)} title={sheet?.fromCalendar ? "일정" : "알림"}>
+    <Modal open={Boolean(sheet && item)} onClose={() => setSheet(null)} title={sheet?.fromCalendar ? "일정" : "알림"} centered>
       {sheet && item && (
         <ReminderSheet
           key={`${sheet.itemId}|${sheet.date}`}

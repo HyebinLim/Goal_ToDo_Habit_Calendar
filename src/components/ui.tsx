@@ -196,12 +196,15 @@ export function Modal({
   title,
   children,
   footer,
+  centered = false,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /** A small dialog in the middle of the screen instead of a bottom sheet. */
+  centered?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -244,11 +247,16 @@ export function Modal({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" role="dialog" aria-modal="true" aria-label={title}>
+    <div
+      className={cx("fixed inset-0 z-50 flex justify-center", centered ? "items-center px-5" : "items-end md:items-center")}
+      role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={onClose} />
       <div
         ref={panel}
-        className="pop-in relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-surface shadow-2xl md:max-w-lg md:rounded-3xl"
+        className={cx(
+          "pop-in relative flex max-h-[92dvh] w-full flex-col bg-surface shadow-2xl",
+          centered ? "max-w-sm rounded-3xl" : "rounded-t-3xl md:max-w-lg md:rounded-3xl",
+        )}
       >
         <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
           <h2 className="text-base font-semibold">{title}</h2>
