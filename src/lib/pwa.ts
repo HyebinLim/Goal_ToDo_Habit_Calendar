@@ -78,6 +78,9 @@ export interface ReminderTarget {
   origin: string;
   /** "supabase": the service worker can save directly; "local": the open app must do it. */
   mode: "supabase" | "local";
+  /** Button labels, e.g. "✅ +1시간 (2/6시간)" / "❌ 이번 회 실패". */
+  doneLabel?: string;
+  failLabel?: string;
 }
 
 /**
@@ -106,8 +109,8 @@ export async function showSystemNotification(
       if (reminder) {
         const max = (Notification as unknown as { maxActions?: number }).maxActions ?? 2;
         options.actions = [
-          { action: "done", title: "✅ 완료" },
-          { action: "fail", title: "❌ 실패" },
+          { action: "done", title: reminder.doneLabel ?? "✅ 완료" },
+          { action: "fail", title: reminder.failLabel ?? "❌ 실패" },
           { action: "postpone", title: "📅 연기" },
         ].slice(0, Math.max(0, max));
       }

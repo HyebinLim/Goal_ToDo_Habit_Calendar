@@ -1,5 +1,5 @@
 /* Service worker: offline app shell + notification clicks. */
-const CACHE = "gthc-v4";
+const CACHE = "gthc-v5";
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -79,8 +79,8 @@ self.addEventListener("push", (event) => {
   };
   if (msg.reminder) {
     options.actions = [
-      { action: "done", title: "✅ 완료" },
-      { action: "fail", title: "❌ 실패" },
+      { action: "done", title: msg.reminder.doneLabel || "✅ 완료" },
+      { action: "fail", title: msg.reminder.failLabel || "❌ 실패" },
       { action: "postpone", title: "📅 연기" },
     ].slice(0, Math.max(0, max));
   }
