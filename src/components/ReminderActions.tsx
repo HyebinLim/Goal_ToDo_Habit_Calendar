@@ -5,7 +5,6 @@ import type { CompletionStatus } from "@/lib/types";
 import { addDays, formatKoreanDate, relativeLabel, todayKey } from "@/lib/date";
 import { checkInLabel, checkInToast, countOf, nextOccurrence, quickPostponeTarget, targetOf } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
-import { useEditor } from "./providers/EditorProvider";
 import { useToast } from "./providers/ToastProvider";
 import { Modal, btn, cx, inputCls } from "./ui";
 
@@ -14,7 +13,7 @@ export interface ReminderRef {
   itemId: string;
   date: string;
   origin: string;
-  /** Opened from a calendar block: shows 편집 and lets a record be undone. */
+  /** Opened from a calendar block (titled 일정 instead of 알림). */
   fromCalendar?: boolean;
 }
 
@@ -48,8 +47,7 @@ function parse(raw: unknown): Request | null {
  * fail, or pick a date to postpone to.
  */
 export function ReminderActions() {
-  const { ready, data, index, setStatus, checkIn, postpone, reload, occurrencesOn } = useData();
-  const { openItem } = useEditor();
+  const { ready, data, index, setStatus, checkIn, postpone, reload } = useData();
   const toast = useToast();
   const [queue, setQueue] = useState<Request[]>([]);
   const [sheet, setSheet] = useState<ReminderRef | null>(null);
@@ -125,11 +123,6 @@ export function ReminderActions() {
   }, [ready, queue, data.items, index, postpone, setStatus, checkIn, toast]);
 
   const item = sheet ? data.items.find((i) => i.id === sheet.itemId) : undefined;
-  const occ =
-    sheet?.fromCalendar && item
-      ? occurrencesOn(sheet.date).find((o) => o.item.id === item.id && o.origin === sheet.origin)
-      : undefined;
-  const recorded = occ ? occ.done || occ.failed || occ.count > 0 : false;
   return (
     <Modal open={Boolean(sheet && item)} onClose={() => setSheet(null)} title={sheet?.fromCalendar ? "일정" : "알림"}>
       {sheet && item && (
@@ -138,6 +131,7 @@ export function ReminderActions() {
           title={item.title}
           sheet={sheet}
           nextDate={item.recurrence === "none" ? null : nextOccurrence(item, index, addDays(sheet.date, 1))}
+          isHabit={item.kind === "habit"}
           failLabel={targetOf(item) > 1 ? "❌ 이번 회 실패" : "❌ 실패"}
           doneLabel={checkInLabel(item, countOf(index, item, sheet.date))}
           onStatus={async (status) => {
@@ -158,23 +152,6 @@ export function ReminderActions() {
               body: item.title,
             });
           }}
-          onEdit={
-            sheet.fromCalendar
-              ? () => {
-                  setSheet(null);
-                  openItem({ item, occurrence: { date: sheet.date, origin: sheet.origin } });
-                }
-              : undefined
-          }
-          onClear={
-            recorded
-              ? async () => {
-                  setSheet(null);
-                  await setStatus(item.id, sheet.date, null);
-                  toast({ kind: "info", title: "기록을 지웠어요", body: item.title });
-                }
-              : undefined
-          }
           onPostpone={async (to) => {
             setSheet(null);
             await postpone({ item, date: sheet.date, origin: sheet.origin }, to);
@@ -196,8 +173,7 @@ function ReminderSheet({
   nextDate,
   onStatus,
   onPostpone,
-  onEdit,
-  onClear,
+  isHabit,
 }: {
   title: string;
   doneLabel: string;
@@ -206,8 +182,7 @@ function ReminderSheet({
   nextDate: string | null;
   onStatus: (s: CompletionStatus) => void;
   onPostpone: (to: string) => void;
-  onEdit?: () => void;
-  onClear?: () => void;
+  isHabit: boolean;
 }) {
   const today = todayKey();
   const base = sheet.date > today ? sheet.date : today;
@@ -221,10 +196,11 @@ function ReminderSheet({
         <div className="mt-0.5 text-xs text-muted">{formatKoreanDate(sheet.date)}</div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className={cx("grid gap-2", isHabit && "grid-cols-2")}>
         <button type="button" className={btn.primary} onClick={() => onStatus("done")}>
           {doneLabel}
         </button>
+        {isHabit && (
         <button
           type="button"
           className={cx(btn.outline, "text-red-500")}
@@ -232,8 +208,10 @@ function ReminderSheet({
         >
           {failLabel}
         </button>
+        )}
       </div>
 
+      {!isHabit && (
       <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
         <div className="text-sm font-medium">📅 미루기</div>
         <div className="grid grid-cols-3 gap-1.5">
@@ -275,20 +253,6 @@ function ReminderSheet({
           </div>
         )}
       </div>
-
-      {(onEdit || onClear) && (
-        <div className="flex gap-2">
-          {onClear && (
-            <button type="button" className={cx(btn.ghost, "flex-1")} onClick={onClear}>
-              기록 지우기
-            </button>
-          )}
-          {onEdit && (
-            <button type="button" className={cx(btn.outline, "flex-1")} onClick={onEdit}>
-              ✏️ 편집
-            </button>
-          )}
-        </div>
       )}
     </div>
   );
