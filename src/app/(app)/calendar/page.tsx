@@ -20,6 +20,7 @@ import {
 } from "@/lib/date";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
+import { openReminderSheet } from "@/components/ReminderActions";
 import {
   useSettings,
   type CalendarColor,
@@ -496,7 +497,7 @@ function TimeGrid({
       setDrag(null);
       if (!commit) return;
       if (!held) {
-        openItem({ item: p.occ.item, occurrence: { date: p.occ.date, origin: p.occ.origin } });
+        openReminderSheet({ itemId: p.occ.item.id, date: p.occ.date, origin: p.occ.origin, fromCalendar: true });
         return;
       }
       if (!moved) return;
