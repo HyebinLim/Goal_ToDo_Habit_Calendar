@@ -132,3 +132,8 @@ export const IconChecklist = (p: P) => (
     <path d="M12 7h8M12 15h8" />
   </svg>
 );
+export const IconSort = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4" />
+  </svg>
+);

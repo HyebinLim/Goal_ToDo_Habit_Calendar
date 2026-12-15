@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { listTimeOf } from "@/lib/reminders";
 import type { Occurrence } from "@/lib/types";
 import { addDays, formatFullKoreanDate, relativeLabel, timeToMinutes, todayKey } from "@/lib/date";
-import { IconChevronLeft, IconChevronRight, IconSearch, IconX } from "@/components/icons";
+import { IconChevronLeft, IconChevronRight, IconSearch, IconSort, IconX } from "@/components/icons";
 import { SearchResults } from "@/components/SearchPanel";
 import { habitStreak } from "@/lib/recurrence";
 import { useData } from "@/components/providers/DataProvider";
@@ -18,7 +18,6 @@ import {
   KIND_COLOR,
   ProgressBar,
   SectionHeader,
-  Segmented,
   btn,
   cx,
   inputCls,
@@ -109,14 +108,16 @@ export default function TodayPage() {
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
+      <div className="mb-5 flex items-end justify-between gap-2">
+        <div className="min-w-0">
           <div className="flex h-5 items-center gap-2 text-xs font-medium text-muted">
-            {formatFullKoreanDate(day)}
+            <span className="truncate">
+              {day.slice(0, 4) === today.slice(0, 4) ? formatFullKoreanDate(day).replace(/^\d+년 /, "") : formatFullKoreanDate(day)}
+            </span>
             {!isToday && (
               <button
                 type="button"
-                className="rounded-full px-2 py-0.5 text-[11px] font-medium text-accent ring-1 ring-accent/40 hover:bg-accent-soft"
+                className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium text-accent ring-1 ring-accent/40 hover:bg-accent-soft"
                 onClick={() => setDay(today)}
               >
                 오늘로
@@ -132,7 +133,7 @@ export default function TodayPage() {
             >
               <IconChevronLeft width={20} height={20} />
             </button>
-            <h1 className="min-w-[3.5rem] text-center text-2xl font-bold tracking-tight">
+            <h1 className="min-w-[3.5rem] text-center text-2xl font-bold tracking-tight whitespace-nowrap">
               {dayLabel.replace(/ \(.\)$/, "")}
             </h1>
             <button
@@ -145,7 +146,7 @@ export default function TodayPage() {
             </button>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
         <button
           type="button"
           aria-label="검색"
@@ -158,14 +159,15 @@ export default function TodayPage() {
         >
           <IconSearch width={20} height={20} />
         </button>
-        <Segmented
-          value={settings.todaySort === "goal" ? "priority" : settings.todaySort}
-          onChange={(v) => update({ todaySort: v })}
-          options={[
-            { value: "time", label: "시간별" },
-            { value: "priority", label: "우선순위별" },
-          ]}
-        />
+        <button
+          type="button"
+          aria-label="정렬 바꾸기"
+          className="flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1.5 text-[13px] font-medium whitespace-nowrap hover:text-accent"
+          onClick={() => update({ todaySort: settings.todaySort === "time" ? "priority" : "time" })}
+        >
+          <IconSort width={15} height={15} className="text-muted" />
+          {settings.todaySort === "time" ? "시간별" : "우선순위별"}
+        </button>
         </div>
       </div>
 
