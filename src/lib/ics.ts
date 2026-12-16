@@ -1,6 +1,6 @@
 import type { AppData, Item } from "./types";
 import { addDays, dayOfWeek, fromKey, minutesToTime, timeToMinutes } from "./date";
-import { isPeriodTarget, nthOfMonth, recurrenceText, ruleOccurs, targetOf, activeOverrides } from "./recurrence";
+import { buildIndex, nthOfMonth, recurrenceText, ruleOccurs, activeOverrides } from "./recurrence";
 
 /**
  * How far back ✅ marks are written. Recurring items themselves are sent as
@@ -155,13 +155,13 @@ export function buildIcs(
   const today = todayInZone(timeZone);
   const historyStart = addDays(today, -DONE_HISTORY_DAYS);
   const stamp = utcStamp(new Date());
-  // `${item_id}|${date}` -> 'done' | 'failed' (days short of an item's target count are left out)
-  // Period targets ("주에 3번") mark each day a check-in happened.
-  const targets = new Map(data.items.map((i) => [i.id, isPeriodTarget(i) ? 1 : targetOf(i)]));
-  const completions = data.completions.filter(
-    (c) => c.status === "failed" || c.count == null || c.count >= (targets.get(c.item_id) ?? 1),
-  );
-  const status = new Map(completions.map((c) => [`${c.item_id}|${c.date}`, c.status ?? "done"] as const));
+  // `${item_id}|${date}` -> 'done' | 'failed', judged like the app: a day short of its
+  // daily target stays open, and a "주에 N번" item shows ✅ only once that period's target is met.
+  const idx = buildIndex(data);
+  const status = {
+    get: (key: string): "done" | "failed" | undefined =>
+      idx.failed.has(key) ? "failed" : idx.done.has(key) ? "done" : undefined,
+  };
   const out: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
