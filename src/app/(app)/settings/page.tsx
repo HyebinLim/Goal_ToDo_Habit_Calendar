@@ -15,6 +15,7 @@ import { Avatar } from "@/components/AppShell";
 import { CalendarFeedCard } from "@/components/CalendarFeedCard";
 import { TabSettings } from "@/components/TabSettings";
 import { PushCheck } from "@/components/PushCheck";
+import { SummarySetting } from "@/components/SummarySetting";
 import { PageHeader, Segmented, Switch, btn, cx } from "@/components/ui";
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
@@ -179,6 +180,7 @@ export default function SettingsPage() {
             {pushReady && push === "on" ? "켜짐" : "꺼짐"}
           </span>
         </Row>
+        {pushReady && <SummarySetting />}
         {pushReady && <PushCheck />}
       </Card>
 

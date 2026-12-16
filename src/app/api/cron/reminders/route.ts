@@ -4,7 +4,8 @@ import { SUPABASE_URL } from "@/lib/supabase/config";
 import { normalizeItem, normalizeOverride } from "@/lib/repo";
 import { buildIndex, occurrencesOn, reminderButtons } from "@/lib/recurrence";
 import { dueReminders, nowInZone, reminderTimesOf } from "@/lib/reminders";
-import { addDays } from "@/lib/date";
+import { dailySummary } from "@/lib/summary";
+import { addDays, timeToMinutes } from "@/lib/date";
 import { signAction } from "@/lib/action-token";
 import type { AppData, Completion, Override } from "@/lib/types";
 
@@ -39,6 +40,11 @@ export async function GET(request: Request) {
   const { data: subs, error } = await sb.from("push_subscriptions").select("*");
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
+  // 하루 요약 times (a missing table just means nobody has one yet).
+  const prefs = await sb.from("user_prefs").select("user_id,summary_time").not("summary_time", "is", null);
+  const summaryAt = new Map<string, string>();
+  for (const p of (prefs.data ?? []) as { user_id: string; summary_time: string }[]) summaryAt.set(p.user_id, p.summary_time);
+
   const byUser = new Map<string, Sub[]>();
   for (const s of (subs ?? []) as Sub[]) byUser.set(s.user_id, [...(byUser.get(s.user_id) ?? []), s]);
 
@@ -52,12 +58,39 @@ export async function GET(request: Request) {
       sb.from("overrides").select("*").eq("user_id", userId).limit(20000),
     ]);
     if (items.error || completions.error || overrides.error) continue;
-    const data: AppData = {
+    const all: AppData = {
       goals: [],
-      items: (items.data ?? []).map(normalizeItem).filter((i) => reminderTimesOf(i).length > 0),
+      items: (items.data ?? []).map(normalizeItem),
       completions: (completions.data ?? []) as Completion[],
       overrides: ((overrides.data ?? []) as Override[]).map(normalizeOverride),
     };
+    const send = async (payload: string) => {
+      for (const s of list) {
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
+            TTL: 60 * 30,
+            urgency: "high",
+          });
+          sent++;
+        } catch (e) {
+          const status = (e as { statusCode?: number }).statusCode;
+          // The browser dropped this subscription (app uninstalled, permission revoked).
+          if (status === 404 || status === 410) await sb.from("push_subscriptions").delete().eq("endpoint", s.endpoint);
+        }
+      }
+    };
+
+    // Evening 하루 요약: once a day, within 15 minutes after the chosen time.
+    const at = timeToMinutes(summaryAt.get(userId) ?? "");
+    if (at !== null && minutes >= at && minutes < at + 15) {
+      const summary = dailySummary(all, date);
+      if (summary) {
+        const { error: dup } = await sb.from("reminder_pushes").insert({ key: `summary|${userId}|${date}` });
+        if (!dup) await send(JSON.stringify({ ...summary, tag: `summary-${date}` }));
+      }
+    }
+
+    const data: AppData = { ...all, items: all.items.filter((i) => reminderTimesOf(i).length > 0) };
     if (!data.items.length) continue;
     // Sundays-first matches the app's default; only "주에 N번" items depend on it.
     const due = dueReminders(occurrencesOn(data, buildIndex(data), date), date, minutes);
@@ -79,19 +112,7 @@ export async function GET(request: Request) {
           buttons: reminderButtons(r.occ.item, r.occ.count),
         },
       });
-      for (const s of list) {
-        try {
-          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
-            TTL: 60 * 30,
-            urgency: "high",
-          });
-          sent++;
-        } catch (e) {
-          const status = (e as { statusCode?: number }).statusCode;
-          // The browser dropped this subscription (app uninstalled, permission revoked).
-          if (status === 404 || status === 410) await sb.from("push_subscriptions").delete().eq("endpoint", s.endpoint);
-        }
-      }
+      await send(payload);
     }
   }
 

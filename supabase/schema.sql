@@ -371,3 +371,16 @@ create table if not exists public.reminder_pushes (
   sent_at timestamptz not null default now()
 );
 alter table public.reminder_pushes enable row level security;
+
+-- Per-user preferences the server needs: when to send the evening 하루 요약 (null = off).
+create table if not exists public.user_prefs (
+  user_id      uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  summary_time text check (summary_time ~ '^\d{2}:\d{2}$'),
+  updated_at   timestamptz not null default now()
+);
+alter table public.user_prefs enable row level security;
+drop policy if exists "own prefs" on public.user_prefs;
+create policy "own prefs" on public.user_prefs for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+grant select, insert, update, delete on public.user_prefs to authenticated;
+grant all on public.user_prefs to service_role;
