@@ -51,15 +51,17 @@ export async function GET(request: Request) {
   let sent = 0;
   for (const [userId, list] of byUser) {
     const { date, minutes } = nowInZone(list[0].timezone);
-    const [items, completions, overrides] = await Promise.all([
+    const [items, completions, overrides, goals] = await Promise.all([
       sb.from("items").select("*").eq("user_id", userId).limit(5000),
       // A year back covers "연에 N번" targets.
       sb.from("completions").select("item_id,date,status,count").eq("user_id", userId).gte("date", addDays(date, -366)).limit(20000),
       sb.from("overrides").select("*").eq("user_id", userId).limit(20000),
+      sb.from("goals").select("id,title").eq("user_id", userId).limit(1000),
     ]);
     if (items.error || completions.error || overrides.error) continue;
     const all: AppData = {
-      goals: [],
+      // Only titles are needed (하루 요약 names goals); a failed read just falls back to item names.
+      goals: (goals.data ?? []) as AppData["goals"],
       items: (items.data ?? []).map(normalizeItem),
       completions: (completions.data ?? []) as Completion[],
       overrides: ((overrides.data ?? []) as Override[]).map(normalizeOverride),
