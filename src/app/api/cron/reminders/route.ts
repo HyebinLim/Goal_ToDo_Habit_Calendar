@@ -64,7 +64,9 @@ export async function GET(request: Request) {
       completions: (completions.data ?? []) as Completion[],
       overrides: ((overrides.data ?? []) as Override[]).map(normalizeOverride),
     };
+    /** Sends to every device of this user; how many took it. */
     const send = async (payload: string) => {
+      let ok = 0;
       for (const s of list) {
         try {
           await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
@@ -72,21 +74,31 @@ export async function GET(request: Request) {
             urgency: "high",
           });
           sent++;
+          ok++;
         } catch (e) {
           const status = (e as { statusCode?: number }).statusCode;
           // The browser dropped this subscription (app uninstalled, permission revoked).
           if (status === 404 || status === 410) await sb.from("push_subscriptions").delete().eq("endpoint", s.endpoint);
         }
       }
+      return ok;
     };
 
-    // Evening 하루 요약: once a day, within 15 minutes after the chosen time.
-    const at = timeToMinutes(summaryAt.get(userId) ?? "");
+    // Evening 하루 요약: once per chosen time a day, within 15 minutes after it.
+    // Keyed by the time too, so picking a new time today sends it again.
+    const summaryTime = summaryAt.get(userId) ?? "";
+    const at = timeToMinutes(summaryTime);
     if (at !== null && minutes >= at && minutes < at + 15) {
-      const summary = dailySummary(all, date);
-      if (summary) {
-        const { error: dup } = await sb.from("reminder_pushes").insert({ key: `summary|${userId}|${date}` });
-        if (!dup) await send(JSON.stringify({ ...summary, tag: `summary-${date}` }));
+      try {
+        const summary = dailySummary(all, date);
+        const key = `summary|${userId}|${date}|${summaryTime}`;
+        if (summary && !(await sb.from("reminder_pushes").insert({ key })).error) {
+          const ok = await send(JSON.stringify({ ...summary, tag: `summary-${date}-${summaryTime}` }));
+          // Nothing delivered: let the next run (still inside the window) try again.
+          if (!ok) await sb.from("reminder_pushes").delete().eq("key", key);
+        }
+      } catch (e) {
+        console.error("daily summary failed", e);
       }
     }
 
