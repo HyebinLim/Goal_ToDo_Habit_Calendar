@@ -218,13 +218,20 @@ export function buildIcs(
       continue;
     }
 
-    // Moved onto a date the series already has (e.g. "다음 일정"): that instance is simply dropped.
-    const merged = (o: { item_id: string; from_date: string; to_date: string }) =>
-      o.item_id === item.id &&
-      ruleOccurs(item, o.from_date) &&
-      ruleOccurs(item, o.to_date) &&
-      !data.overrides.some((x) => x.item_id === item.id && x.from_date === o.to_date);
-    const dropped = new Set(data.overrides.filter(merged).map((o) => o.from_date));
+    // Several occurrences moved onto the same day show as one there, as in the app:
+    // the day's own occurrence stays (if it wasn't moved away), otherwise the first one moved in.
+    // The others are simply dropped from the series.
+    const mine = data.overrides.filter((o) => o.item_id === item.id && ruleOccurs(item, o.from_date));
+    const movedAway = new Set(mine.filter((o) => o.to_date !== o.from_date).map((o) => o.from_date));
+    const byDay = new Map<string, typeof mine>();
+    for (const o of mine) byDay.set(o.to_date, [...(byDay.get(o.to_date) ?? []), o]);
+    const dropped = new Set<string>();
+    for (const [day, list] of byDay) {
+      const ownStays = ruleOccurs(item, day) && !movedAway.has(day);
+      const keeper = ownStays ? list.find((o) => o.from_date === day) : list[0];
+      for (const o of list) if (o !== keeper) dropped.add(o.from_date);
+    }
+    const merged = (o: { from_date: string }) => dropped.has(o.from_date);
 
     // The series starts on its first real occurrence that is still there: calendar apps
     // always show DTSTART itself, even on a day the rule wouldn't produce (e.g. a Tuesday
@@ -249,8 +256,7 @@ export function buildIcs(
 
     // Postponed occurrences: move that one instance to its new date.
     const moved = new Set<string>();
-    for (const o of data.overrides) {
-      if (o.item_id !== item.id || !ruleOccurs(item, o.from_date)) continue;
+    for (const o of mine) {
       moved.add(o.from_date);
       if (merged(o)) continue;
       // This occurrence's own time, if it was moved to another hour.
