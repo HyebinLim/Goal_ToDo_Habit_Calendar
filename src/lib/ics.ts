@@ -1,6 +1,6 @@
 import type { AppData, Item } from "./types";
 import { addDays, dayOfWeek, fromKey, minutesToTime, timeToMinutes } from "./date";
-import { isPeriodTarget, nthOfMonth, recurrenceText, ruleOccurs, targetOf } from "./recurrence";
+import { isPeriodTarget, nthOfMonth, recurrenceText, ruleOccurs, targetOf, activeOverrides } from "./recurrence";
 
 /**
  * How far back ✅ marks are written. Recurring items themselves are sent as
@@ -151,6 +151,7 @@ export function buildIcs(
   goalTitles: Map<string, string>,
   { timeZone, appUrl, calendarName = "목표 · 할 일 · 습관" }: FeedOptions,
 ): string {
+  data = { ...data, overrides: activeOverrides(data) };
   const today = todayInZone(timeZone);
   const historyStart = addDays(today, -DONE_HISTORY_DAYS);
   const stamp = utcStamp(new Date());

@@ -21,6 +21,7 @@ import {
   nextOccurrence,
   nthOfMonth,
   recurrenceText,
+  activeOverrides,
   dayCountOf,
   isTimeTarget,
   targetOf,
@@ -165,11 +166,16 @@ export function ItemModal({
 
   const occurrence = useMemo(() => {
     if (!editing) return null;
-    if (request.occurrence) return request.occurrence;
+    if (request.occurrence) {
+      // A row for the original day of a moved occurrence: edit it where it actually is now.
+      const { origin } = request.occurrence;
+      const moved = activeOverrides(data).find((o) => o.item_id === editing.id && o.from_date === origin);
+      return moved ? { date: moved.to_date, origin } : request.occurrence;
+    }
     if (editing.recurrence === "none") return { date: editing.date, origin: editing.date };
     const next = nextOccurrence(editing, index, today);
     return next ? { date: next, origin: next } : null;
-  }, [editing, request.occurrence, index, today]);
+  }, [editing, request.occurrence, index, today, data]);
 
   // Changing a repeating item's time applies from today on; past days keep the time they had.
   const newStart = timeOn ? form.start_time : null;

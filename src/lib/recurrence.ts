@@ -240,6 +240,12 @@ export interface DataIndex {
   itemsById: Map<string, Item>;
 }
 
+/** A day recorded (완료 / 실패) on its original date stays there, even if it had been moved away. */
+export function activeOverrides(data: Pick<AppData, "completions" | "overrides">): Override[] {
+  const recorded = new Set(data.completions.map((c) => `${c.item_id}|${c.date}`));
+  return data.overrides.filter((o) => o.to_date === o.from_date || !recorded.has(`${o.item_id}|${o.from_date}`));
+}
+
 export function buildIndex(data: AppData, weekStart: 0 | 1 = 0): DataIndex {
   const itemsById = new Map(data.items.map((i) => [i.id, i]));
   const done = new Set<string>();
@@ -267,9 +273,10 @@ export function buildIndex(data: AppData, weekStart: 0 | 1 = 0): DataIndex {
     if (target > 1) counts.set(key, n);
     if (n >= target) done.add(key);
   }
-  const movedFrom = new Set(data.overrides.map((o) => `${o.item_id}|${o.from_date}`));
+  const overrides = activeOverrides(data);
+  const movedFrom = new Set(overrides.map((o) => `${o.item_id}|${o.from_date}`));
   const movedTo = new Map<string, Override[]>();
-  for (const o of data.overrides) {
+  for (const o of overrides) {
     const arr = movedTo.get(o.to_date) ?? [];
     arr.push(o);
     movedTo.set(o.to_date, arr);

@@ -329,6 +329,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         },
         (r) => (count === undefined ? r.setCompletion(itemId, date, status) : r.setCompletion(itemId, date, status, count)),
       );
+      // Recording a day whose occurrence had been moved elsewhere brings it back to that day
+      // (e.g. postponed to tomorrow, then marked 실패 on the original day after all).
+      if (status && dataRef.current.overrides.some((o) => o.item_id === itemId && o.from_date === date && o.to_date !== date)) {
+        await run(
+          (d) => ({ ...d, overrides: d.overrides.filter((o) => !(o.item_id === itemId && o.from_date === date)) }),
+          (r) => r.deleteOverride(itemId, date),
+        );
+      }
     },
     [run, undatedDay],
   );
