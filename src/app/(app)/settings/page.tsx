@@ -14,7 +14,6 @@ import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/AppShell";
 import { CalendarFeedCard } from "@/components/CalendarFeedCard";
 import { TabSettings } from "@/components/TabSettings";
-import { PushCheck } from "@/components/PushCheck";
 import { SummarySetting } from "@/components/SummarySetting";
 import { PageHeader, Segmented, Switch, btn, cx } from "@/components/ui";
 
@@ -98,10 +97,18 @@ export default function SettingsPage() {
     URL.revokeObjectURL(url);
   }
 
-  async function testNotification() {
-    toast({ kind: "reminder", title: "테스트 알림", body: "앱 안 알림은 이렇게 표시돼요." });
-    const ok = await showSystemNotification("테스트 알림", "브라우저 알림이 정상적으로 동작해요.", "test");
-    if (!ok && perm === "granted") toast({ kind: "error", title: "시스템 알림을 표시하지 못했어요" });
+  // Turning 알림 받기 on sends a test notification right away (asking for permission first if needed).
+  async function toggleNotifications(on: boolean) {
+    update({ notifications: on });
+    if (!on || typeof Notification === "undefined") return;
+    let p = Notification.permission;
+    if (p === "default") {
+      p = await Notification.requestPermission();
+      setPerm(p);
+    }
+    if (p !== "granted") return;
+    const ok = await showSystemNotification("🔔 알림이 켜졌어요", "이렇게 알림이 와요.", "test");
+    if (!ok) toast({ kind: "error", title: "알림을 표시하지 못했어요" });
   }
 
   const permLabel: Record<Perm, string> = {
@@ -157,16 +164,8 @@ export default function SettingsPage() {
           </Row>
         )}
         <Row label="알림 받기">
-          <Switch checked={settings.notifications} onChange={(v) => update({ notifications: v })} label="시스템 알림" />
+          <Switch checked={settings.notifications} onChange={(v) => void toggleNotifications(v)} label="시스템 알림" />
         </Row>
-        {/* With server push, 알림 점검's 테스트 푸시 covers this. */}
-        {!pushReady && (
-          <Row label="알림 테스트">
-            <button type="button" className={btn.outline} onClick={testNotification}>
-              보내기
-            </button>
-          </Row>
-        )}
         <Row
           label="앱이 꺼져 있을 때도 알림"
           desc={
@@ -192,7 +191,6 @@ export default function SettingsPage() {
           </span>
         </Row>
         {pushReady && <SummarySetting />}
-        {pushReady && <PushCheck />}
       </Card>
 
       <Card title="화면">
