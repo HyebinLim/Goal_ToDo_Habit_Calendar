@@ -46,9 +46,17 @@ export function SummarySetting() {
 
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-      <div className="min-w-0 text-sm font-medium">하루 요약 알림</div>
+      <div className="min-w-0 truncate text-sm font-medium whitespace-nowrap">하루 요약 알림</div>
       <div className="flex shrink-0 items-center gap-2">
-        {time && <TimeField value={time} onChange={(v) => void save(v)} label="하루 요약 시간" compact />}
+        {time && (
+          <TimeField
+            value={time}
+            onChange={(v) => void save(v)}
+            label="하루 요약 시간"
+            compact
+            className="w-[5.5rem] rounded-xl border border-line bg-surface focus-within:border-accent"
+          />
+        )}
         <Switch
           checked={Boolean(time)}
           onChange={(v) => loaded && void save(v ? lastTime : null)}

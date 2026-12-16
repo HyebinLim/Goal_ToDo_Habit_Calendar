@@ -27,9 +27,20 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-function Row({ label, desc, children }: { label: string; desc?: React.ReactNode; children?: React.ReactNode }) {
+function Row({
+  label,
+  desc,
+  children,
+  nowrap,
+}: {
+  label: string;
+  desc?: React.ReactNode;
+  children?: React.ReactNode;
+  /** Keep the control beside the text instead of letting it drop to its own line. */
+  nowrap?: boolean;
+}) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+    <div className={cx("flex items-center justify-between gap-3 px-4 py-3.5", !nowrap && "flex-wrap")}>
       <div className="min-w-0">
         <div className="text-sm font-medium">{label}</div>
         {desc && <div className="mt-0.5 text-xs text-muted">{desc}</div>}
@@ -117,34 +128,34 @@ export default function SettingsPage() {
             {user?.demo ? "체험 종료" : "로그아웃"}
           </button>
         </div>
-        <Row
-          label="동기화"
-          desc={
-            user?.demo
-              ? "Supabase를 연결하면 모든 기기에서 실시간 동기화돼요."
-              : "Supabase Realtime으로 휴대폰·PC 간 실시간 동기화 중"
-          }
-        >
-          <span className={cx("inline-flex items-center gap-1.5 text-xs font-medium", user?.demo ? "text-amber-500" : "text-emerald-500")}>
+        <Row label="DB 동기화" nowrap>
+          <span className={cx("inline-flex shrink-0 items-center gap-1.5 text-xs font-medium", user?.demo ? "text-amber-500" : "text-emerald-500")}>
             <span className={cx("h-2 w-2 rounded-full", user?.demo ? "bg-amber-500" : "bg-emerald-500")} />
-            {user?.demo ? "로컬" : "연결됨"}
+            {user?.demo ? "이 기기에만 저장" : "동기화 중"}
           </span>
         </Row>
-        <Row label="데이터" desc={`목표 ${data.goals.length} · 할 일 ${data.items.filter((i) => i.kind === "todo").length} · 습관 ${data.items.filter((i) => i.kind === "habit").length} · 완료 기록 ${data.completions.length}`}>
-          <button type="button" className={btn.outline} onClick={exportBackup}>
-            백업 파일 받기
+        <Row
+          nowrap
+          label="데이터"
+          desc={`목표 ${data.goals.length} · 할 일 ${data.items.filter((i) => i.kind === "todo").length} · 습관 ${data.items.filter((i) => i.kind === "habit").length} · 기록 ${data.completions.length}`}
+        >
+          <button type="button" className={cx(btn.outline, "shrink-0 whitespace-nowrap")} onClick={exportBackup}>
+            백업
           </button>
         </Row>
       </Card>
 
       <Card title="알림">
-        <Row label="브라우저 알림 권한" desc={permLabel[perm]}>
-          {perm === "default" && (
-            <button type="button" className={btn.primary} onClick={requestPermission}>
-              알림 허용
-            </button>
-          )}
-        </Row>
+        {/* Only when there is something to do about it: asking, or explaining a block. */}
+        {perm !== "granted" && (
+          <Row label="브라우저 알림 권한" desc={permLabel[perm]}>
+            {perm === "default" && (
+              <button type="button" className={btn.primary} onClick={requestPermission}>
+                알림 허용
+              </button>
+            )}
+          </Row>
+        )}
         <Row label="알림 받기">
           <Switch checked={settings.notifications} onChange={(v) => update({ notifications: v })} label="시스템 알림" />
         </Row>
