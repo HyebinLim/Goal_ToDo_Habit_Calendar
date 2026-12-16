@@ -235,15 +235,16 @@ function ReminderSheet({
       {!isHabit && (
       <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
         <div className="text-sm font-medium">📅 미루기</div>
-        <div className="grid grid-cols-3 gap-1.5">
-          <button type="button" className={cx(btn.outline, chip)} onClick={() => onPostpone(addDays(base, 1))}>
-            내일
-          </button>
-          {nextDate !== null && (
-            <button type="button" className={cx(btn.outline, chip)} onClick={() => onPostpone(nextDate)}>
-              다음 일정
+        <div className={cx("grid gap-1.5", sheet.date !== today ? "grid-cols-3" : "grid-cols-2")}>
+          {sheet.date !== today && (
+            <button type="button" className={cx(btn.outline, chip)} onClick={() => onPostpone(today)}>
+              오늘
             </button>
           )}
+          {/* A one-off todo's "next" is the following day. */}
+          <button type="button" className={cx(btn.outline, chip)} onClick={() => onPostpone(nextDate ?? addDays(base, 1))}>
+            다음 일정
+          </button>
           <button
             type="button"
             aria-expanded={pickDate}

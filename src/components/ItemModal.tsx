@@ -837,9 +837,9 @@ export function ItemModal({
             <div className="flex items-center gap-2 text-sm font-medium">
               <IconArrowRight width={17} height={17} className="text-muted" /> 이동
             </div>
-            <div className={cx("grid gap-1.5", occurrence.date > today && editing.recurrence !== "none" ? "grid-cols-4" : "grid-cols-3")}>
-              {/* A future occurrence can be pulled in and done early. */}
-              {occurrence.date > today && (
+            <div className={cx("grid gap-1.5", occurrence.date !== today ? "grid-cols-3" : "grid-cols-2")}>
+              {/* Another day's occurrence can be brought to today (done early, or caught up). */}
+              {occurrence.date !== today && (
                 <button
                   type="button"
                   className={cx(btn.outline, "justify-center px-2 whitespace-nowrap")}
@@ -848,24 +848,20 @@ export function ItemModal({
                   오늘
                 </button>
               )}
+              {/* A one-off todo's "next" is the following day. */}
               <button
                 type="button"
                 className={cx(btn.outline, "justify-center px-2 whitespace-nowrap")}
-                onClick={() => handlePostpone(tomorrowTarget)}
+                disabled={editing.recurrence !== "none" && !nextTarget}
+                title={nextTarget ? formatKoreanDate(nextTarget) : undefined}
+                onClick={() =>
+                  editing.recurrence === "none"
+                    ? handlePostpone(tomorrowTarget)
+                    : nextTarget && handlePostpone(nextTarget, "다음 일정")
+                }
               >
-                내일
+                다음 일정
               </button>
-              {editing.recurrence !== "none" && (
-                <button
-                  type="button"
-                  className={cx(btn.outline, "justify-center px-2 whitespace-nowrap")}
-                  disabled={!nextTarget}
-                  title={nextTarget ? formatKoreanDate(nextTarget) : undefined}
-                  onClick={() => nextTarget && handlePostpone(nextTarget, "다음 일정")}
-                >
-                  다음 일정
-                </button>
-              )}
               <button
                 type="button"
                 aria-expanded={pickDateOn}
