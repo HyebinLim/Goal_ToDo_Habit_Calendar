@@ -212,7 +212,6 @@ export function periodRange(period: TargetPeriod, date: string, weekStart: 0 | 1
 /** Check-ins recorded on that very day (0 … target). */
 export function dayCountOf(idx: DataIndex, item: Item, date: string): number {
   const key = `${item.id}|${date}`;
-  if (idx.failed.has(key)) return 0;
   if (isPeriodTarget(item)) return idx.dayCounts.get(key) ?? 0;
   return idx.counts.get(key) ?? (idx.done.has(key) ? targetOf(item) : 0);
 }
@@ -255,11 +254,19 @@ export function buildIndex(data: AppData, weekStart: 0 | 1 = 0): DataIndex {
   const periodSums = new Map<string, number>();
   for (const c of data.completions) {
     const key = `${c.item_id}|${c.date}`;
+    const item = itemsById.get(c.item_id);
+    // A failed day keeps the check-ins made before giving up ("1/2 실패"), but is never done.
     if (c.status === "failed") {
       failed.add(key);
+      const n = item && c.count != null ? Math.min(c.count, dayCap(item)) : 0;
+      if (n <= 0 || !item) continue;
+      if (isPeriodTarget(item)) {
+        dayCounts.set(key, n);
+        const pk = `${item.id}|${periodRange(item.target_period!, c.date, weekStart)[0]}`;
+        periodSums.set(pk, (periodSums.get(pk) ?? 0) + n);
+      } else if (targetOf(item) > 1) counts.set(key, n);
       continue;
     }
-    const item = itemsById.get(c.item_id);
     if (item && isPeriodTarget(item)) {
       const n = Math.min(c.count == null ? defaultStep(item) : c.count, dayCap(item));
       if (n <= 0) continue;

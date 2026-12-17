@@ -94,7 +94,7 @@ export function ItemModal({
   request: ItemEditorRequest;
   onClose: () => void;
 }) {
-  const { data, saveItem, removeItem, postpone, index, setCount } = useData();
+  const { data, saveItem, removeItem, postpone, index, setCount, failDay } = useData();
   const { openItem } = useEditor();
   const toast = useToast();
   // An occurrence may carry its own time: the editor always edits the series itself.
@@ -811,25 +811,46 @@ export function ItemModal({
         </div>
         </>)}
 
-        {/* Undo one check-in of a several-times item (moved here from the row's ⋯ menu). */}
-        {editing && occurrence && targetOf(editing) > 1 && !isTimeTarget(editing) && dayCountOf(index, editing, occurrence.date) > 0 && (
-          <div className="flex items-center justify-between rounded-2xl bg-surface-2/60 px-3.5 py-2.5 text-sm">
-            <span className="text-muted">
-              {formatKoreanDate(occurrence.date)} 기록 {dayCountOf(index, editing, occurrence.date)}회
-            </span>
-            <button
-              type="button"
-              className={cx(btn.outline, "px-3 py-1 text-xs")}
-              onClick={() => {
-                const n = dayCountOf(index, editing, occurrence.date);
-                void setCount(editing.id, occurrence.date, n - 1);
-                toast({ kind: "info", title: "1회 취소했어요", body: editing.title });
-              }}
-            >
-              1회 취소
-            </button>
-          </div>
-        )}
+        {/* Several-times item: undo one check-in, or give up the whole day. */}
+        {editing && occurrence && targetOf(editing) > 1 && !isTimeTarget(editing) && (() => {
+          const n = dayCountOf(index, editing, occurrence.date);
+          const isFailed = index.failed.has(`${editing.id}|${occurrence.date}`);
+          const isDone = index.done.has(`${editing.id}|${occurrence.date}`);
+          if (n === 0 && (isFailed || isDone)) return null;
+          return (
+            <div className="flex items-center justify-between gap-2 rounded-2xl bg-surface-2/60 px-3.5 py-2.5 text-sm">
+              <span className="min-w-0 truncate text-muted">
+                {formatKoreanDate(occurrence.date)} 기록 {n}회{isFailed && <span className="font-semibold text-red-500"> · 실패</span>}
+              </span>
+              <div className="flex shrink-0 gap-1.5">
+                {n > 0 && (
+                  <button
+                    type="button"
+                    className={cx(btn.outline, "px-3 py-1 text-xs")}
+                    onClick={() => {
+                      void setCount(editing.id, occurrence.date, n - 1);
+                      toast({ kind: "info", title: "1회 취소했어요", body: editing.title });
+                    }}
+                  >
+                    1회 취소
+                  </button>
+                )}
+                {!isFailed && !isDone && (
+                  <button
+                    type="button"
+                    className={cx(btn.outline, "px-3 py-1 text-xs text-red-500")}
+                    onClick={() => {
+                      void failDay(editing.id, occurrence.date);
+                      toast({ kind: "info", title: "오늘은 실패로 기록했어요", body: editing.title });
+                    }}
+                  >
+                    실패로 처리
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Postpone */}
         {editing && occurrence && !form.no_date && (

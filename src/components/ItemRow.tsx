@@ -67,6 +67,7 @@ export function ItemRow({
   const periodNow = periodNowLabel(item);
   const timeTarget = isTimeTarget(item);
   const [timeLog, setTimeLog] = useState(false);
+  const failLabel = failed && target > 1 && !timeTarget && dayCount > 0 ? `${dayCount}/${target} 실패` : "실패";
   const { openItem } = useEditor();
   const toast = useToast();
   const goals = item.goal_ids.map((g) => goalsById.get(g)).filter((g) => g !== undefined);
@@ -84,6 +85,12 @@ export function ItemRow({
   // Today tab: one quick action at the far right — todos 미루기 (→), habits 실패 (✕).
   async function quickAction() {
     if (item.kind === "habit") {
+      // Several times a day/week: ✕ skips only this round; a day short of its target
+      // counts as missed on its own once it's over.
+      if ((target > 1 || periodTarget) && !timeTarget) {
+        toast({ kind: "info", title: "이번 회는 실패로 넘겼어요", body: item.title });
+        return;
+      }
       await setStatus(item.id, date, "failed");
       toast({ kind: "info", title: "실패로 기록했어요", body: item.title });
       return;
@@ -109,7 +116,7 @@ export function ItemRow({
           role="checkbox"
           aria-checked="mixed"
           aria-label={`${item.title} 실패 표시됨 · 눌러서 완료로 바꾸기`}
-          onClick={() => void setDone(item.id, date, true)}
+          onClick={() => void (target > 1 && !timeTarget ? checkIn(item.id, date) : setDone(item.id, date, true))}
           className="grid shrink-0 place-items-center rounded-full transition-transform active:scale-90"
           style={{ width: 34, height: 34, margin: -6 }}
         >
@@ -202,7 +209,7 @@ export function ItemRow({
           (showDate || failed) && (
             <div className="mt-0.5 flex items-center gap-x-2.5 text-[11.5px] whitespace-nowrap text-muted">
               {showDate && <span className={cx(overdue && "font-semibold text-red-500")}>{relativeLabel(date)}</span>}
-              {failed && <span className="font-semibold text-red-500">실패</span>}
+              {failed && <span className="font-semibold text-red-500">{failLabel}</span>}
             </div>
           )
         ) : (
@@ -246,7 +253,7 @@ export function ItemRow({
               {formatProgress(item, count, target)}
             </span>
           )}
-          {failed && <span className="font-semibold text-red-500">실패</span>}
+          {failed && <span className="font-semibold text-red-500">{failLabel}</span>}
           {!hideGoal &&
             goals.map((g) => (
               // Goals go last and shrink (with …) so the row stays two lines.
