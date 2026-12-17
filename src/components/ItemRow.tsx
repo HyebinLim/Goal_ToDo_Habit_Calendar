@@ -1,5 +1,6 @@
 "use client";
 
+import { addSkip } from "@/lib/skips";
 import { PRIORITIES } from "@/lib/priority";
 import { useState } from "react";
 import type { Item } from "@/lib/types";
@@ -88,6 +89,7 @@ export function ItemRow({
       // Several times a day/week: ✕ skips only this round; a day short of its target
       // counts as missed on its own once it's over.
       if ((target > 1 || periodTarget) && !timeTarget) {
+        addSkip(item.id, date, item.reminder_times, time);
         toast({ kind: "info", title: "이번 회는 실패로 넘겼어요", body: item.title });
         return;
       }

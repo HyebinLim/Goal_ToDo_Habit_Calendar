@@ -77,16 +77,25 @@ export function nowInZone(timeZone: string, at = new Date()): { date: string; mi
 
 /**
  * The time an occurrence is "at" in lists: its start time, else its next reminder.
- * With several reminders, check-ins done so far move it on ("하루 2번", 1 done → the 2nd time);
+ * With several reminders, check-ins done or skipped so far, and times already past today, move it
+ * on ("하루 2번", 1 done → the 2nd time);
  * otherwise, on today, it is the next reminder not yet past.
  */
-export function listTimeOf(occ: Pick<Occurrence, "item" | "count" | "date">, today: string, nowMin: number): string | null {
+export function listTimeOf(
+  occ: Pick<Occurrence, "item" | "count" | "date">,
+  today: string,
+  nowMin: number,
+  /** Rounds skipped so far: the index of the first round not skipped. */
+  skipped = 0,
+): string | null {
   const { item } = occ;
   if (item.start_time) return item.start_time.slice(0, 5);
   const times = [...new Set(item.reminder_times.map((t) => t.slice(0, 5)))].sort();
   if (times.length <= 1) return times[0] ?? null;
   if (targetOf(item) > 1 && !isTimeTarget(item) && !isPeriodTarget(item)) {
-    return times[Math.min(occ.count, times.length - 1)];
+    // Rounds checked move it on, and so do times already past today and rounds skipped (✕).
+    const past = occ.date === today ? times.filter((t) => (timeToMinutes(t) ?? 0) < nowMin).length : 0;
+    return times[Math.min(Math.max(occ.count, past, skipped), times.length - 1)];
   }
   if (occ.date !== today) return times[0];
   return times.find((t) => (timeToMinutes(t) ?? 0) >= nowMin) ?? times[times.length - 1];

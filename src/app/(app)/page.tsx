@@ -1,5 +1,6 @@
 "use client";
 
+import { useSkips } from "@/lib/skips";
 import { PRIORITIES, PRIORITY_ORDER } from "@/lib/priority";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { listTimeOf } from "@/lib/reminders";
@@ -57,7 +58,11 @@ export default function TodayPage() {
     }, 60_000);
     return () => clearInterval(t);
   }, []);
-  const timeOf = useCallback((o: Occurrence) => listTimeOf(o, today, nowMin), [today, nowMin]);
+  const skips = useSkips();
+  const timeOf = useCallback(
+    (o: Occurrence) => listTimeOf(o, today, nowMin, skips[`${o.item.id}|${o.date}`] ?? 0),
+    [today, nowMin, skips],
+  );
 
   const occurrences = useMemo(
     () => occurrencesOn(day).sort((a, b) => Number(a.done || a.failed) - Number(b.done || b.failed) || byTime(a, b, timeOf)),

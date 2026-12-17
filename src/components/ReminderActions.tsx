@@ -1,7 +1,9 @@
 "use client";
 
+import { addSkip, readSkips } from "@/lib/skips";
+import { listTimeOf } from "@/lib/reminders";
 import { useCallback, useEffect, useState } from "react";
-import type { CompletionStatus } from "@/lib/types";
+import type { CompletionStatus, Item } from "@/lib/types";
 import { addDays, formatKoreanDate, relativeLabel, todayKey } from "@/lib/date";
 import { checkInLabel, checkInToast, countOf, nextOccurrence, quickPostponeTarget, targetOf } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
@@ -22,6 +24,18 @@ type Request = ReminderRef & { action: "open" | "postpone" | "done" | "fail" };
 const OPEN_EVENT = "gthc:open-reminder";
 
 /** Open the 완료 / 실패 / 연기 sheet for an occurrence (used by in-app reminder toasts). */
+/** ✕ on a several-times item: skip the round it is at now. */
+function skipRound(item: Item, date: string, count: number) {
+  const now = new Date();
+  const time = listTimeOf(
+    { item, date, count },
+    todayKey(),
+    now.getHours() * 60 + now.getMinutes(),
+    readSkips()[`${item.id}|${date}`] ?? 0,
+  );
+  addSkip(item.id, date, item.reminder_times, time);
+}
+
 export function openReminderSheet(ref: ReminderRef) {
   window.dispatchEvent(new CustomEvent<Request>(OPEN_EVENT, { detail: { ...ref, action: "open" } }));
 }
@@ -101,6 +115,7 @@ export function ReminderActions() {
     if (next.action === "fail") {
       // Several check-ins needed: a miss only skips this time, the day stays open.
       if (targetOf(item) > 1) {
+        skipRound(item, next.date, countOf(index, item, next.date));
         toast({ kind: "info", title: "이번 회는 실패로 넘겼어요", body: item.title });
         return;
       }
@@ -151,6 +166,7 @@ export function ReminderActions() {
             const counted = targetOf(item) > 1;
             if (status === "done") await checkIn(item.id, sheet.date);
             else if (!counted) await setStatus(item.id, sheet.date, status);
+            else skipRound(item, sheet.date, countOf(index, item, sheet.date));
             toast({
               kind: "info",
               title:
