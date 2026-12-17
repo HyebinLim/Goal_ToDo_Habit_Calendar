@@ -124,6 +124,7 @@ export async function GET(request: Request) {
           uid: userId,
           token: signAction(secret, userId, r.occ.item.id, r.occ.date),
           buttons: reminderButtons(r.occ.item, r.occ.count),
+          last: r.last,
         },
       });
       await send(payload);

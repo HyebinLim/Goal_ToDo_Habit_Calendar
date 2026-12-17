@@ -20,10 +20,11 @@ function read(): Record<string, number> {
 let cache: Record<string, number> | null = null;
 
 /** Skip the round at `time` (its place among the item's sorted reminder times). */
-export function addSkip(itemId: string, date: string, times: string[], time: string | null | undefined) {
+/** Returns true when that was the day's last time: nothing left to move on to. */
+export function addSkip(itemId: string, date: string, times: string[], time: string | null | undefined): boolean {
   const sorted = [...new Set(times.map((t) => t.slice(0, 5)))].sort();
   const round = time ? sorted.indexOf(time.slice(0, 5)) : -1;
-  if (round < 0) return;
+  if (round < 0) return false;
   const all = read();
   // Keep only the last few days.
   const cutoff = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
@@ -33,6 +34,7 @@ export function addSkip(itemId: string, date: string, times: string[], time: str
   localStorage.setItem(KEY, JSON.stringify(all));
   cache = null;
   window.dispatchEvent(new Event(EVENT));
+  return round >= sorted.length - 1;
 }
 
 function subscribe(cb: () => void) {

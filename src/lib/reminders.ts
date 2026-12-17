@@ -10,6 +10,8 @@ export interface DueReminder {
   occ: Occurrence;
   title: string;
   body: string;
+  /** The day's last reminder time: a skip (❌) then gives up the day. */
+  last: boolean;
 }
 
 /**
@@ -47,7 +49,7 @@ export function dueReminders(occurrences: Occurrence[], date: string, now: numbe
       const body = item.start_time
         ? `${label} · ${item.start_time.slice(0, 5)}${item.end_time ? `~${item.end_time.slice(0, 5)}` : ""}${count}`
         : `${label} 알림${count}`;
-      out.push({ key: `${item.id}|${date}|${time}`, occ, title: item.title, body });
+      out.push({ key: `${item.id}|${date}|${time}`, occ, title: item.title, body, last: i === times.length - 1 });
     });
   }
   return out;

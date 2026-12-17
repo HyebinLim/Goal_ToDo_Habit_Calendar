@@ -51,7 +51,7 @@ export function ItemRow({
   minimal,
   time,
 }: ItemRowProps) {
-  const { data, goalsById, setDone, setStatus, setCount, checkIn, postpone, index } = useData();
+  const { data, goalsById, setDone, setStatus, setCount, checkIn, failDay, postpone, index } = useData();
   const subs = item.kind === "todo" ? data.items.filter((i) => i.parent_id === item.id) : [];
   // A one-off 세부 할 일 counts on its own date; a repeating one on this row's date.
   const subDate = (s: Item) => (s.recurrence === "none" ? s.date : date);
@@ -89,7 +89,12 @@ export function ItemRow({
       // Several times a day/week: ✕ skips only this round; a day short of its target
       // counts as missed on its own once it's over.
       if ((target > 1 || periodTarget) && !timeTarget) {
-        addSkip(item.id, date, item.reminder_times, time);
+        // At the last time there's no round left: the day is given up ("1/2 실패").
+        if (!periodTarget && addSkip(item.id, date, item.reminder_times, time)) {
+          await failDay(item.id, date);
+          toast({ kind: "info", title: "실패로 기록했어요", body: item.title });
+          return;
+        }
         toast({ kind: "info", title: "이번 회는 실패로 넘겼어요", body: item.title });
         return;
       }

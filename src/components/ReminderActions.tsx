@@ -5,7 +5,7 @@ import { listTimeOf } from "@/lib/reminders";
 import { useCallback, useEffect, useState } from "react";
 import type { CompletionStatus, Item } from "@/lib/types";
 import { addDays, formatKoreanDate, relativeLabel, todayKey } from "@/lib/date";
-import { checkInLabel, checkInToast, countOf, nextOccurrence, quickPostponeTarget, targetOf } from "@/lib/recurrence";
+import { checkInLabel, checkInToast, countOf, isPeriodTarget, nextOccurrence, quickPostponeTarget, targetOf } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
 import { Modal, btn, cx, inputCls } from "./ui";
@@ -25,7 +25,9 @@ const OPEN_EVENT = "gthc:open-reminder";
 
 /** Open the 완료 / 실패 / 연기 sheet for an occurrence (used by in-app reminder toasts). */
 /** ✕ on a several-times item: skip the round it is at now. */
-function skipRound(item: Item, date: string, count: number) {
+/** Returns true at the day's last time (then the day is given up). Not for "주에 N번" items. */
+function skipRound(item: Item, date: string, count: number): boolean {
+  if (isPeriodTarget(item)) return false;
   const now = new Date();
   const time = listTimeOf(
     { item, date, count },
@@ -33,7 +35,7 @@ function skipRound(item: Item, date: string, count: number) {
     now.getHours() * 60 + now.getMinutes(),
     readSkips()[`${item.id}|${date}`] ?? 0,
   );
-  addSkip(item.id, date, item.reminder_times, time);
+  return addSkip(item.id, date, item.reminder_times, time);
 }
 
 export function openReminderSheet(ref: ReminderRef) {
@@ -61,7 +63,7 @@ function parse(raw: unknown): Request | null {
  * fail, or pick a date to postpone to.
  */
 export function ReminderActions() {
-  const { ready, data, index, setStatus, checkIn, postpone, reload, occurrencesOn } = useData();
+  const { ready, data, index, setStatus, checkIn, failDay, postpone, reload, occurrencesOn } = useData();
   const toast = useToast();
   const [queue, setQueue] = useState<Request[]>([]);
   const [sheet, setSheet] = useState<ReminderRef | null>(null);
@@ -115,8 +117,10 @@ export function ReminderActions() {
     if (next.action === "fail") {
       // Several check-ins needed: a miss only skips this time, the day stays open.
       if (targetOf(item) > 1) {
-        skipRound(item, next.date, countOf(index, item, next.date));
-        toast({ kind: "info", title: "이번 회는 실패로 넘겼어요", body: item.title });
+        if (skipRound(item, next.date, countOf(index, item, next.date))) {
+          void failDay(item.id, next.date);
+          toast({ kind: "info", title: "실패로 기록했어요", body: item.title });
+        } else toast({ kind: "info", title: "이번 회는 실패로 넘겼어요", body: item.title });
         return;
       }
       void setStatus(item.id, next.date, "failed");
@@ -135,7 +139,7 @@ export function ReminderActions() {
       return;
     }
     setSheet({ itemId: next.itemId, date: next.date, origin: next.origin, fromCalendar: next.fromCalendar });
-  }, [ready, queue, data.items, index, postpone, setStatus, checkIn, toast]);
+  }, [ready, queue, data.items, index, postpone, setStatus, checkIn, failDay, toast]);
 
   const item = sheet ? data.items.find((i) => i.id === sheet.itemId) : undefined;
   const occ =
@@ -163,10 +167,14 @@ export function ReminderActions() {
               toast({ kind: "info", title: recorded === "failed" ? "실패를 취소했어요" : "완료를 취소했어요", body: item.title });
               return;
             }
-            const counted = targetOf(item) > 1;
+            let counted = targetOf(item) > 1;
             if (status === "done") await checkIn(item.id, sheet.date);
             else if (!counted) await setStatus(item.id, sheet.date, status);
-            else skipRound(item, sheet.date, countOf(index, item, sheet.date));
+            else if (skipRound(item, sheet.date, countOf(index, item, sheet.date))) {
+              // Last time of the day: nothing left to skip to.
+              await failDay(item.id, sheet.date);
+              counted = false;
+            }
             toast({
               kind: "info",
               title:

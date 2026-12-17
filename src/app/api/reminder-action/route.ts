@@ -20,7 +20,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export async function POST(request: Request) {
   if (!isSupabaseConfigured) return Response.json({ error: "not configured" }, { status: 404 });
 
-  let body: { itemId?: unknown; date?: unknown; origin?: unknown; status?: unknown; uid?: unknown; token?: unknown };
+  let body: { itemId?: unknown; date?: unknown; origin?: unknown; status?: unknown; uid?: unknown; token?: unknown; last?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -94,7 +94,16 @@ export async function POST(request: Request) {
   const target = targetOf(it);
   const counted = target > 1 || period;
 
-  if (status === "failed" && counted) return Response.json({ ok: true, skipped: true });
+  if (status === "failed" && counted) {
+    // ❌ skips one round; at the day's last reminder time it gives up the day ("1/2 실패").
+    if (body.last !== true || period) return Response.json({ ok: true, skipped: true });
+    const kept = existing && existing.status !== "failed" && existing.count != null ? Number(existing.count) : null;
+    const { error } = await sb
+      .from("completions")
+      .upsert({ item_id: itemId, date, user_id: userId, status: "failed", count: kept && kept > 0 ? kept : null });
+    if (error) return Response.json({ error: error.message }, { status: 500 });
+    return Response.json({ ok: true });
+  }
 
   let count: number | null = null;
   if (status === "done" && counted) {
