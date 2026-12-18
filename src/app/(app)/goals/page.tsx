@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
-import { fmtNum, goalMetricValues, metricProgress, openMilestones, withUnit } from "@/lib/goalPlan";
+import { fmtNum, goalMetricValues, openMilestones, withUnit } from "@/lib/goalPlan";
 import type { Goal, Item } from "@/lib/types";
 import { diffDays, formatKoreanDate, todayKey } from "@/lib/date";
-import { PREV_NAME, goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
+import { goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
 import { QUOTES, quoteIndexFor } from "@/lib/quotes";
 import { Delta, GoalReview, pct } from "@/components/GoalReview";
 import { useSettings } from "@/components/providers/SettingsProvider";
@@ -97,7 +97,6 @@ function GoalCard({
   // The selected period (so far) vs. the one before it.
   const ws = settings.weekStart;
   const bounds = periodBounds(range, anchor, ws);
-  const isCurrent = bounds.start <= today && today <= bounds.end;
   const now = goalPeriod(goal.id, data.items, index, bounds.start, bounds.end, today);
   const pb = periodBounds(range, shiftPeriod(range, anchor, ws, -1), ws);
   const prev = goalPeriod(goal.id, data.items, index, pb.start, pb.end, today);
@@ -174,9 +173,6 @@ function GoalCard({
             </span>
           </span>
         </div>
-        {goal.description && <p className="mt-0.5 truncate text-xs text-muted">{goal.description}</p>}
-        <PlanLines goal={goal} today={today} onClick={onCheckin} />
-
         <div className="mt-2 flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <ProgressBar value={now.rate ?? 0} color={goal.color} />
@@ -197,20 +193,7 @@ function GoalCard({
           )}
         </div>
 
-        <button type="button" onClick={onReview} className="mt-1.5 flex w-full items-center gap-1.5 text-left text-[11.5px] text-muted">
-          <span>
-            {isCurrent ? PREV_NAME[range] : "이전"} {pct(prev.rate)}
-          </span>
-          {s.scheduled > 0 && (
-            <>
-              <span>·</span>
-              <span className="truncate">전체 기간 {Math.round(s.progress * 100)}%</span>
-            </>
-          )}
-          <span className="ml-auto inline-flex shrink-0 items-center">
-            리뷰 <IconChevronRight width={13} height={13} />
-          </span>
-        </button>
+        <PlanLine goal={goal} today={today} onClick={onCheckin} />
 
         {expanded && (
           <ul className="mt-2 border-t border-line pt-1.5">{ordered([...s.habits, ...s.todos]).map(itemLine)}</ul>
@@ -220,38 +203,30 @@ function GoalCard({
   );
 }
 
-/** Each metric and the next 중간 목표, under the goal's title. */
-function PlanLines({ goal, today, onClick }: { goal: Goal; today: string; onClick: () => void }) {
+/** Metrics and the next 중간 목표 as one line of text under the bar. */
+function PlanLine({ goal, today, onClick }: { goal: Goal; today: string; onClick: () => void }) {
   const { data, index } = useData();
   const metrics = goal.metrics ?? [];
   const values = goalMetricValues(goal, data, index, today);
   const next = openMilestones(goal, values)[0];
   if (!metrics.length && !next) return null;
+  const parts = metrics.map((m) => {
+    const v = values.get(m.id) ?? null;
+    return m.kind === "manual"
+      ? `${m.label} ${v != null ? fmtNum(v) : "–"}→${withUnit(m.target, m.unit)}`
+      : `${m.label} ${v != null ? fmtNum(v) : "–"}/${withUnit(m.target, m.unit)}`;
+  });
+  const late = next && next.due < today;
   return (
-    <button type="button" onClick={onClick} className="mt-2 block w-full space-y-1 rounded-xl bg-surface-2/60 px-2.5 py-2 text-left">
-      {metrics.map((m) => {
-        const v = values.get(m.id) ?? null;
-        return (
-          <div key={m.id} className="flex items-center gap-2 text-xs">
-            <span className="w-[38%] min-w-0 shrink-0 truncate font-semibold">{m.label}</span>
-            <div className="min-w-0 flex-1">
-              <ProgressBar value={metricProgress(m, v) ?? 0} color={goal.color} />
-            </div>
-            <span className="shrink-0 tabular-nums">
-              <b style={{ color: goal.color }}>{v != null ? fmtNum(v) : "–"}</b>
-              <span className="text-muted">
-                {m.kind === "manual" ? ` → ${withUnit(m.target, m.unit)}` : ` / ${withUnit(m.target, m.unit)}`}
-              </span>
-            </span>
-          </div>
-        );
-      })}
+    <button type="button" onClick={onClick} className="mt-1 block w-full truncate text-left text-[11.5px] text-muted">
+      {parts.join(" · ")}
       {next && (
-        <div className={cx("flex items-center gap-1.5 text-xs", next.due < today ? "text-red-500" : "text-muted")}>
-          <span className="shrink-0 font-semibold">{next.due < today ? "지남" : "다음"}</span>
-          <span className="min-w-0 truncate">{next.title}</span>
-          <span className="ml-auto shrink-0">{formatKoreanDate(next.due, false)}</span>
-        </div>
+        <>
+          {parts.length > 0 && " · "}
+          <span className={cx(late && "font-semibold text-red-500")}>
+            {late ? "지남" : "다음"} {Number(next.due.slice(5, 7))}/{Number(next.due.slice(8))} {next.title}
+          </span>
+        </>
       )}
     </button>
   );
