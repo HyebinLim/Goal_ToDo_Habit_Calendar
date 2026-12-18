@@ -7,8 +7,8 @@ import { todayKey } from "@/lib/date";
 import { recurrenceText } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
-import { Field, GOAL_COLORS, GoalDot, KIND_COLOR, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
-import { IconCheck, IconPlus, IconTrash, IconX } from "./icons";
+import { GOAL_COLORS, GoalDot, KIND_COLOR, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
+import { IconCheck, IconChevronRight, IconPlus, IconTrash, IconX } from "./icons";
 
 export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void }) {
   const { saveGoal, removeGoal, setGoalItems, data, index } = useData();
@@ -45,6 +45,11 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
   );
   const linked = initialIds.length;
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initialIds));
+  const [open, setOpen] = useState({ metrics: false, milestones: false, items: false });
+  const toggle = (k: keyof typeof open) => setOpen((o) => ({ ...o, [k]: !o[k] }));
+  const nextMilestone = milestones
+    .filter((ms) => !ms.done && ms.title.trim())
+    .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"))[0];
 
   const num = (s: string) => (s.trim() !== "" && Number.isFinite(Number(s)) ? Number(s) : null);
 
@@ -155,8 +160,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
           />
         </div>
 
-        <Field label="색상 태그">
-          <div className="flex flex-wrap gap-2">
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1" role="radiogroup" aria-label="색상 태그">
             {GOAL_COLORS.map((c) => (
               <button
                 key={c}
@@ -164,33 +168,32 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                 aria-label={`색상 ${c}`}
                 onClick={() => setForm({ ...form, color: c })}
                 className={cx(
-                  "grid h-8 w-8 place-items-center rounded-full transition-transform hover:scale-110",
+                  "grid h-7 w-7 shrink-0 place-items-center rounded-full transition-transform hover:scale-110",
                   form.color === c && "ring-2 ring-offset-2 ring-offset-surface",
                 )}
                 style={{ background: c, ["--tw-ring-color" as string]: c }}
               >
-                {form.color === c && <IconCheck width={16} height={16} stroke="white" strokeWidth={3} />}
+                {form.color === c && <IconCheck width={14} height={14} stroke="white" strokeWidth={3} />}
               </button>
             ))}
-          </div>
-        </Field>
+        </div>
 
-        <Field label="설명">
-          <textarea
-            className={cx(inputCls, "min-h-[72px] resize-y")}
-            placeholder="이 목표가 왜 중요한가요? (선택)"
-            value={form.description ?? ""}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-          />
-        </Field>
+        <textarea
+          rows={1}
+          aria-label="설명"
+          className={cx(inputCls, "field-sizing-content min-h-0 resize-none")}
+          placeholder="설명 · 이 목표가 왜 중요한가요? (선택)"
+          value={form.description ?? ""}
+          onChange={(e) => setForm({ ...form, description: e.target.value })}
+        />
 
-        <div className="flex items-center justify-between rounded-2xl bg-surface-2/60 p-3.5">
-          <span className="text-sm font-medium">목표일</span>
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 rounded-2xl bg-surface-2/60 px-3.5 py-2.5">
+          <span className="shrink-0 text-sm font-medium whitespace-nowrap">목표일</span>
+          <div className="flex min-w-0 items-center gap-2">
             {hasTarget && (
               <input
                 type="date"
-                className={cx(inputCls, "w-auto py-1")}
+                className={cx(inputCls, "w-auto min-w-0 py-1 text-sm")}
                 value={form.target_date ?? ""}
                 onChange={(e) => setForm({ ...form, target_date: e.target.value || null })}
               />
@@ -199,13 +202,20 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
           </div>
         </div>
 
-        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">지표</span>
+        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <SectionHead
+              open={open.metrics}
+              onClick={() => toggle("metrics")}
+              title="지표"
+              count={metrics.length}
+              summary={metrics.map((m) => m.label.trim()).filter(Boolean).join(", ")}
+            />
             <button
               type="button"
-              className={cx(btn.ghost, "px-2 py-1 text-xs")}
-              onClick={() =>
+              className={cx(btn.ghost, "shrink-0 px-2 py-1 text-xs")}
+              onClick={() => {
+                setOpen((o) => ({ ...o, metrics: true }));
                 setMetrics((l) => [
                   ...l,
                   {
@@ -220,13 +230,13 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                     item_ids: [],
                     since: todayKey(),
                   },
-                ])
-              }
+                ]);
+              }}
             >
               <IconPlus width={14} height={14} /> 추가
             </button>
           </div>
-          {metrics.map((m, n) => {
+          {open.metrics && metrics.map((m, n) => {
             const set = (patch: Partial<MetricDraft>) => setMetrics((l) => l.map((x, i) => (i === n ? { ...x, ...patch } : x)));
             const linkedItems = data.items.filter((i) => selected.has(i.id));
             return (
@@ -320,20 +330,27 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
           })}
         </div>
 
-        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">중간 목표</span>
+        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <SectionHead
+              open={open.milestones}
+              onClick={() => toggle("milestones")}
+              title="중간 목표"
+              count={milestones.length}
+              summary={nextMilestone ? `다음: ${nextMilestone.due ? `${Number(nextMilestone.due.slice(5, 7))}/${Number(nextMilestone.due.slice(8))} ` : ""}${nextMilestone.title}` : ""}
+            />
             <button
               type="button"
-              className={cx(btn.ghost, "px-2 py-1 text-xs")}
-              onClick={() =>
-                setMilestones((l) => [...l, { id: crypto.randomUUID(), title: "", due: "", value: "", done: false }])
-              }
+              className={cx(btn.ghost, "shrink-0 px-2 py-1 text-xs")}
+              onClick={() => {
+                setOpen((o) => ({ ...o, milestones: true }));
+                setMilestones((l) => [...l, { id: crypto.randomUUID(), title: "", due: "", value: "", done: false }]);
+              }}
             >
               <IconPlus width={14} height={14} /> 추가
             </button>
           </div>
-          {milestones.map((ms, n) => {
+          {open.milestones && milestones.map((ms, n) => {
             const set = (patch: Partial<typeof ms>) => setMilestones((l) => l.map((x, i) => (i === n ? { ...x, ...patch } : x)));
             return (
               <div key={ms.id} className="space-y-1.5 rounded-xl bg-surface p-2">
@@ -433,6 +450,8 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
           }
           goalsById={new Map(data.goals.map((g) => [g.id, g]))}
           selfId={form.id}
+          open={open.items}
+          onOpen={() => toggle("items")}
         />
 
         <button type="submit" className="hidden" />
@@ -453,6 +472,8 @@ function ItemPicker({
   onToggle,
   goalsById,
   selfId,
+  open,
+  onOpen,
 }: {
   items: Item[];
   isDone: (i: Item) => boolean;
@@ -462,6 +483,8 @@ function ItemPicker({
   onToggle: (id: string) => void;
   goalsById: Map<string, Goal>;
   selfId: string;
+  open: boolean;
+  onOpen: () => void;
 }) {
   const [tab, setTab] = useState<PickerTab>("all");
   const [query, setQuery] = useState("");
@@ -537,11 +560,10 @@ function ItemPicker({
   };
 
   return (
-    <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
+    <div className="space-y-2.5 rounded-2xl bg-surface-2/60 px-3.5 py-2.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium">
-          연결할 할 일 · 습관 <span className="text-muted">{selected.size}개</span>
-        </span>
+        <SectionHead open={open} onClick={onOpen} title="연결된 할 일 · 습관" count={selected.size} summary="" />
+        {open && (
         <Segmented
           size="sm"
           value={tab}
@@ -552,8 +574,9 @@ function ItemPicker({
             { value: "habit", label: "습관" },
           ]}
         />
+        )}
       </div>
-      {items.length === 0 ? (
+      {!open ? null : items.length === 0 ? (
         <p className="text-xs text-muted">아직 할 일이나 습관이 없어요.</p>
       ) : (
         <>
@@ -579,6 +602,19 @@ function ItemPicker({
         </>
       )}
     </div>
+  );
+}
+
+/** A section title that opens and closes it, with a one-line summary while closed. */
+function SectionHead({ open, onClick, title, count, summary }: { open: boolean; onClick: () => void; title: string; count: number; summary: string }) {
+  return (
+    <button type="button" aria-expanded={open} onClick={onClick} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
+      <span className="shrink-0 text-sm font-medium">
+        {title} <span className="text-muted">{count}개</span>
+      </span>
+      {!open && summary && <span className="min-w-0 truncate text-xs text-muted">· {summary}</span>}
+      <IconChevronRight width={15} height={15} className={cx("ml-auto shrink-0 text-muted transition-transform", open && "rotate-90")} />
+    </button>
   );
 }
 
