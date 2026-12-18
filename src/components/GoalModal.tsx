@@ -300,8 +300,18 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                   </label>
                   <NumBox
                     label="조건"
-                    suffix={m.kind === "weeks" ? "일 이상 / 주" : m.kind === "count" ? "/ 1번" : ""}
-                    value={m.kind === "manual" ? "" : m.kind === "weeks" ? (m.min_per_week ? String(m.min_per_week) : "") : String(m.weight ?? 1)}
+                    placeholder={m.kind === "weeks" ? "주 며칠 이상" : m.kind === "count" ? "1번에 몇씩" : ""}
+                    value={
+                      m.kind === "manual"
+                        ? ""
+                        : m.kind === "weeks"
+                          ? m.min_per_week
+                            ? String(m.min_per_week)
+                            : ""
+                          : m.weight && m.weight !== 1
+                            ? String(m.weight)
+                            : ""
+                    }
                     onChange={(v) => (m.kind === "weeks" ? set({ min_per_week: num(v) }) : set({ weight: num(v) ?? 1 }))}
                     disabled={m.kind === "manual"}
                   />
@@ -628,27 +638,25 @@ function NumBox({
   value,
   onChange,
   disabled,
-  suffix,
+  placeholder,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   disabled?: boolean;
-  suffix?: string;
+  placeholder?: string;
 }) {
   return (
     <label className="min-w-0 space-y-1">
       <span className="block truncate text-[11px] text-muted">{label}</span>
-      <span className="relative block">
-        <input
-          inputMode="decimal"
-          disabled={disabled}
-          className={cx(inputCls, "px-2 py-1.5 text-sm tabular-nums disabled:opacity-40")}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        {suffix && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted">{suffix}</span>}
-      </span>
+      <input
+        inputMode="decimal"
+        disabled={disabled}
+        placeholder={placeholder}
+        className={cx(inputCls, "px-2 py-1.5 text-sm tabular-nums placeholder:text-xs disabled:opacity-40")}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
     </label>
   );
 }
