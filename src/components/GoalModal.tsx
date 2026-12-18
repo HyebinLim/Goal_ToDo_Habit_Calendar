@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Goal, GoalMetric, Item, ItemKind, MetricKind, Milestone } from "@/lib/types";
-import { METRIC_KIND_LABEL, fmtNum, metricValue } from "@/lib/goalPlan";
+import { METRIC_KIND_LABEL, fmtNum, groupDigits, metricValue, parseNum } from "@/lib/goalPlan";
 import { todayKey } from "@/lib/date";
 import { recurrenceText } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
@@ -29,13 +29,13 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
   const [metrics, setMetrics] = useState<MetricDraft[]>(() =>
     (form.metrics ?? []).map((m) => ({
       ...m,
-      start: String(m.start),
-      target: String(m.target),
-      current: m.current != null ? String(m.current) : "",
+      start: groupDigits(String(m.start)),
+      target: groupDigits(String(m.target)),
+      current: m.current != null ? groupDigits(String(m.current)) : "",
     })),
   );
   const [milestones, setMilestones] = useState<(Omit<Milestone, "value"> & { value: string })[]>(
-    (form.milestones ?? []).map((ms) => ({ ...ms, value: ms.value != null ? String(ms.value) : "" })),
+    (form.milestones ?? []).map((ms) => ({ ...ms, value: ms.value != null ? groupDigits(String(ms.value)) : "" })),
   );
   const initialIds = useMemo(
     () => (goal ? data.items.filter((i) => i.goal_ids.includes(goal.id)).map((i) => i.id) : []),
@@ -51,7 +51,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
     .filter((ms) => !ms.done && ms.title.trim())
     .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"))[0];
 
-  const num = (s: string) => (s.trim() !== "" && Number.isFinite(Number(s)) ? Number(s) : null);
+  const num = parseNum;
 
   function builtMetrics(): GoalMetric[] {
     const before = new Map((form.metrics ?? []).map((m) => [m.id, m]));
@@ -435,7 +435,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                         className={cx(inputCls, "py-1 text-right text-sm tabular-nums")}
                         placeholder="값"
                         value={ms.value}
-                        onChange={(e) => set({ value: e.target.value })}
+                        onChange={(e) => set({ value: groupDigits(e.target.value) })}
                       />
                       <span className="shrink-0 text-xs text-muted">
                         {(metrics.find((mm) => mm.id === ms.metric_id) ?? metrics[0])?.unit}
@@ -655,7 +655,7 @@ function NumBox({
         placeholder={placeholder}
         className={cx(inputCls, "px-2 py-1.5 text-sm tabular-nums placeholder:text-xs disabled:opacity-40")}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange(groupDigits(e.target.value))}
       />
     </label>
   );

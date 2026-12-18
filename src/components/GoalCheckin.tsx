@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { AppData, Goal } from "@/lib/types";
 import type { DataIndex } from "@/lib/recurrence";
 import { formatKoreanDate, todayKey } from "@/lib/date";
-import { goalMetricValues, milestoneDone, openMilestones, withUnit } from "@/lib/goalPlan";
+import { goalMetricValues, groupDigits, milestoneDone, openMilestones, parseNum, withUnit } from "@/lib/goalPlan";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
 import { GoalDot, Modal, btn, cx, inputCls } from "./ui";
@@ -34,7 +34,7 @@ export function GoalCheckin({ only, onClose }: { only?: string; onClose: () => v
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       goals.flatMap((g) =>
-        (g.metrics ?? []).filter((m) => m.kind === "manual").map((m) => [`${g.id}|${m.id}`, m.current != null ? String(m.current) : ""]),
+        (g.metrics ?? []).filter((m) => m.kind === "manual").map((m) => [`${g.id}|${m.id}`, m.current != null ? groupDigits(String(m.current)) : ""]),
       ),
     ),
   );
@@ -47,7 +47,7 @@ export function GoalCheckin({ only, onClose }: { only?: string; onClose: () => v
       const metrics = (g.metrics ?? []).map((m) => {
         if (m.kind !== "manual") return m;
         const raw = values[`${g.id}|${m.id}`]?.trim() ?? "";
-        const n = raw !== "" && Number.isFinite(Number(raw)) ? Number(raw) : null;
+        const n = parseNum(raw);
         if (n === m.current) return m;
         dirty = true;
         return { ...m, current: n, updated: today };
@@ -108,7 +108,7 @@ export function GoalCheckin({ only, onClose }: { only?: string; onClose: () => v
                           aria-label={`${m.label} 지금`}
                           className={cx(inputCls, "py-1.5 text-right text-sm tabular-nums")}
                           value={values[`${g.id}|${m.id}`] ?? ""}
-                          onChange={(e) => setValues((v) => ({ ...v, [`${g.id}|${m.id}`]: e.target.value }))}
+                          onChange={(e) => setValues((v) => ({ ...v, [`${g.id}|${m.id}`]: groupDigits(e.target.value) }))}
                         />
                       </div>
                       <span className="w-6 shrink-0 text-xs text-muted">{m.unit}</span>

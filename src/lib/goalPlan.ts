@@ -4,7 +4,7 @@ import { isPeriodTarget, periodRange, ruleOccurs, targetOf, type DataIndex } fro
 
 /** 22, 18.5 — no trailing zeros. */
 export function fmtNum(n: number): string {
-  return String(Math.round(n * 100) / 100);
+  return (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 export function withUnit(n: number, unit: string): string {
@@ -160,4 +160,18 @@ export function checkinQuestions(data: AppData, idx: DataIndex, date: string): s
 
 export function milestoneLabel(ms: Milestone): string {
   return `${ms.title} · ${formatKoreanDate(ms.due, false)}`;
+}
+
+/** A number as typed, with thousands commas put in (50000 → 50,000; keeps "18." while typing). */
+export function groupDigits(raw: string): string {
+  const t = raw.replace(/[^\d.-]/g, "");
+  const neg = t.startsWith("-");
+  const [int, ...frac] = t.replace(/-/g, "").split(".");
+  return (neg ? "-" : "") + int.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac.length ? "." + frac.join("") : "");
+}
+
+/** The number in a box that may hold commas; null when empty or not a number. */
+export function parseNum(s: string): number | null {
+  const t = s.replace(/,/g, "").trim();
+  return t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
 }
