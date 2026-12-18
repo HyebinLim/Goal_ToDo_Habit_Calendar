@@ -64,8 +64,8 @@ function daysDone(data: AppData, itemId: string, ws: string, today: string): num
  * `min_per_week` days (finished weeks, plus this one once it can no longer fail).
  */
 function weeksValue(m: GoalMetric, data: AppData, idx: DataIndex, today: string): number {
-  if (!m.item_ids.length) return 0;
-  let n = 0;
+  let n = m.start || 0;
+  if (!m.item_ids.length) return n;
   const first = startOfWeek(m.since ?? today, idx.weekStart);
   const min = m.min_per_week;
   for (let ws = first; ws <= today; ws = addDays(ws, 7)) {

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Goal, GoalMetric, Item, ItemKind, MetricKind, Milestone } from "@/lib/types";
-import { METRIC_KIND_LABEL } from "@/lib/goalPlan";
+import { METRIC_KIND_LABEL, fmtNum, metricValue } from "@/lib/goalPlan";
 import { todayKey } from "@/lib/date";
 import { recurrenceText } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
@@ -64,8 +64,8 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
           ...m,
           label: m.label.trim(),
           unit: m.unit.trim(),
-          // For counted kinds, `start` is a head start (e.g. apps already made); not edited here.
-          start: m.kind === "weeks" ? 0 : (num(m.start) ?? 0),
+          // For counted kinds, `start` is a head start (e.g. apps already made before counting began).
+          start: num(m.start) ?? 0,
           target: num(m.target)!,
           current,
           updated: current !== (old?.current ?? null) ? todayKey() : (old?.updated ?? null),
@@ -260,48 +260,53 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                 <Segmented<MetricKind>
                   size="sm"
                   value={m.kind}
-                  onChange={(kind) => set({ kind, start: kind === "manual" ? m.start : "0" })}
+                  onChange={(kind) => set({ kind })}
                   options={(["count", "weeks", "manual"] as const).map((k) => ({ value: k, label: METRIC_KIND_LABEL[k] }))}
                 />
-                <div className="grid grid-cols-3 gap-2">
-                  {m.kind === "manual" ? (
-                    <>
-                      <NumBox label="시작" value={m.start} onChange={(v) => set({ start: v })} />
-                      <NumBox label="목표" value={m.target} onChange={(v) => set({ target: v })} />
-                      <NumBox label="지금" value={m.current} onChange={(v) => set({ current: v })} />
-                    </>
-                  ) : (
-                    <>
-                      <label className="col-span-2 space-y-1">
-                        <span className="block text-[11px] text-muted">세기 시작</span>
-                        <input
-                          type="date"
-                          className={cx(inputCls, "py-1.5 text-sm")}
-                          value={m.since ?? ""}
-                          onChange={(e) => set({ since: e.target.value || null })}
-                        />
-                      </label>
-                      <NumBox label={m.kind === "weeks" ? "목표 (주)" : "목표 (회)"} value={m.target} onChange={(v) => set({ target: v })} />
-                      {m.kind === "weeks" ? (
-                        <NumBox
-                          label="주 최소 (일)"
-                          value={m.min_per_week ? String(m.min_per_week) : ""}
-                          onChange={(v) => set({ min_per_week: num(v) })}
-                        />
-                      ) : (
-                        <NumBox label="1번 =" value={String(m.weight ?? 1)} onChange={(v) => set({ weight: num(v) ?? 1 })} />
-                      )}
-                    </>
-                  )}
-                </div>
-                {m.kind === "manual" ? (
-                  <input
-                    className={cx(inputCls, "py-1.5 text-sm")}
-                    placeholder="단위 (예: %, 곳, kg)"
-                    value={m.unit}
-                    onChange={(e) => set({ unit: e.target.value })}
+                {/* The same boxes for every kind; ones a kind doesn't use are greyed out. */}
+                <div className="grid grid-cols-4 gap-2">
+                  <NumBox label="시작" value={m.start} onChange={(v) => set({ start: v })} />
+                  <NumBox label="목표" value={m.target} onChange={(v) => set({ target: v })} />
+                  <NumBox
+                    label="지금"
+                    value={(() => {
+                  if (m.kind === "manual") return m.current;
+                  const v = metricValue(
+                    { ...m, start: num(m.start) ?? 0, target: num(m.target) ?? 0, current: null, item_ids: m.item_ids.filter((id) => selected.has(id)) },
+                    data,
+                    index,
+                    todayKey(),
+                  );
+                  return v == null ? "–" : fmtNum(v);
+                })()}
+                    onChange={(v) => set({ current: v })}
+                    disabled={m.kind !== "manual"}
                   />
-                ) : linkedItems.length === 0 ? (
+                  <label className="min-w-0 space-y-1">
+                    <span className="block text-[11px] text-muted">단위</span>
+                    <input className={cx(inputCls, "px-2 py-1.5 text-sm")} placeholder="%, 곳" value={m.unit} onChange={(e) => set({ unit: e.target.value })} />
+                  </label>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="min-w-0 space-y-1">
+                    <span className="block text-[11px] text-muted">세기 시작</span>
+                    <input
+                      type="date"
+                      disabled={m.kind === "manual"}
+                      className={cx(inputCls, "px-2 py-1.5 text-sm disabled:opacity-40")}
+                      value={m.kind === "manual" ? "" : (m.since ?? "")}
+                      onChange={(e) => set({ since: e.target.value || null })}
+                    />
+                  </label>
+                  <NumBox
+                    label="조건"
+                    suffix={m.kind === "weeks" ? "일 이상 / 주" : m.kind === "count" ? "/ 1번" : ""}
+                    value={m.kind === "manual" ? "" : m.kind === "weeks" ? (m.min_per_week ? String(m.min_per_week) : "") : String(m.weight ?? 1)}
+                    onChange={(v) => (m.kind === "weeks" ? set({ min_per_week: num(v) }) : set({ weight: num(v) ?? 1 }))}
+                    disabled={m.kind === "manual"}
+                  />
+                </div>
+                {m.kind === "manual" ? null : linkedItems.length === 0 ? (
                   <p className="text-[11.5px] text-muted">아래에서 할 일·습관을 연결하면 여기서 고를 수 있어요.</p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
@@ -618,16 +623,32 @@ function SectionHead({ open, onClick, title, count, summary }: { open: boolean; 
   );
 }
 
-function NumBox({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function NumBox({
+  label,
+  value,
+  onChange,
+  disabled,
+  suffix,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+  suffix?: string;
+}) {
   return (
-    <label className="space-y-1">
-      <span className="block text-[11px] text-muted">{label}</span>
-      <input
-        inputMode="decimal"
-        className={cx(inputCls, "py-1.5 text-sm tabular-nums")}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
+    <label className="min-w-0 space-y-1">
+      <span className="block truncate text-[11px] text-muted">{label}</span>
+      <span className="relative block">
+        <input
+          inputMode="decimal"
+          disabled={disabled}
+          className={cx(inputCls, "px-2 py-1.5 text-sm tabular-nums disabled:opacity-40")}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        {suffix && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted">{suffix}</span>}
+      </span>
     </label>
   );
 }
