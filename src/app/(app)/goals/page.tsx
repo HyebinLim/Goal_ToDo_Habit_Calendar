@@ -5,12 +5,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
 import { fmtNum, goalMetricValues, openMilestones, withUnit } from "@/lib/goalPlan";
 import type { Goal, Item } from "@/lib/types";
-import { diffDays, formatKoreanDate, todayKey } from "@/lib/date";
+import { diffDays, todayKey } from "@/lib/date";
 import { goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
 import { QUOTES, quoteIndexFor } from "@/lib/quotes";
 import { Delta, GoalReview, pct } from "@/components/GoalReview";
 import { useSettings } from "@/components/providers/SettingsProvider";
-import { nextOccurrence, recurrenceText, type DataIndex } from "@/lib/recurrence";
+import { type DataIndex } from "@/lib/recurrence";
 import { amountLabel, periodBounds, periodStats, type AmountTotals, type TrackRange } from "@/components/HabitTracker";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
@@ -74,23 +74,19 @@ const isFinished = (goal: Goal) => goal.archived;
 
 function GoalCard({
   goal,
-  s,
   range,
   anchor,
   onReview,
   onCheckin,
 }: {
   goal: Goal;
-  s: GoalStats;
   range: TrackRange;
   anchor: string;
   onReview: () => void;
   onCheckin: () => void;
 }) {
-  const { data, index, setDone, saveGoal } = useData();
+  const { data, index, saveGoal } = useData();
   const { settings } = useSettings();
-  const { openItem } = useEditor();
-  const [expanded, setExpanded] = useState(false);
   const today = todayKey();
   const finished = isFinished(goal);
   const dday = goal.target_date ? diffDays(goal.target_date, today) : null;
@@ -101,44 +97,6 @@ function GoalCard({
   const pb = periodBounds(range, shiftPeriod(range, anchor, ws, -1), ws);
   const prev = goalPeriod(goal.id, data.items, index, pb.start, pb.end, today);
 
-  const lineDate = (i: Item) => (i.recurrence === "none" ? i.date : (nextOccurrence(i, index, today) ?? today));
-  const lineDone = (i: Item) => index.done.has(`${i.id}|${lineDate(i)}`);
-  const lineHandled = (i: Item) => lineDone(i) || index.failed.has(`${i.id}|${lineDate(i)}`);
-  const lineTime = (i: Item) => i.start_time ?? i.reminder_time ?? "99";
-  // Undone first, completed at the bottom; each half by date, then time.
-  const ordered = (list: Item[]) =>
-    [...list].sort(
-      (a, b) =>
-        Number(lineHandled(a)) - Number(lineHandled(b)) ||
-        lineDate(a).localeCompare(lineDate(b)) ||
-        lineTime(a).localeCompare(lineTime(b)),
-    );
-
-  const itemLine = (i: Item) => {
-    const date = lineDate(i);
-    const done = lineDone(i);
-    return (
-      <li key={i.id} className="flex items-center gap-3 py-1.5">
-        <CheckCircle checked={done} color={goal.color} size={18} onChange={(v) => void setDone(i.id, date, v)} />
-        <button
-          type="button"
-          onClick={() => openItem({ item: i })}
-          className={cx("min-w-0 flex-1 truncate text-left text-sm", done && "text-muted line-through")}
-        >
-          {i.title}
-        </button>
-        <span className="shrink-0 text-[11px] text-muted">
-          {i.recurrence !== "none"
-            ? recurrenceText(i)
-            : i.no_date && !index.done.has(`${i.id}|${i.date}`)
-              ? "날짜 없음"
-              : formatKoreanDate(i.date, false)}
-        </span>
-      </li>
-    );
-  };
-
-  const linkedCount = s.todos.length + s.habits.length;
   return (
     <div
       className={cx("overflow-hidden rounded-2xl border-l-4 bg-surface ring-1 ring-line/70", finished && "opacity-60")}
@@ -178,56 +136,46 @@ function GoalCard({
             <ProgressBar value={now.rate ?? 0} color={goal.color} />
           </div>
           {now.scheduled > 0 && <span className="shrink-0 text-[11px] text-muted">{amountLabel(now.amounts)}</span>}
-          {linkedCount > 0 ? (
-            <button
-              type="button"
-              aria-expanded={expanded}
-              className="-my-1 inline-flex shrink-0 items-center gap-0.5 rounded-lg px-1.5 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg"
-              onClick={() => setExpanded((e) => !e)}
-            >
-              항목 {linkedCount}
-              <IconChevronRight width={14} height={14} className={cx("transition-transform", expanded && "rotate-90")} />
-            </button>
-          ) : (
-            <span className="shrink-0 text-xs text-muted">연결된 항목 없음</span>
-          )}
+          <NextMilestone goal={goal} today={today} onClick={onCheckin} />
         </div>
 
         <PlanLine goal={goal} today={today} onClick={onCheckin} />
 
-        {expanded && (
-          <ul className="mt-2 border-t border-line pt-1.5">{ordered([...s.habits, ...s.todos]).map(itemLine)}</ul>
-        )}
       </div>
     </div>
   );
 }
 
-/** Metrics and the next 중간 목표 as one line of text under the bar. */
+/** The next open 중간 목표, beside the bar. */
+function NextMilestone({ goal, today, onClick }: { goal: Goal; today: string; onClick: () => void }) {
+  const { data, index } = useData();
+  const next = openMilestones(goal, goalMetricValues(goal, data, index, today))[0];
+  if (!next) return null;
+  const late = next.due < today;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cx("max-w-[55%] shrink-0 truncate text-right text-[11.5px]", late ? "font-semibold text-red-500" : "text-muted")}
+    >
+      {Number(next.due.slice(5, 7))}/{Number(next.due.slice(8))} {next.title}
+    </button>
+  );
+}
+
+/** The goal's metrics as one line of text under the bar. */
 function PlanLine({ goal, today, onClick }: { goal: Goal; today: string; onClick: () => void }) {
   const { data, index } = useData();
   const metrics = goal.metrics ?? [];
+  if (!metrics.length) return null;
   const values = goalMetricValues(goal, data, index, today);
-  const next = openMilestones(goal, values)[0];
-  if (!metrics.length && !next) return null;
   const parts = metrics.map((m) => {
     const v = values.get(m.id) ?? null;
-    return m.kind === "manual"
-      ? `${m.label} ${v != null ? fmtNum(v) : "–"}→${withUnit(m.target, m.unit)}`
-      : `${m.label} ${v != null ? fmtNum(v) : "–"}/${withUnit(m.target, m.unit)}`;
+    return `${m.label} ${v != null ? fmtNum(v) : "–"}${m.kind === "manual" ? "→" : "/"}${withUnit(m.target, m.unit)}`;
   });
-  const late = next && next.due < today;
   return (
     <button type="button" onClick={onClick} className="mt-1 block w-full truncate text-left text-[11.5px] text-muted">
       {parts.join(" · ")}
-      {next && (
-        <>
-          {parts.length > 0 && " · "}
-          <span className={cx(late && "font-semibold text-red-500")}>
-            {late ? "지남" : "다음"} {Number(next.due.slice(5, 7))}/{Number(next.due.slice(8))} {next.title}
-          </span>
-        </>
-      )}
     </button>
   );
 }
@@ -361,7 +309,7 @@ export default function GoalsPage() {
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {cards.map((c) => (
-            <GoalCard key={c.g.id} goal={c.g} s={c.s} range={range} anchor={anchor} onReview={() => setReview(c.g)} onCheckin={() => setCheckin({ only: c.g.id })} />
+            <GoalCard key={c.g.id} goal={c.g} range={range} anchor={anchor} onReview={() => setReview(c.g)} onCheckin={() => setCheckin({ only: c.g.id })} />
           ))}
         </div>
         </>
