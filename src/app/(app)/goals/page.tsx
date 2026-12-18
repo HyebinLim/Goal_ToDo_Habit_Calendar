@@ -1,6 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
+import { fmtNum, metricProgress, openMilestones, withUnit } from "@/lib/goalPlan";
 import type { Goal, Item } from "@/lib/types";
 import { diffDays, formatKoreanDate, todayKey } from "@/lib/date";
 import { PREV_NAME, goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
@@ -74,12 +77,14 @@ function GoalCard({
   range,
   anchor,
   onReview,
+  onCheckin,
 }: {
   goal: Goal;
   s: GoalStats;
   range: TrackRange;
   anchor: string;
   onReview: () => void;
+  onCheckin: () => void;
 }) {
   const { data, index, setDone, saveGoal } = useData();
   const { settings } = useSettings();
@@ -169,6 +174,7 @@ function GoalCard({
           </span>
         </div>
         {goal.description && <p className="mt-0.5 truncate text-xs text-muted">{goal.description}</p>}
+        <PlanLines goal={goal} today={today} onClick={onCheckin} />
 
         <div className="mt-2 flex items-center gap-2">
           <div className="min-w-0 flex-1">
@@ -213,12 +219,55 @@ function GoalCard({
   );
 }
 
+/** 결과 지표 and the next 중간 목표, under the goal's title. */
+function PlanLines({ goal, today, onClick }: { goal: Goal; today: string; onClick: () => void }) {
+  const m = goal.metric;
+  const next = openMilestones(goal)[0];
+  if (!m && !next) return null;
+  const p = m ? metricProgress(m) : null;
+  return (
+    <button type="button" onClick={onClick} className="mt-2 block w-full space-y-1 rounded-xl bg-surface-2/60 px-2.5 py-2 text-left">
+      {m && (
+        <div className="flex items-center gap-2 text-xs">
+          <span className="shrink-0 font-semibold">{m.label}</span>
+          <span className="shrink-0 text-muted tabular-nums">
+            {fmtNum(m.start)} → {withUnit(m.target, m.unit)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <ProgressBar value={p ?? 0} color={goal.color} />
+          </div>
+          <span className="shrink-0 font-semibold tabular-nums" style={{ color: goal.color }}>
+            {m.current != null ? withUnit(m.current, m.unit) : "–"}
+          </span>
+        </div>
+      )}
+      {next && (
+        <div className={cx("flex items-center gap-1.5 text-xs", next.due < today ? "text-red-500" : "text-muted")}>
+          <span className="shrink-0 font-semibold">{next.due < today ? "지남" : "다음"}</span>
+          <span className="min-w-0 truncate">{next.title}</span>
+          <span className="ml-auto shrink-0">{formatKoreanDate(next.due, false)}</span>
+        </div>
+      )}
+    </button>
+  );
+}
+
 export default function GoalsPage() {
   const { data, index } = useData();
   const { openGoal } = useEditor();
   const { settings } = useSettings();
   const ws = settings.weekStart;
   const [review, setReview] = useState<Goal | null>(null);
+  // 목표 점검: all goals, or one (from its card); opened by the check-in push with ?checkin=1.
+  const [checkin, setCheckin] = useState<{ only?: string } | null>(null);
+  const params = useSearchParams();
+  const router = useRouter();
+  useEffect(() => {
+    if (params.get("checkin") !== "1") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- opened once from the URL
+    setCheckin({});
+    router.replace("/goals");
+  }, [params, router]);
   const today = todayKey();
   const [range, setRange] = useState<TrackRange>("week");
   const [anchor, setAnchor] = useState(today);
@@ -249,9 +298,16 @@ export default function GoalsPage() {
         title="목표"
         subtitle={`진행 중인 목표 ${activeCount}개`}
         right={
-          <button type="button" className={cx(btn.primary, "hidden md:inline-flex")} onClick={() => openGoal()}>
-            <IconPlus width={16} height={16} /> 새 목표
-          </button>
+          <div className="flex gap-2">
+            {checkinGoals(data.goals).length > 0 && (
+              <button type="button" className={btn.outline} onClick={() => setCheckin({})}>
+                점검
+              </button>
+            )}
+            <button type="button" className={cx(btn.primary, "hidden md:inline-flex")} onClick={() => openGoal()}>
+              <IconPlus width={16} height={16} /> 새 목표
+            </button>
+          </div>
         }
       />
       {data.goals.length === 0 ? (
@@ -325,11 +381,12 @@ export default function GoalsPage() {
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {cards.map((c) => (
-            <GoalCard key={c.g.id} goal={c.g} s={c.s} range={range} anchor={anchor} onReview={() => setReview(c.g)} />
+            <GoalCard key={c.g.id} goal={c.g} s={c.s} range={range} anchor={anchor} onReview={() => setReview(c.g)} onCheckin={() => setCheckin({ only: c.g.id })} />
           ))}
         </div>
         </>
       )}
+      {checkin && <GoalCheckin only={checkin.only} onClose={() => setCheckin(null)} />}
       {review && (
         <GoalReview
           key={review.id}

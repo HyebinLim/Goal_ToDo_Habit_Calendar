@@ -21,6 +21,9 @@ create table if not exists public.goals (
   updated_at  timestamptz not null default now()
 );
 create index if not exists goals_user_idx on public.goals (user_id);
+-- 결과 지표 ({label, unit, start, target, current, updated}) and 중간 목표 ([{id, title, due, value, done}]).
+alter table public.goals add column if not exists metric jsonb;
+alter table public.goals add column if not exists milestones jsonb not null default '[]'::jsonb;
 
 -- ---------------------------------------------------------------------
 -- Items (Todos & Habits share one table; `kind` tells them apart)

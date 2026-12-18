@@ -1,5 +1,5 @@
 /* Service worker: offline app shell + notification clicks. */
-const CACHE = "gthc-v8";
+const CACHE = "gthc-v9";
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -74,7 +74,7 @@ self.addEventListener("push", (event) => {
     tag: msg.tag,
     icon: "/icons/icon-192.png",
     badge: "/icons/badge-96.png",
-    data: { url: "/", reminder: msg.reminder },
+    data: { url: msg.url || "/", reminder: msg.reminder },
   };
   if (msg.reminder) {
     options.actions = msg.reminder.buttons || [
@@ -155,11 +155,16 @@ self.addEventListener("notificationclick", (event) => {
     event.waitUntil(handOff({ type: "gthc-reminder", action: "open", ...r }, true));
     return;
   }
-  const target = data.url || "/";
+  const target = new URL(data.url || "/", self.location.origin).href;
   event.waitUntil(
-    windows().then((list) => {
+    windows().then(async (list) => {
       for (const client of list) {
-        if ("focus" in client) return client.focus();
+        if ("focus" in client) {
+          const c = await client.focus();
+          // e.g. the 목표 점검 push opens /goals?checkin=1 in the open app.
+          if (target !== new URL("/", self.location.origin).href && "navigate" in c) await c.navigate(target);
+          return c;
+        }
       }
       return self.clients.openWindow(target);
     }),

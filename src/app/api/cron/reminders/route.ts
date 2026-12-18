@@ -4,6 +4,7 @@ import { SUPABASE_URL } from "@/lib/supabase/config";
 import { normalizeItem, normalizeOverride } from "@/lib/repo";
 import { buildIndex, occurrencesOn, reminderButtons } from "@/lib/recurrence";
 import { dueReminders, nowInZone, reminderTimesOf } from "@/lib/reminders";
+import { checkinQuestions } from "@/lib/goalPlan";
 import { dailySummary } from "@/lib/summary";
 import { addDays, timeToMinutes } from "@/lib/date";
 import { signAction } from "@/lib/action-token";
@@ -56,12 +57,12 @@ export async function GET(request: Request) {
       // A year back covers "연에 N번" targets.
       sb.from("completions").select("item_id,date,status,count").eq("user_id", userId).gte("date", addDays(date, -366)).limit(20000),
       sb.from("overrides").select("*").eq("user_id", userId).limit(20000),
-      sb.from("goals").select("id,title").eq("user_id", userId).limit(1000),
+      sb.from("goals").select("*").eq("user_id", userId).limit(1000),
     ]);
     if (items.error || completions.error || overrides.error) continue;
     const all: AppData = {
-      // Only titles are needed (하루 요약 names goals); a failed read just falls back to item names.
-      goals: (goals.data ?? []) as AppData["goals"],
+      // 하루 요약 names goals and 목표 점검 reads their plans; a failed read just leaves them out.
+      goals: ((goals.data ?? []) as AppData["goals"]).map((g) => ({ ...g, milestones: g.milestones ?? [] })),
       items: (items.data ?? []).map(normalizeItem),
       completions: (completions.data ?? []) as Completion[],
       overrides: ((overrides.data ?? []) as Override[]).map(normalizeOverride),
@@ -101,6 +102,23 @@ export async function GET(request: Request) {
         }
       } catch (e) {
         console.error("daily summary failed", e);
+      }
+    }
+
+    // 목표 점검: milestones on their due day, and the month's results on its last day,
+    // asked as questions ("지원 10곳 달성하셨나요?") at the 하루 요약 time (else 21:00).
+    const checkAt = timeToMinutes(summaryTime) ?? 21 * 60;
+    if (minutes >= checkAt && minutes < checkAt + 15) {
+      try {
+        const qs = checkinQuestions(all.goals, date);
+        const key = `goalcheck|${userId}|${date}`;
+        if (qs.length && !(await sb.from("reminder_pushes").insert({ key })).error) {
+          const body = qs.slice(0, 3).join("\n") + (qs.length > 3 ? `\n외 ${qs.length - 3}개` : "");
+          const ok = await send(JSON.stringify({ title: "🎯 목표 점검", body, tag: `goalcheck-${date}`, url: "/goals?checkin=1" }));
+          if (!ok) await sb.from("reminder_pushes").delete().eq("key", key);
+        }
+      } catch (e) {
+        console.error("goal check-in failed", e);
       }
     }
 

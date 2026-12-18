@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Goal, Item, ItemKind } from "@/lib/types";
+import type { Goal, GoalMetric, Item, ItemKind, Milestone } from "@/lib/types";
 import { todayKey } from "@/lib/date";
 import { recurrenceText } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
 import { Field, GOAL_COLORS, GoalDot, KIND_COLOR, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
-import { IconCheck, IconTrash } from "./icons";
+import { IconCheck, IconPlus, IconTrash, IconX } from "./icons";
 
 export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void }) {
   const { saveGoal, removeGoal, setGoalItems, data, index } = useData();
@@ -23,6 +23,19 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
     },
   );
   const [hasTarget, setHasTarget] = useState(Boolean(form.target_date));
+  // 결과 지표, edited as text so half-typed numbers ("18.") survive.
+  const m0 = form.metric;
+  const [hasMetric, setHasMetric] = useState(Boolean(m0));
+  const [metric, setMetric] = useState({
+    label: m0?.label ?? "",
+    unit: m0?.unit ?? "",
+    start: m0 ? String(m0.start) : "",
+    target: m0 ? String(m0.target) : "",
+    current: m0?.current != null ? String(m0.current) : "",
+  });
+  const [milestones, setMilestones] = useState<(Omit<Milestone, "value"> & { value: string })[]>(
+    (form.milestones ?? []).map((ms) => ({ ...ms, value: ms.value != null ? String(ms.value) : "" })),
+  );
   const initialIds = useMemo(
     () => (goal ? data.items.filter((i) => i.goal_ids.includes(goal.id)).map((i) => i.id) : []),
     // Only the links at the moment the editor opens.
@@ -32,6 +45,24 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
   const linked = initialIds.length;
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initialIds));
 
+  const num = (s: string) => (s.trim() !== "" && Number.isFinite(Number(s)) ? Number(s) : null);
+
+  function builtMetric(): GoalMetric | null {
+    const start = num(metric.start);
+    const target = num(metric.target);
+    if (!hasMetric || !metric.label.trim() || start === null || target === null) return null;
+    const current = num(metric.current);
+    const changed = current !== (m0?.current ?? null);
+    return {
+      label: metric.label.trim(),
+      unit: metric.unit.trim(),
+      start,
+      target,
+      current,
+      updated: changed ? todayKey() : (m0?.updated ?? null),
+    };
+  }
+
   async function save() {
     if (!form.title.trim()) return;
     const g: Goal = {
@@ -39,6 +70,11 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
       title: form.title.trim(),
       description: form.description?.trim() || null,
       target_date: hasTarget ? form.target_date : null,
+      metric: builtMetric(),
+      milestones: milestones
+        .filter((ms) => ms.title.trim() && ms.due)
+        .map((ms) => ({ ...ms, title: ms.title.trim(), value: num(ms.value) }))
+        .sort((a, b) => a.due.localeCompare(b.due)),
     };
     onClose();
     await saveGoal(g);
@@ -153,6 +189,124 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
             )}
             <Switch checked={hasTarget} label="목표일" onChange={setHasTarget} />
           </div>
+        </div>
+
+        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium">결과 지표</span>
+            <Switch checked={hasMetric} label="결과 지표" onChange={setHasMetric} />
+          </div>
+          {hasMetric && (
+            <div className="grid grid-cols-[1fr_4.5rem] gap-2">
+              <input
+                className={cx(inputCls, "py-1.5 text-sm")}
+                placeholder="지표 (예: 체지방, 지원 수)"
+                value={metric.label}
+                onChange={(e) => setMetric({ ...metric, label: e.target.value })}
+              />
+              <input
+                className={cx(inputCls, "py-1.5 text-sm")}
+                placeholder="단위"
+                value={metric.unit}
+                onChange={(e) => setMetric({ ...metric, unit: e.target.value })}
+              />
+              <div className="col-span-2 grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ["start", "시작"],
+                    ["target", "목표"],
+                    ["current", "지금"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <label key={k} className="space-y-1">
+                    <span className="block text-[11px] text-muted">{label}</span>
+                    <input
+                      inputMode="decimal"
+                      className={cx(inputCls, "py-1.5 text-sm tabular-nums")}
+                      value={metric[k]}
+                      onChange={(e) => setMetric({ ...metric, [k]: e.target.value })}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium">중간 목표</span>
+            <button
+              type="button"
+              className={cx(btn.ghost, "px-2 py-1 text-xs")}
+              onClick={() =>
+                setMilestones((l) => [...l, { id: crypto.randomUUID(), title: "", due: "", value: "", done: false }])
+              }
+            >
+              <IconPlus width={14} height={14} /> 추가
+            </button>
+          </div>
+          {milestones.map((ms, n) => {
+            const set = (patch: Partial<typeof ms>) => setMilestones((l) => l.map((x, i) => (i === n ? { ...x, ...patch } : x)));
+            return (
+              <div key={ms.id} className="space-y-1.5 rounded-xl bg-surface p-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={ms.done}
+                    aria-label={`${ms.title || "중간 목표"} 달성`}
+                    onClick={() => set({ done: !ms.done })}
+                    className={cx("grid h-5 w-5 shrink-0 place-items-center rounded-md border-2", !ms.done && "border-line")}
+                    style={ms.done ? { background: form.color, borderColor: form.color } : undefined}
+                  >
+                    {ms.done && <IconCheck width={12} height={12} stroke="white" strokeWidth={3} />}
+                  </button>
+                  <input
+                    className={cx(
+                      "min-w-0 flex-1 bg-transparent py-1 text-sm outline-none placeholder:text-muted/60",
+                      ms.done && "text-muted line-through",
+                    )}
+                    placeholder="예: 지원 10곳"
+                    value={ms.title}
+                    onChange={(e) => set({ title: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    aria-label="중간 목표 삭제"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2"
+                    onClick={() => setMilestones((l) => l.filter((_, i) => i !== n))}
+                  >
+                    <IconX width={14} height={14} />
+                  </button>
+                </div>
+                <div className="flex items-center gap-2 pl-7">
+                  <div className="min-w-0 flex-1">
+                    <input
+                      type="date"
+                      aria-label="기한"
+                      className={cx(inputCls, "py-1 text-sm")}
+                      value={ms.due}
+                      onChange={(e) => set({ due: e.target.value })}
+                    />
+                  </div>
+                  {hasMetric && (
+                    <div className="flex w-28 shrink-0 items-center gap-1">
+                      <input
+                        inputMode="decimal"
+                        aria-label="지표 값"
+                        className={cx(inputCls, "py-1 text-right text-sm tabular-nums")}
+                        placeholder="값"
+                        value={ms.value}
+                        onChange={(e) => set({ value: e.target.value })}
+                      />
+                      <span className="shrink-0 text-xs text-muted">{metric.unit}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         <ItemPicker

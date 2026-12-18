@@ -140,7 +140,12 @@ export class SupabaseRepo implements Repo {
       this.fetchAll<Completion>("completions", "item_id,date,status,count", ["item_id", "date"]),
       this.fetchAll<Override>("overrides", "*", ["item_id", "from_date"]),
     ]);
-    return { goals, items: items.map(normalizeItem), completions, overrides: overrides.map(normalizeOverride) };
+    return {
+      goals: goals.map((g) => ({ ...g, metric: g.metric ?? null, milestones: g.milestones ?? [] })),
+      items: items.map(normalizeItem),
+      completions,
+      overrides: overrides.map(normalizeOverride),
+    };
   }
 
   async upsertGoal(goal: Goal) {
@@ -152,6 +157,8 @@ export class SupabaseRepo implements Repo {
       color: goal.color,
       target_date: goal.target_date,
       archived: goal.archived,
+      metric: goal.metric ?? null,
+      milestones: goal.milestones ?? [],
     });
     this.check(error);
   }

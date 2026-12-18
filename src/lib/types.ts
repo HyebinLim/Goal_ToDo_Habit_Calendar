@@ -13,6 +13,25 @@ export type Recurrence =
 
 export type MonthMode = "day" | "nth" | "last";
 
+/** A goal's result number ("체지방 25 → 18%"), updated by hand from time to time. */
+export interface GoalMetric {
+  label: string; // 체지방
+  unit: string; // %
+  start: number;
+  target: number;
+  current: number | null;
+  updated: string | null; // YYYY-MM-DD of the last update
+}
+
+/** A dated checkpoint on the way ("1분기: 지원 15곳"); `value` ties it to the metric. */
+export interface Milestone {
+  id: string;
+  title: string;
+  due: string; // YYYY-MM-DD
+  value: number | null;
+  done: boolean;
+}
+
 export interface Goal {
   id: string;
   user_id?: string;
@@ -21,6 +40,8 @@ export interface Goal {
   color: string;
   target_date: string | null; // YYYY-MM-DD
   archived: boolean;
+  metric?: GoalMetric | null;
+  milestones?: Milestone[];
   created_at?: string;
 }
 
