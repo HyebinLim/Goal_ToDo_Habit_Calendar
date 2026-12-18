@@ -179,6 +179,8 @@ export function Switch({
 /** History steps the sheets took back themselves; their popstate events aren't the back button. */
 let selfBacks = 0;
 let ignoringPop = false;
+/** A sheet that just closed; if another opens straight after (review → 편집), it takes over its history entry. */
+let handingOver: string | null = null;
 let popWatcher = false;
 function watchSelfBacks() {
   if (popWatcher) return;
@@ -217,7 +219,12 @@ export function Modal({
     if (!open) return;
     watchSelfBacks();
     const id = Math.random().toString(36).slice(2);
-    window.history.pushState({ ...window.history.state, __modal: id }, "");
+    if (handingOver && window.history.state?.__modal === handingOver) {
+      handingOver = null;
+      window.history.replaceState({ ...window.history.state, __modal: id }, "");
+    } else {
+      window.history.pushState({ ...window.history.state, __modal: id }, "");
+    }
     const onPop = () => {
       // Ignore the "back" a sheet does for itself when it closes (e.g. one sheet replacing another).
       if (!ignoringPop) closeRef.current();
@@ -227,8 +234,13 @@ export function Modal({
       window.removeEventListener("popstate", onPop);
       // Closed from inside (저장 / 취소 / ✕): drop the entry we added.
       if (window.history.state?.__modal === id) {
-        selfBacks++;
-        window.history.back();
+        handingOver = id;
+        setTimeout(() => {
+          if (handingOver !== id) return; // another sheet took the entry over
+          handingOver = null;
+          selfBacks++;
+          window.history.back();
+        }, 0);
       }
     };
   }, [open]);
