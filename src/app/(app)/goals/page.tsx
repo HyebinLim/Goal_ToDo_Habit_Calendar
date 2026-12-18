@@ -7,6 +7,7 @@ import { fmtNum, goalMetricValues, metricProgress, openMilestones, withUnit } fr
 import type { Goal, Item } from "@/lib/types";
 import { diffDays, formatKoreanDate, todayKey } from "@/lib/date";
 import { PREV_NAME, goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
+import { QUOTES, quoteIndexFor } from "@/lib/quotes";
 import { Delta, GoalReview, pct } from "@/components/GoalReview";
 import { useSettings } from "@/components/providers/SettingsProvider";
 import { nextOccurrence, recurrenceText, type DataIndex } from "@/lib/recurrence";
@@ -165,11 +166,11 @@ function GoalCard({
             )}
           </button>
           <span className="flex shrink-0 items-baseline gap-1.5">
-            <span className="text-[11.5px] font-semibold">
-              <Delta now={now.rate} prev={prev.rate} />
-            </span>
             <span className="text-base font-bold" style={{ color: goal.color }}>
               {pct(now.rate)}
+            </span>
+            <span className="text-[11.5px] font-semibold">
+              <Delta now={now.rate} prev={prev.rate} />
             </span>
           </span>
         </div>
@@ -326,6 +327,7 @@ export default function GoalsPage() {
         />
       ) : (
         <>
+        <Quote today={today} />
         <div className="mb-4 rounded-2xl bg-surface p-4 ring-1 ring-line/70">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Segmented<TrackRange>
@@ -371,15 +373,11 @@ export default function GoalsPage() {
             <div className="min-w-0 flex-1">
               <ProgressBar value={overall.rate ?? 0} />
             </div>
-            {overall.goals > 0 && <span className="shrink-0 text-xs text-muted">목표 {overall.goals}개 평균</span>}
-            <b className="shrink-0 text-right text-sm text-accent">{pct(overall.rate)}</b>
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-[11.5px] text-muted">
-            <span>
-              {isCurrent ? PREV_NAME[range] : "이전"} {pct(overallPrev.rate)}
-            </span>
-            <span className="font-semibold">
-              <Delta now={overall.rate} prev={overallPrev.rate} />
+            <span className="flex shrink-0 items-baseline gap-1.5">
+              <b className="text-sm text-accent">{pct(overall.rate)}</b>
+              <span className="text-[11.5px] font-semibold">
+                <Delta now={overall.rate} prev={overallPrev.rate} />
+              </span>
             </span>
           </div>
         </div>
@@ -401,5 +399,20 @@ export default function GoalsPage() {
         />
       )}
     </div>
+  );
+}
+
+/** One line a day above the progress card; tap for another. */
+function Quote({ today }: { today: string }) {
+  const [n, setN] = useState(() => quoteIndexFor(today));
+  return (
+    <button
+      type="button"
+      aria-label="다른 문장 보기"
+      onClick={() => setN((i) => (i + 1) % QUOTES.length)}
+      className="mb-3 block w-full px-1 text-left text-[15px] font-semibold italic text-fg/80"
+    >
+      “{QUOTES[n]}”
+    </button>
   );
 }

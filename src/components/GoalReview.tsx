@@ -14,12 +14,12 @@ import { IconChevronLeft, IconChevronRight } from "./icons";
 
 export const pct = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
 
-/** Change in percentage points, shown as ↑12%p / ↓5%p. */
+/** Change in percentage points against the period before, shown as ▲12% / ▼5%. */
 export function Delta({ now, prev }: { now: number | null; prev: number | null }) {
   if (now === null || prev === null) return null;
   const d = Math.round((now - prev) * 100);
-  if (d === 0) return <span className="text-muted">→ 0%p</span>;
-  return <span className={d > 0 ? "text-emerald-500" : "text-red-500"}>{d > 0 ? `↑${d}` : `↓${-d}`}%p</span>;
+  if (d === 0) return <span className="text-muted">– 0%</span>;
+  return <span className={d > 0 ? "text-emerald-500" : "text-red-500"}>{d > 0 ? `▲${d}` : `▼${-d}`}%</span>;
 }
 
 /** Goal review: how the goal went this week / month / year, the trend, and item by item. */
