@@ -367,20 +367,22 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                     <IconX width={14} height={14} />
                   </button>
                 </div>
+                <div className="pl-7">
+                  <input
+                    type="date"
+                    aria-label="기한"
+                    className={cx(inputCls, "py-1 text-sm")}
+                    value={ms.due}
+                    onChange={(e) => set({ due: e.target.value })}
+                  />
+                </div>
+                {metrics.length > 0 && (
                 <div className="flex items-center gap-2 pl-7">
-                  <div className="min-w-0 flex-1">
-                    <input
-                      type="date"
-                      aria-label="기한"
-                      className={cx(inputCls, "py-1 text-sm")}
-                      value={ms.due}
-                      onChange={(e) => set({ due: e.target.value })}
-                    />
-                  </div>
                   {metrics.length > 1 && (
+                    <div className="min-w-0 flex-1">
                     <select
                       aria-label="지표"
-                      className={cx(inputCls, "w-24 shrink-0 px-2 py-1 text-xs")}
+                      className={cx(inputCls, "px-2 py-1 text-sm")}
                       value={ms.metric_id ?? ""}
                       onChange={(e) => set({ metric_id: e.target.value || null })}
                     >
@@ -391,9 +393,10 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                         </option>
                       ))}
                     </select>
+                    </div>
                   )}
-                  {metrics.length > 0 && (metrics.length === 1 || ms.metric_id) && (
-                    <div className="flex w-24 shrink-0 items-center gap-1">
+                  {(metrics.length === 1 || ms.metric_id) && (
+                    <div className={cx("flex shrink-0 items-center gap-1", metrics.length === 1 ? "flex-1" : "w-24")}>
                       <input
                         inputMode="decimal"
                         aria-label="지표 값"
@@ -408,6 +411,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                     </div>
                   )}
                 </div>
+                )}
               </div>
             );
           })}
