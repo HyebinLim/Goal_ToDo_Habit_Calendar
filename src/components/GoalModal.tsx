@@ -272,6 +272,15 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                         />
                       </label>
                       <NumBox label={m.kind === "weeks" ? "목표 (주)" : "목표 (회)"} value={m.target} onChange={(v) => set({ target: v })} />
+                      {m.kind === "weeks" ? (
+                        <NumBox
+                          label="주 최소 (일)"
+                          value={m.min_per_week ? String(m.min_per_week) : ""}
+                          onChange={(v) => set({ min_per_week: num(v) })}
+                        />
+                      ) : (
+                        <NumBox label="1번 =" value={String(m.weight ?? 1)} onChange={(v) => set({ weight: num(v) ?? 1 })} />
+                      )}
                     </>
                   )}
                 </div>

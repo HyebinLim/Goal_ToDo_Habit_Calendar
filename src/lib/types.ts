@@ -32,6 +32,10 @@ export interface GoalMetric {
   updated: string | null; // manual: YYYY-MM-DD of the last update
   item_ids: string[]; // count / weeks: the items that feed it
   since: string | null; // count / weeks: counting starts on this day
+  /** weeks: a week counts once each item was done this many days (unset: every planned day). */
+  min_per_week?: number | null;
+  /** count: what one completion is worth (Saturday's teaching = 2 classes). */
+  weight?: number;
 }
 
 /** A dated checkpoint on the way ("1분기: 지원 15곳"); `value` of `metric_id` reaches it on its own. */

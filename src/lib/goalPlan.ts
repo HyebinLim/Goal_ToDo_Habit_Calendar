@@ -25,8 +25,9 @@ function countValue(m: GoalMetric, data: AppData, idx: DataIndex, today: string)
   for (const c of data.completions) {
     if (!ids.has(c.item_id) || c.date < since || c.date > today || c.status === "failed") continue;
     const item = idx.itemsById.get(c.item_id);
-    if (item && isPeriodTarget(item)) n += c.count != null && c.count > 0 ? c.count : 1;
-    else if (idx.done.has(`${c.item_id}|${c.date}`)) n += 1;
+    const w = m.weight ?? 1;
+    if (item && isPeriodTarget(item)) n += (c.count != null && c.count > 0 ? c.count : 1) * w;
+    else if (idx.done.has(`${c.item_id}|${c.date}`)) n += w;
   }
   return n;
 }
@@ -48,12 +49,30 @@ function weekKept(data: AppData, idx: DataIndex, itemId: string, ws: string, tod
   return scheduled > 0 ? true : null;
 }
 
-/** Weeks since `since` in which every chosen item kept its plan (finished weeks, plus this one once kept). */
+/** Days in the week starting `ws` (through today) on which the item was done. */
+function daysDone(data: AppData, itemId: string, ws: string, today: string): number {
+  const end = addDays(ws, 6) < today ? addDays(ws, 6) : today;
+  const days = new Set<string>();
+  for (const c of data.completions) {
+    if (c.item_id === itemId && c.status !== "failed" && c.date >= ws && c.date <= end) days.add(c.date);
+  }
+  return days.size;
+}
+
+/**
+ * Weeks since `since` in which every chosen item kept its plan, or was done on at least
+ * `min_per_week` days (finished weeks, plus this one once it can no longer fail).
+ */
 function weeksValue(m: GoalMetric, data: AppData, idx: DataIndex, today: string): number {
   if (!m.item_ids.length) return 0;
   let n = 0;
   const first = startOfWeek(m.since ?? today, idx.weekStart);
+  const min = m.min_per_week;
   for (let ws = first; ws <= today; ws = addDays(ws, 7)) {
+    if (min) {
+      if (m.item_ids.every((id) => daysDone(data, id, ws, today) >= min)) n++;
+      continue;
+    }
     const results = m.item_ids.map((id) => weekKept(data, idx, id, ws, today));
     if (results.some((r) => r === false) || results.every((r) => r === null)) continue;
     // This week counts only once it can no longer fail.

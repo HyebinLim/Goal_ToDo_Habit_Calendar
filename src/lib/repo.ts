@@ -35,6 +35,8 @@ export function normalizeGoal(row: Record<string, unknown>): Goal {
     updated: (m.updated as string | null) ?? null,
     item_ids: Array.isArray(m.item_ids) ? (m.item_ids as string[]) : [],
     since: (m.since as string | null) ?? null,
+    min_per_week: m.min_per_week == null ? null : Number(m.min_per_week),
+    weight: m.weight == null ? 1 : Number(m.weight),
   })) as Goal["metrics"];
   const { metric: _drop, ...rest } = row;
   void _drop;
