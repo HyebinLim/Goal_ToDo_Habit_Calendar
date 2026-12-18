@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
-import { fmtNum, goalMetricValues, openMilestones, withUnit } from "@/lib/goalPlan";
+import { fmtNum, goalMetricValues, milestoneDone, openMilestones, withUnit } from "@/lib/goalPlan";
 import type { Goal, Item } from "@/lib/types";
 import { diffDays, todayKey } from "@/lib/date";
 import { goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
@@ -15,7 +15,7 @@ import { amountLabel, periodBounds, periodStats, type AmountTotals, type TrackRa
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { EmptyState, PageHeader, ProgressBar, Segmented, btn, cx, CheckCircle } from "@/components/ui";
-import { IconChevronLeft, IconChevronRight, IconPlus } from "@/components/icons";
+import { IconCheck, IconChevronLeft, IconChevronRight, IconPlus } from "@/components/icons";
 
 interface GoalStats {
   todos: Item[];
@@ -88,6 +88,8 @@ function GoalCard({
   const { data, index, saveGoal } = useData();
   const { settings } = useSettings();
   const today = todayKey();
+  const [showMs, setShowMs] = useState(false);
+  const nextMs = openMilestones(goal, goalMetricValues(goal, data, index, today))[0];
   const finished = isFinished(goal);
   const dday = goal.target_date ? diffDays(goal.target_date, today) : null;
   // The selected period (so far) vs. the one before it.
@@ -136,30 +138,70 @@ function GoalCard({
             <ProgressBar value={now.rate ?? 0} color={goal.color} />
           </div>
           {now.scheduled > 0 && <span className="shrink-0 text-[11px] text-muted">{amountLabel(now.amounts)}</span>}
-          <NextMilestone goal={goal} today={today} onClick={onCheckin} />
+          {(goal.milestones ?? []).length > 0 && (
+            <button
+              type="button"
+              aria-expanded={showMs}
+              onClick={() => setShowMs((v) => !v)}
+              className={cx(
+                "-my-1 inline-flex max-w-[55%] shrink-0 items-center gap-0.5 rounded-lg px-1.5 py-1 text-[11.5px] hover:bg-surface-2",
+                nextMs && nextMs.due < today ? "font-semibold text-red-500" : "text-muted",
+              )}
+            >
+              <span className="truncate">
+                {nextMs ? `${Number(nextMs.due.slice(5, 7))}/${Number(nextMs.due.slice(8))} ${nextMs.title}` : "중간 목표"}
+              </span>
+              <IconChevronRight width={14} height={14} className={cx("shrink-0 transition-transform", showMs && "rotate-90")} />
+            </button>
+          )}
         </div>
 
         <PlanLine goal={goal} today={today} onClick={onCheckin} />
+        {showMs && <MilestoneList goal={goal} today={today} onClick={onCheckin} />}
 
       </div>
     </div>
   );
 }
 
-/** The next open 중간 목표, beside the bar. */
-function NextMilestone({ goal, today, onClick }: { goal: Goal; today: string; onClick: () => void }) {
+/** All of the goal's 중간 목표 by date: reached ones ticked, missed ones red, the next one bold. */
+function MilestoneList({ goal, today, onClick }: { goal: Goal; today: string; onClick: () => void }) {
   const { data, index } = useData();
-  const next = openMilestones(goal, goalMetricValues(goal, data, index, today))[0];
-  if (!next) return null;
-  const late = next.due < today;
+  const values = goalMetricValues(goal, data, index, today);
+  const list = [...(goal.milestones ?? [])].sort((a, b) => a.due.localeCompare(b.due));
+  const nextId = openMilestones(goal, values)[0]?.id;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cx("max-w-[55%] shrink-0 truncate text-right text-[11.5px]", late ? "font-semibold text-red-500" : "text-muted")}
-    >
-      {Number(next.due.slice(5, 7))}/{Number(next.due.slice(8))} {next.title}
-    </button>
+    <ul className="mt-2 space-y-0.5 border-t border-line pt-1.5">
+      {list.map((ms) => {
+        const done = milestoneDone(goal, ms, values);
+        const late = !done && ms.due < today;
+        return (
+          <li key={ms.id}>
+            <button type="button" onClick={onClick} className="flex w-full items-center gap-2 py-1 text-left text-xs">
+              <span
+                className={cx("grid h-4 w-4 shrink-0 place-items-center rounded-full border-2", !done && "border-line")}
+                style={done ? { background: goal.color, borderColor: goal.color } : undefined}
+              >
+                {done && <IconCheck width={9} height={9} stroke="white" strokeWidth={3.5} />}
+              </span>
+              <span className="w-10 shrink-0 tabular-nums text-muted">
+                {Number(ms.due.slice(5, 7))}/{Number(ms.due.slice(8))}
+              </span>
+              <span
+                className={cx(
+                  "min-w-0 flex-1 truncate",
+                  done && "text-muted line-through",
+                  late && "text-red-500",
+                  ms.id === nextId && "font-semibold",
+                )}
+              >
+                {ms.title}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
