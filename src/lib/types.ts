@@ -13,22 +13,34 @@ export type Recurrence =
 
 export type MonthMode = "day" | "nth" | "last";
 
-/** A goal's result number ("체지방 25 → 18%"), updated by hand from time to time. */
+/**
+ * How a goal measures its result:
+ *  - manual: a number typed in from time to time (체지방 25 → 23%);
+ *  - count: check-ins of the chosen items since `since` (Blog: writing blog + writing book review);
+ *  - weeks: weeks in which every chosen item met its plan (No Nail Biting successful weeks).
+ */
+export type MetricKind = "manual" | "count" | "weeks";
+
 export interface GoalMetric {
-  label: string; // 체지방
-  unit: string; // %
-  start: number;
+  id: string;
+  label: string;
+  unit: string;
+  kind: MetricKind;
+  start: number; // manual: the starting value (auto kinds start at 0)
   target: number;
-  current: number | null;
-  updated: string | null; // YYYY-MM-DD of the last update
+  current: number | null; // manual only
+  updated: string | null; // manual: YYYY-MM-DD of the last update
+  item_ids: string[]; // count / weeks: the items that feed it
+  since: string | null; // count / weeks: counting starts on this day
 }
 
-/** A dated checkpoint on the way ("1분기: 지원 15곳"); `value` ties it to the metric. */
+/** A dated checkpoint on the way ("1분기: 지원 15곳"); `value` of `metric_id` reaches it on its own. */
 export interface Milestone {
   id: string;
   title: string;
   due: string; // YYYY-MM-DD
   value: number | null;
+  metric_id?: string | null;
   done: boolean;
 }
 
@@ -40,7 +52,8 @@ export interface Goal {
   color: string;
   target_date: string | null; // YYYY-MM-DD
   archived: boolean;
-  metric?: GoalMetric | null;
+  /** Stored in the `metric` column. */
+  metrics?: GoalMetric[];
   milestones?: Milestone[];
   created_at?: string;
 }

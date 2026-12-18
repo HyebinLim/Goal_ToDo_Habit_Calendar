@@ -1,44 +1,65 @@
 "use client";
 
 import { useState } from "react";
-import type { Goal } from "@/lib/types";
+import type { AppData, Goal } from "@/lib/types";
+import type { DataIndex } from "@/lib/recurrence";
 import { formatKoreanDate, todayKey } from "@/lib/date";
-import { milestoneDone, openMilestones, withUnit } from "@/lib/goalPlan";
+import { goalMetricValues, milestoneDone, openMilestones, withUnit } from "@/lib/goalPlan";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
 import { GoalDot, Modal, btn, cx, inputCls } from "./ui";
 import { IconCheck } from "./icons";
 
-/** Goals worth checking: a result number, or milestones still open up to this month's end. */
-export function checkinGoals(goals: Goal[], only?: string): Goal[] {
-  const month = todayKey().slice(0, 7);
-  return goals.filter(
-    (g) => !g.archived && (!only || g.id === only) && (g.metric || openMilestones(g).some((ms) => ms.due.slice(0, 7) <= month)),
+/** Goals worth checking: a typed-in metric, or milestones still open up to this month's end. */
+export function checkinGoals(data: AppData, index: DataIndex, only?: string): Goal[] {
+  const today = todayKey();
+  const month = today.slice(0, 7);
+  return data.goals.filter(
+    (g) =>
+      !g.archived &&
+      (!only || g.id === only) &&
+      ((g.metrics ?? []).some((m) => m.kind === "manual") ||
+        openMilestones(g, goalMetricValues(g, data, index, today)).some((ms) => ms.due.slice(0, 7) <= month)),
   );
 }
 
-/** 목표 점검: update each goal's result number and tick the milestones reached. */
+/** 목표 점검: update the typed-in metrics and tick the milestones reached. */
 export function GoalCheckin({ only, onClose }: { only?: string; onClose: () => void }) {
-  const { data, saveGoal } = useData();
+  const { data, index, saveGoal } = useData();
   const toast = useToast();
   const today = todayKey();
   const month = today.slice(0, 7);
-  const goals = checkinGoals(data.goals, only);
+  const goals = checkinGoals(data, index, only);
+  // `${goal id}|${metric id}` -> typed value
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(goals.map((g) => [g.id, g.metric?.current != null ? String(g.metric.current) : ""])),
+    Object.fromEntries(
+      goals.flatMap((g) =>
+        (g.metrics ?? []).filter((m) => m.kind === "manual").map((m) => [`${g.id}|${m.id}`, m.current != null ? String(m.current) : ""]),
+      ),
+    ),
   );
   const [ticked, setTicked] = useState<Set<string>>(() => new Set());
 
   async function save() {
     let changed = 0;
     for (const g of goals) {
-      const raw = values[g.id]?.trim() ?? "";
-      const n = raw !== "" && Number.isFinite(Number(raw)) ? Number(raw) : null;
-      const metric = g.metric && n !== g.metric.current ? { ...g.metric, current: n, updated: today } : g.metric;
-      const milestones = (g.milestones ?? []).map((ms) => (ticked.has(ms.id) ? { ...ms, done: true } : ms));
-      if (metric !== g.metric || milestones.some((ms, i) => ms !== g.milestones?.[i])) {
+      let dirty = false;
+      const metrics = (g.metrics ?? []).map((m) => {
+        if (m.kind !== "manual") return m;
+        const raw = values[`${g.id}|${m.id}`]?.trim() ?? "";
+        const n = raw !== "" && Number.isFinite(Number(raw)) ? Number(raw) : null;
+        if (n === m.current) return m;
+        dirty = true;
+        return { ...m, current: n, updated: today };
+      });
+      const milestones = (g.milestones ?? []).map((ms) => {
+        if (!ticked.has(ms.id)) return ms;
+        dirty = true;
+        return { ...ms, done: true };
+      });
+      if (dirty) {
         changed++;
-        await saveGoal({ ...g, metric, milestones });
+        await saveGoal({ ...g, metrics, milestones });
       }
     }
     onClose();
@@ -62,36 +83,39 @@ export function GoalCheckin({ only, onClose }: { only?: string; onClose: () => v
       }
     >
       {goals.length === 0 ? (
-        <p className="text-sm text-muted">점검할 결과 지표나 중간 목표가 없어요.</p>
+        <p className="text-sm text-muted">점검할 지표나 중간 목표가 없어요.</p>
       ) : (
         <div className="space-y-3">
           {goals.map((g) => {
-            const due = openMilestones(g).filter((ms) => ms.due.slice(0, 7) <= month);
+            const vals = goalMetricValues(g, data, index, today);
+            const due = openMilestones(g, vals).filter((ms) => ms.due.slice(0, 7) <= month);
             return (
               <div key={g.id} className="space-y-2 rounded-2xl bg-surface-2/60 p-3.5">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <GoalDot color={g.color} size={8} />
                   <span className="truncate">{g.title}</span>
                 </div>
-                {g.metric && (
-                  <label className="flex items-center gap-2 text-sm">
-                    <span className="min-w-0 flex-1 truncate text-muted">
-                      {g.metric.label} <span className="text-xs">(목표 {withUnit(g.metric.target, g.metric.unit)})</span>
-                    </span>
-                    <div className="w-20 shrink-0">
-                      <input
-                        inputMode="decimal"
-                        aria-label={`${g.metric.label} 지금`}
-                        className={cx(inputCls, "py-1.5 text-right text-sm tabular-nums")}
-                        value={values[g.id] ?? ""}
-                        onChange={(e) => setValues((v) => ({ ...v, [g.id]: e.target.value }))}
-                      />
-                    </div>
-                    <span className="w-6 shrink-0 text-xs text-muted">{g.metric.unit}</span>
-                  </label>
-                )}
+                {(g.metrics ?? [])
+                  .filter((m) => m.kind === "manual")
+                  .map((m) => (
+                    <label key={m.id} className="flex items-center gap-2 text-sm">
+                      <span className="min-w-0 flex-1 truncate text-muted">
+                        {m.label} <span className="text-xs">(목표 {withUnit(m.target, m.unit)})</span>
+                      </span>
+                      <div className="w-20 shrink-0">
+                        <input
+                          inputMode="decimal"
+                          aria-label={`${m.label} 지금`}
+                          className={cx(inputCls, "py-1.5 text-right text-sm tabular-nums")}
+                          value={values[`${g.id}|${m.id}`] ?? ""}
+                          onChange={(e) => setValues((v) => ({ ...v, [`${g.id}|${m.id}`]: e.target.value }))}
+                        />
+                      </div>
+                      <span className="w-6 shrink-0 text-xs text-muted">{m.unit}</span>
+                    </label>
+                  ))}
                 {due.map((ms) => {
-                  const on = ticked.has(ms.id) || milestoneDone(g, ms);
+                  const on = ticked.has(ms.id) || milestoneDone(g, ms, vals);
                   return (
                     <button
                       key={ms.id}

@@ -20,6 +20,27 @@ export interface Repo {
 
 const EMPTY: AppData = { goals: [], items: [], completions: [], overrides: [] };
 
+/** Goals as stored: the `metric` column holds the metrics list (an older single metric is wrapped). */
+export function normalizeGoal(row: Record<string, unknown>): Goal {
+  const raw = row.metrics ?? row.metric;
+  const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? [raw] : [];
+  const metrics = list.map((m: Record<string, unknown>, n: number) => ({
+    id: typeof m.id === "string" ? m.id : `m${n}`,
+    label: String(m.label ?? ""),
+    unit: String(m.unit ?? ""),
+    kind: m.kind === "count" || m.kind === "weeks" ? m.kind : "manual",
+    start: Number(m.start ?? 0),
+    target: Number(m.target ?? 0),
+    current: m.current == null ? null : Number(m.current),
+    updated: (m.updated as string | null) ?? null,
+    item_ids: Array.isArray(m.item_ids) ? (m.item_ids as string[]) : [],
+    since: (m.since as string | null) ?? null,
+  })) as Goal["metrics"];
+  const { metric: _drop, ...rest } = row;
+  void _drop;
+  return { ...(rest as unknown as Goal), metrics, milestones: (row.milestones as Goal["milestones"]) ?? [] };
+}
+
 export function normalizeItem(row: Record<string, unknown>): Item {
   const r = row as unknown as Item;
   return {
@@ -141,7 +162,7 @@ export class SupabaseRepo implements Repo {
       this.fetchAll<Override>("overrides", "*", ["item_id", "from_date"]),
     ]);
     return {
-      goals: goals.map((g) => ({ ...g, metric: g.metric ?? null, milestones: g.milestones ?? [] })),
+      goals: goals.map((g) => normalizeGoal(g as unknown as Record<string, unknown>)),
       items: items.map(normalizeItem),
       completions,
       overrides: overrides.map(normalizeOverride),
@@ -157,7 +178,7 @@ export class SupabaseRepo implements Repo {
       color: goal.color,
       target_date: goal.target_date,
       archived: goal.archived,
-      metric: goal.metric ?? null,
+      metric: goal.metrics ?? [],
       milestones: goal.milestones ?? [],
     });
     this.check(error);
@@ -255,6 +276,7 @@ export class LocalRepo implements Repo {
       // Fill in fields added after the data was saved.
       return {
         ...d,
+        goals: d.goals.map((g) => normalizeGoal(g as unknown as Record<string, unknown>)),
         items: d.items.map((i) => ({
           ...i,
           target_count: i.target_count ?? null,

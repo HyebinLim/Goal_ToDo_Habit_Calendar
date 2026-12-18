@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Goal, GoalMetric, Item, ItemKind, Milestone } from "@/lib/types";
+import type { Goal, GoalMetric, Item, ItemKind, MetricKind, Milestone } from "@/lib/types";
+import { METRIC_KIND_LABEL } from "@/lib/goalPlan";
 import { todayKey } from "@/lib/date";
 import { recurrenceText } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
@@ -23,16 +24,16 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
     },
   );
   const [hasTarget, setHasTarget] = useState(Boolean(form.target_date));
-  // 결과 지표, edited as text so half-typed numbers ("18.") survive.
-  const m0 = form.metric;
-  const [hasMetric, setHasMetric] = useState(Boolean(m0));
-  const [metric, setMetric] = useState({
-    label: m0?.label ?? "",
-    unit: m0?.unit ?? "",
-    start: m0 ? String(m0.start) : "",
-    target: m0 ? String(m0.target) : "",
-    current: m0?.current != null ? String(m0.current) : "",
-  });
+  // Metrics and milestones, edited as text so half-typed numbers ("18.") survive.
+  type MetricDraft = Omit<GoalMetric, "start" | "target" | "current"> & { start: string; target: string; current: string };
+  const [metrics, setMetrics] = useState<MetricDraft[]>(() =>
+    (form.metrics ?? []).map((m) => ({
+      ...m,
+      start: String(m.start),
+      target: String(m.target),
+      current: m.current != null ? String(m.current) : "",
+    })),
+  );
   const [milestones, setMilestones] = useState<(Omit<Milestone, "value"> & { value: string })[]>(
     (form.milestones ?? []).map((ms) => ({ ...ms, value: ms.value != null ? String(ms.value) : "" })),
   );
@@ -47,20 +48,26 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
 
   const num = (s: string) => (s.trim() !== "" && Number.isFinite(Number(s)) ? Number(s) : null);
 
-  function builtMetric(): GoalMetric | null {
-    const start = num(metric.start);
-    const target = num(metric.target);
-    if (!hasMetric || !metric.label.trim() || start === null || target === null) return null;
-    const current = num(metric.current);
-    const changed = current !== (m0?.current ?? null);
-    return {
-      label: metric.label.trim(),
-      unit: metric.unit.trim(),
-      start,
-      target,
-      current,
-      updated: changed ? todayKey() : (m0?.updated ?? null),
-    };
+  function builtMetrics(): GoalMetric[] {
+    const before = new Map((form.metrics ?? []).map((m) => [m.id, m]));
+    return metrics
+      .filter((m) => m.label.trim() && num(m.target) !== null)
+      .map((m) => {
+        const current = m.kind === "manual" ? num(m.current) : null;
+        const old = before.get(m.id);
+        return {
+          ...m,
+          label: m.label.trim(),
+          unit: m.unit.trim(),
+          start: m.kind === "manual" ? (num(m.start) ?? 0) : 0,
+          target: num(m.target)!,
+          current,
+          updated: current !== (old?.current ?? null) ? todayKey() : (old?.updated ?? null),
+          // Only items still linked to this goal feed it.
+          item_ids: m.kind === "manual" ? [] : m.item_ids.filter((id) => selected.has(id)),
+          since: m.kind === "manual" ? null : (m.since ?? todayKey()),
+        };
+      });
   }
 
   async function save() {
@@ -70,10 +77,10 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
       title: form.title.trim(),
       description: form.description?.trim() || null,
       target_date: hasTarget ? form.target_date : null,
-      metric: builtMetric(),
+      metrics: builtMetrics(),
       milestones: milestones
         .filter((ms) => ms.title.trim() && ms.due)
-        .map((ms) => ({ ...ms, title: ms.title.trim(), value: num(ms.value) }))
+        .map((ms) => ({ ...ms, title: ms.title.trim(), value: num(ms.value), metric_id: ms.metric_id ?? null }))
         .sort((a, b) => a.due.localeCompare(b.due)),
     };
     onClose();
@@ -193,44 +200,114 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
 
         <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">결과 지표</span>
-            <Switch checked={hasMetric} label="결과 지표" onChange={setHasMetric} />
+            <span className="text-sm font-medium">지표</span>
+            <button
+              type="button"
+              className={cx(btn.ghost, "px-2 py-1 text-xs")}
+              onClick={() =>
+                setMetrics((l) => [
+                  ...l,
+                  {
+                    id: crypto.randomUUID(),
+                    label: "",
+                    unit: "",
+                    kind: "count",
+                    start: "0",
+                    target: "",
+                    current: "",
+                    updated: null,
+                    item_ids: [],
+                    since: todayKey(),
+                  },
+                ])
+              }
+            >
+              <IconPlus width={14} height={14} /> 추가
+            </button>
           </div>
-          {hasMetric && (
-            <div className="grid grid-cols-[1fr_4.5rem] gap-2">
-              <input
-                className={cx(inputCls, "py-1.5 text-sm")}
-                placeholder="지표 (예: 체지방, 지원 수)"
-                value={metric.label}
-                onChange={(e) => setMetric({ ...metric, label: e.target.value })}
-              />
-              <input
-                className={cx(inputCls, "py-1.5 text-sm")}
-                placeholder="단위"
-                value={metric.unit}
-                onChange={(e) => setMetric({ ...metric, unit: e.target.value })}
-              />
-              <div className="col-span-2 grid grid-cols-3 gap-2">
-                {(
-                  [
-                    ["start", "시작"],
-                    ["target", "목표"],
-                    ["current", "지금"],
-                  ] as const
-                ).map(([k, label]) => (
-                  <label key={k} className="space-y-1">
-                    <span className="block text-[11px] text-muted">{label}</span>
-                    <input
-                      inputMode="decimal"
-                      className={cx(inputCls, "py-1.5 text-sm tabular-nums")}
-                      value={metric[k]}
-                      onChange={(e) => setMetric({ ...metric, [k]: e.target.value })}
-                    />
-                  </label>
-                ))}
+          {metrics.map((m, n) => {
+            const set = (patch: Partial<MetricDraft>) => setMetrics((l) => l.map((x, i) => (i === n ? { ...x, ...patch } : x)));
+            const linkedItems = data.items.filter((i) => selected.has(i.id));
+            return (
+              <div key={m.id} className="space-y-2 rounded-xl bg-surface p-2.5">
+                <div className="flex items-center gap-2">
+                  <input
+                    className="min-w-0 flex-1 bg-transparent py-1 text-sm font-medium outline-none placeholder:text-muted/60"
+                    placeholder="지표 이름 (예: Blog, 체지방)"
+                    value={m.label}
+                    onChange={(e) => set({ label: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    aria-label="지표 삭제"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2"
+                    onClick={() => setMetrics((l) => l.filter((_, i) => i !== n))}
+                  >
+                    <IconX width={14} height={14} />
+                  </button>
+                </div>
+                <Segmented<MetricKind>
+                  size="sm"
+                  value={m.kind}
+                  onChange={(kind) => set({ kind })}
+                  options={(["count", "weeks", "manual"] as const).map((k) => ({ value: k, label: METRIC_KIND_LABEL[k] }))}
+                />
+                <div className="grid grid-cols-3 gap-2">
+                  {m.kind === "manual" ? (
+                    <>
+                      <NumBox label="시작" value={m.start} onChange={(v) => set({ start: v })} />
+                      <NumBox label="목표" value={m.target} onChange={(v) => set({ target: v })} />
+                      <NumBox label="지금" value={m.current} onChange={(v) => set({ current: v })} />
+                    </>
+                  ) : (
+                    <>
+                      <label className="col-span-2 space-y-1">
+                        <span className="block text-[11px] text-muted">세기 시작</span>
+                        <input
+                          type="date"
+                          className={cx(inputCls, "py-1.5 text-sm")}
+                          value={m.since ?? ""}
+                          onChange={(e) => set({ since: e.target.value || null })}
+                        />
+                      </label>
+                      <NumBox label={m.kind === "weeks" ? "목표 (주)" : "목표 (회)"} value={m.target} onChange={(v) => set({ target: v })} />
+                    </>
+                  )}
+                </div>
+                {m.kind === "manual" ? (
+                  <input
+                    className={cx(inputCls, "py-1.5 text-sm")}
+                    placeholder="단위 (예: %, 곳, kg)"
+                    value={m.unit}
+                    onChange={(e) => set({ unit: e.target.value })}
+                  />
+                ) : linkedItems.length === 0 ? (
+                  <p className="text-[11.5px] text-muted">아래에서 할 일·습관을 연결하면 여기서 고를 수 있어요.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {linkedItems.map((i) => {
+                      const on = m.item_ids.includes(i.id);
+                      return (
+                        <button
+                          key={i.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => set({ item_ids: on ? m.item_ids.filter((x) => x !== i.id) : [...m.item_ids, i.id] })}
+                          className={cx(
+                            "max-w-full truncate rounded-full px-2.5 py-1 text-xs ring-1 transition-colors",
+                            on ? "font-semibold text-white ring-transparent" : "text-muted ring-line",
+                          )}
+                          style={on ? { background: form.color } : undefined}
+                        >
+                          {i.title}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })}
         </div>
 
         <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
@@ -290,8 +367,23 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                       onChange={(e) => set({ due: e.target.value })}
                     />
                   </div>
-                  {hasMetric && (
-                    <div className="flex w-28 shrink-0 items-center gap-1">
+                  {metrics.length > 1 && (
+                    <select
+                      aria-label="지표"
+                      className={cx(inputCls, "w-24 shrink-0 px-2 py-1 text-xs")}
+                      value={ms.metric_id ?? ""}
+                      onChange={(e) => set({ metric_id: e.target.value || null })}
+                    >
+                      <option value="">지표 없음</option>
+                      {metrics.map((mm) => (
+                        <option key={mm.id} value={mm.id}>
+                          {mm.label || "지표"}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {metrics.length > 0 && (metrics.length === 1 || ms.metric_id) && (
+                    <div className="flex w-24 shrink-0 items-center gap-1">
                       <input
                         inputMode="decimal"
                         aria-label="지표 값"
@@ -300,7 +392,9 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                         value={ms.value}
                         onChange={(e) => set({ value: e.target.value })}
                       />
-                      <span className="shrink-0 text-xs text-muted">{metric.unit}</span>
+                      <span className="shrink-0 text-xs text-muted">
+                        {(metrics.find((mm) => mm.id === ms.metric_id) ?? metrics[0])?.unit}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -471,5 +565,19 @@ function ItemPicker({
         </>
       )}
     </div>
+  );
+}
+
+function NumBox({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="space-y-1">
+      <span className="block text-[11px] text-muted">{label}</span>
+      <input
+        inputMode="decimal"
+        className={cx(inputCls, "py-1.5 text-sm tabular-nums")}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
   );
 }

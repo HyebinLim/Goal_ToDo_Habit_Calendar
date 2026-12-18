@@ -110,7 +110,7 @@ export async function GET(request: Request) {
     const checkAt = timeToMinutes(summaryTime) ?? 21 * 60;
     if (minutes >= checkAt && minutes < checkAt + 15) {
       try {
-        const qs = checkinQuestions(all.goals, date);
+        const qs = checkinQuestions(all, buildIndex(all), date);
         const key = `goalcheck|${userId}|${date}`;
         if (qs.length && !(await sb.from("reminder_pushes").insert({ key })).error) {
           const body = qs.slice(0, 3).join("\n") + (qs.length > 3 ? `\n외 ${qs.length - 3}개` : "");

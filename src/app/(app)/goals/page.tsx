@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
-import { fmtNum, metricProgress, openMilestones, withUnit } from "@/lib/goalPlan";
+import { fmtNum, goalMetricValues, metricProgress, openMilestones, withUnit } from "@/lib/goalPlan";
 import type { Goal, Item } from "@/lib/types";
 import { diffDays, formatKoreanDate, todayKey } from "@/lib/date";
 import { PREV_NAME, goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
@@ -219,28 +219,32 @@ function GoalCard({
   );
 }
 
-/** 결과 지표 and the next 중간 목표, under the goal's title. */
+/** Each metric and the next 중간 목표, under the goal's title. */
 function PlanLines({ goal, today, onClick }: { goal: Goal; today: string; onClick: () => void }) {
-  const m = goal.metric;
-  const next = openMilestones(goal)[0];
-  if (!m && !next) return null;
-  const p = m ? metricProgress(m) : null;
+  const { data, index } = useData();
+  const metrics = goal.metrics ?? [];
+  const values = goalMetricValues(goal, data, index, today);
+  const next = openMilestones(goal, values)[0];
+  if (!metrics.length && !next) return null;
   return (
     <button type="button" onClick={onClick} className="mt-2 block w-full space-y-1 rounded-xl bg-surface-2/60 px-2.5 py-2 text-left">
-      {m && (
-        <div className="flex items-center gap-2 text-xs">
-          <span className="shrink-0 font-semibold">{m.label}</span>
-          <span className="shrink-0 text-muted tabular-nums">
-            {fmtNum(m.start)} → {withUnit(m.target, m.unit)}
-          </span>
-          <div className="min-w-0 flex-1">
-            <ProgressBar value={p ?? 0} color={goal.color} />
+      {metrics.map((m) => {
+        const v = values.get(m.id) ?? null;
+        return (
+          <div key={m.id} className="flex items-center gap-2 text-xs">
+            <span className="w-[38%] min-w-0 shrink-0 truncate font-semibold">{m.label}</span>
+            <div className="min-w-0 flex-1">
+              <ProgressBar value={metricProgress(m, v) ?? 0} color={goal.color} />
+            </div>
+            <span className="shrink-0 tabular-nums">
+              <b style={{ color: goal.color }}>{v != null ? fmtNum(v) : "–"}</b>
+              <span className="text-muted">
+                {m.kind === "manual" ? ` → ${withUnit(m.target, m.unit)}` : ` / ${withUnit(m.target, m.unit)}`}
+              </span>
+            </span>
           </div>
-          <span className="shrink-0 font-semibold tabular-nums" style={{ color: goal.color }}>
-            {m.current != null ? withUnit(m.current, m.unit) : "–"}
-          </span>
-        </div>
-      )}
+        );
+      })}
       {next && (
         <div className={cx("flex items-center gap-1.5 text-xs", next.due < today ? "text-red-500" : "text-muted")}>
           <span className="shrink-0 font-semibold">{next.due < today ? "지남" : "다음"}</span>
@@ -299,7 +303,7 @@ export default function GoalsPage() {
         subtitle={`진행 중인 목표 ${activeCount}개`}
         right={
           <div className="flex gap-2">
-            {checkinGoals(data.goals).length > 0 && (
+            {checkinGoals(data, index).length > 0 && (
               <button type="button" className={btn.outline} onClick={() => setCheckin({})}>
                 점검
               </button>
