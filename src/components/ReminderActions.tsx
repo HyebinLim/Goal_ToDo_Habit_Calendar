@@ -154,6 +154,7 @@ export function ReminderActions() {
         <ReminderSheet
           key={`${sheet.itemId}|${sheet.date}`}
           title={item.title}
+          time={compactTimeRange(occ?.item.start_time ?? item.start_time, occ?.item.end_time ?? item.end_time)}
           sheet={sheet}
           nextDate={item.recurrence === "none" ? null : nextOccurrence(item, index, addDays(sheet.date, 1))}
           isHabit={item.kind === "habit"}
@@ -201,8 +202,22 @@ export function ReminderActions() {
   );
 }
 
+/** "오후 7:15 – 8:15", or "오전 11:30 – 오후 12:30" across noon. */
+function compactTimeRange(start: string | null, end: string | null): string | null {
+  if (!start) return null;
+  const parts = (t: string) => {
+    const [h, m] = t.split(":").map(Number);
+    return { ampm: h < 12 ? "오전" : "오후", hm: `${h % 12 === 0 ? 12 : h % 12}:${String(m || 0).padStart(2, "0")}` };
+  };
+  const s = parts(start);
+  if (!end) return `${s.ampm} ${s.hm}`;
+  const e = parts(end);
+  return `${s.ampm} ${s.hm} – ${e.ampm === s.ampm ? "" : `${e.ampm} `}${e.hm}`;
+}
+
 function ReminderSheet({
   title,
+  time,
   doneLabel,
   failLabel,
   sheet,
@@ -213,6 +228,7 @@ function ReminderSheet({
   recorded,
 }: {
   title: string;
+  time: string | null;
   doneLabel: string;
   failLabel: string;
   sheet: ReminderRef;
@@ -230,9 +246,13 @@ function ReminderSheet({
   const chip = "justify-center px-2 whitespace-nowrap";
   return (
     <div className="space-y-4">
-      <div>
-        <div className="text-base font-semibold">{title}</div>
-        <div className="mt-0.5 text-xs text-muted">{formatKoreanDate(sheet.date)}</div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 truncate text-base font-semibold">{title}</div>
+        {time && (
+          <span className="shrink-0 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-muted tabular-nums">
+            {time}
+          </span>
+        )}
       </div>
 
       {recorded ? (
