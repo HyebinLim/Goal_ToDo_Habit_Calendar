@@ -59,7 +59,8 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
           ...m,
           label: m.label.trim(),
           unit: m.unit.trim(),
-          start: m.kind === "manual" ? (num(m.start) ?? 0) : 0,
+          // For counted kinds, `start` is a head start (e.g. apps already made); not edited here.
+          start: m.kind === "weeks" ? 0 : (num(m.start) ?? 0),
           target: num(m.target)!,
           current,
           updated: current !== (old?.current ?? null) ? todayKey() : (old?.updated ?? null),
@@ -249,7 +250,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                 <Segmented<MetricKind>
                   size="sm"
                   value={m.kind}
-                  onChange={(kind) => set({ kind })}
+                  onChange={(kind) => set({ kind, start: kind === "manual" ? m.start : "0" })}
                   options={(["count", "weeks", "manual"] as const).map((k) => ({ value: k, label: METRIC_KIND_LABEL[k] }))}
                 />
                 <div className="grid grid-cols-3 gap-2">

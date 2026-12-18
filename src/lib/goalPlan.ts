@@ -13,14 +13,20 @@ export function withUnit(n: number, unit: string): string {
 
 export const METRIC_KIND_LABEL = { manual: "직접 입력", count: "완료 횟수", weeks: "성공한 주" } as const;
 
-/** Check-ins of the metric's items from `since` through `today` (one-off todos count once). */
-function countValue(m: GoalMetric, data: AppData, today: string): number {
+/**
+ * Times the metric's items were done from `since` through `today`, on top of `start`:
+ * a day that met its target counts once ("하루 3번" done = 1), each check-in of a
+ * "주에/월에 N번" item counts, and a one-off todo counts once.
+ */
+function countValue(m: GoalMetric, data: AppData, idx: DataIndex, today: string): number {
   const ids = new Set(m.item_ids);
   const since = m.since ?? "0000-00-00";
-  let n = 0;
+  let n = m.start || 0;
   for (const c of data.completions) {
     if (!ids.has(c.item_id) || c.date < since || c.date > today || c.status === "failed") continue;
-    n += c.count != null && c.count > 0 ? c.count : 1;
+    const item = idx.itemsById.get(c.item_id);
+    if (item && isPeriodTarget(item)) n += c.count != null && c.count > 0 ? c.count : 1;
+    else if (idx.done.has(`${c.item_id}|${c.date}`)) n += 1;
   }
   return n;
 }
@@ -62,7 +68,7 @@ function weeksValue(m: GoalMetric, data: AppData, idx: DataIndex, today: string)
 
 /** The metric's value now: typed in, or counted from its items. */
 export function metricValue(m: GoalMetric, data: AppData, idx: DataIndex, today: string): number | null {
-  if (m.kind === "count") return countValue(m, data, today);
+  if (m.kind === "count") return countValue(m, data, idx, today);
   if (m.kind === "weeks") return weeksValue(m, data, idx, today);
   return m.current;
 }
