@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
-import { fmtNum, goalMetricValues, milestoneDone, openMilestones, withUnit } from "@/lib/goalPlan";
+import { fmtNum, goalMetricValues, metricProgress, milestoneDone, openMilestones, withUnit } from "@/lib/goalPlan";
 import type { Goal, Item } from "@/lib/types";
 import { diffDays, todayKey } from "@/lib/date";
 import { goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
@@ -205,19 +205,32 @@ function MilestoneList({ goal, today, onClick }: { goal: Goal; today: string; on
   );
 }
 
-/** The goal's metrics as one line of text under the bar. */
+/** Each metric on its own row under the bar: name, a small bar and how far it is. */
 function PlanLine({ goal, today, onClick }: { goal: Goal; today: string; onClick: () => void }) {
   const { data, index } = useData();
   const metrics = goal.metrics ?? [];
   if (!metrics.length) return null;
   const values = goalMetricValues(goal, data, index, today);
-  const parts = metrics.map((m) => {
-    const v = values.get(m.id) ?? null;
-    return `${m.label} ${v != null ? fmtNum(v) : "–"}${m.kind === "manual" ? "→" : "/"}${withUnit(m.target, m.unit)}`;
-  });
   return (
-    <button type="button" onClick={onClick} className="mt-1 block w-full truncate text-left text-[11.5px] text-muted">
-      {parts.join(" · ")}
+    <button type="button" onClick={onClick} className="mt-1.5 block w-full space-y-1 text-left">
+      {metrics.map((m) => {
+        const v = values.get(m.id) ?? null;
+        return (
+          <div key={m.id} className="flex items-center gap-2 text-[11.5px]">
+            <span className="w-[34%] min-w-0 shrink-0 truncate font-medium">{m.label}</span>
+            <div className="min-w-0 flex-1">
+              <ProgressBar value={metricProgress(m, v) ?? 0} color={goal.color} />
+            </div>
+            <span className="shrink-0 text-right tabular-nums">
+              <b style={{ color: goal.color }}>{v != null ? fmtNum(v) : "–"}</b>
+              <span className="text-muted">
+                {m.kind === "manual" ? " → " : " / "}
+                {withUnit(m.target, m.unit)}
+              </span>
+            </span>
+          </div>
+        );
+      })}
     </button>
   );
 }
