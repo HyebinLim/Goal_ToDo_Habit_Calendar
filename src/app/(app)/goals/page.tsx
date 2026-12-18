@@ -328,8 +328,8 @@ export default function GoalsPage() {
       ) : (
         <>
         <Quote today={today} />
-        <div className="mb-4 rounded-2xl bg-surface p-4 ring-1 ring-line/70">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-4 rounded-2xl bg-surface px-3 py-3 ring-1 ring-line/70">
+          <div className="flex items-center justify-between gap-1">
             <Segmented<TrackRange>
               size="sm"
               value={range}
@@ -343,30 +343,33 @@ export default function GoalsPage() {
                 { value: "year", label: "연간" },
               ]}
             />
-            <div className="flex items-center gap-0.5">
+            <div className="flex min-w-0 items-center">
               <button
                 type="button"
                 aria-label="이전 기간"
-                className={cx(btn.ghost, "px-1.5 py-1.5")}
+                className={cx(btn.ghost, "px-1 py-1.5")}
                 onClick={() => setAnchor(shiftPeriod(range, anchor, ws, -1))}
               >
                 <IconChevronLeft width={18} height={18} />
               </button>
-              <span className="min-w-[6.5rem] text-center text-sm font-semibold">{periodLabel(range, bounds.start, today, ws)}</span>
+              <button
+                type="button"
+                aria-label={isCurrent ? undefined : "오늘로"}
+                disabled={isCurrent}
+                onClick={() => setAnchor(today)}
+                className={cx("text-center text-[13px] font-semibold whitespace-nowrap tabular-nums", !isCurrent && "text-accent")}
+              >
+                {periodLabel(range, bounds.start, today, ws).replace(/주차$/, "주")}
+              </button>
               <button
                 type="button"
                 aria-label="다음 기간"
-                className={cx(btn.ghost, "px-1.5 py-1.5")}
+                className={cx(btn.ghost, "px-1 py-1.5")}
                 disabled={isCurrent}
                 onClick={() => setAnchor(shiftPeriod(range, anchor, ws, 1))}
               >
                 <IconChevronRight width={18} height={18} className={cx(isCurrent && "opacity-30")} />
               </button>
-              {!isCurrent && (
-                <button type="button" className={cx(btn.ghost, "px-2 py-1 text-xs text-accent")} onClick={() => setAnchor(today)}>
-                  오늘
-                </button>
-              )}
             </div>
           </div>
           <div className="mt-3 flex items-center gap-3">
