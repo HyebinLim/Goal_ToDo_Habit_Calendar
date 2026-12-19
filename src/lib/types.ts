@@ -59,6 +59,8 @@ export interface Goal {
   /** Stored in the `metric` column. */
   metrics?: GoalMetric[];
   milestones?: Milestone[];
+  /** Place in the goal list, set by 순서 바꾸기 (null = by creation). */
+  position?: number | null;
   created_at?: string;
 }
 

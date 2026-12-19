@@ -182,6 +182,8 @@ export class SupabaseRepo implements Repo {
       archived: goal.archived,
       metric: goal.metrics ?? [],
       milestones: goal.milestones ?? [],
+      // Sent only once the goals were reordered, so saving works before the column exists.
+      ...(goal.position != null ? { position: goal.position } : {}),
     });
     this.check(error);
   }

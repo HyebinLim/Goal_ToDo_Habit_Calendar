@@ -142,6 +142,7 @@ export default function GoalsPage() {
   const { settings } = useSettings();
   const ws = settings.weekStart;
   const [review, setReview] = useState<Goal | null>(null);
+  const [ordering, setOrdering] = useState(false);
   // 목표 점검: all goals, or one (from its card); opened by the check-in push with ?checkin=1.
   const [checkin, setCheckin] = useState<{ only?: string } | null>(null);
   const params = useSearchParams();
@@ -183,7 +184,12 @@ export default function GoalsPage() {
         subtitle={`진행 중인 목표 ${activeCount}개`}
         right={
           <div className="flex gap-2">
-            {checkinGoals(data, index).length > 0 && (
+            {activeCount > 1 && (
+              <button type="button" className={ordering ? btn.primary : btn.outline} onClick={() => setOrdering((v) => !v)}>
+                {ordering ? "완료" : "순서"}
+              </button>
+            )}
+            {!ordering && checkinGoals(data, index).length > 0 && (
               <button type="button" className={btn.outline} onClick={() => setCheckin({})}>
                 점검
               </button>
@@ -263,11 +269,15 @@ export default function GoalsPage() {
             </span>
           </div>
         </div>
+        {ordering ? (
+          <GoalOrder goals={cards.filter((c) => !c.finished).map((c) => c.g)} />
+        ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {cards.map((c) => (
             <GoalCard key={c.g.id} goal={c.g} onReview={() => setReview(c.g)} onCheckin={() => setCheckin({ only: c.g.id })} />
           ))}
         </div>
+        )}
         </>
       )}
       {checkin && <GoalCheckin only={checkin.only} onClose={() => setCheckin(null)} />}
@@ -294,5 +304,37 @@ function Quote({ today }: { today: string }) {
     >
       “{QUOTES[n]}”
     </button>
+  );
+}
+
+/** 순서 바꾸기: the goals in progress, moved up and down one step at a time. */
+function GoalOrder({ goals }: { goals: Goal[] }) {
+  const { reorderGoals } = useData();
+  const move = (i: number, dir: -1 | 1) => {
+    const ids = goals.map((g) => g.id);
+    [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
+    void reorderGoals(ids);
+  };
+  return (
+    <ul className="space-y-1.5">
+      {goals.map((g, i) => (
+        <li key={g.id} className="flex items-center gap-2 rounded-xl bg-surface py-1 pr-1 pl-3 ring-1 ring-line/70">
+          <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: g.color }} />
+          <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{g.title}</span>
+          <button type="button" aria-label="위로" className={cx(btn.ghost, "px-2 py-2")} disabled={i === 0} onClick={() => move(i, -1)}>
+            <IconChevronLeft width={18} height={18} className={cx("rotate-90", i === 0 && "opacity-30")} />
+          </button>
+          <button
+            type="button"
+            aria-label="아래로"
+            className={cx(btn.ghost, "px-2 py-2")}
+            disabled={i === goals.length - 1}
+            onClick={() => move(i, 1)}
+          >
+            <IconChevronRight width={18} height={18} className={cx("rotate-90", i === goals.length - 1 && "opacity-30")} />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

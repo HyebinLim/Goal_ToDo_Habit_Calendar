@@ -36,6 +36,8 @@ interface DataCtx {
   isDone: (itemId: string, date: string) => boolean;
   saveGoal: (goal: Goal) => Promise<void>;
   removeGoal: (id: string) => Promise<void>;
+  /** Saves the goals' order: ids first to last. */
+  reorderGoals: (ids: string[]) => Promise<void>;
   saveItem: (item: Item) => Promise<void>;
   removeItem: (id: string) => Promise<void>;
   /** Insert or replace many items at once. */
@@ -79,7 +81,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const toast = useToast();
   const [user, setUser] = useState<AppUser | null>(null);
   const [ready, setReady] = useState(false);
-  const [data, setData] = useState<AppData>(EMPTY);
+  const [rawData, setData] = useState<AppData>(EMPTY);
+  // Goals in their chosen order (순서 바꾸기), the rest after them as created.
+  const data = useMemo<AppData>(() => {
+    const order = rawData.goals.map((g, n) => ({ g, n }));
+    order.sort((a, b) => (a.g.position ?? 1e9) - (b.g.position ?? 1e9) || a.n - b.n);
+    return { ...rawData, goals: order.map((x) => x.g) };
+  }, [rawData]);
   const repoRef = useRef<Repo | null>(null);
   const pending = useRef(0);
   const staleWhilePending = useRef(false);
@@ -224,6 +232,22 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         }),
         (r) => r.upsertGoal(goal),
       ),
+    [run],
+  );
+
+  const reorderGoals = useCallback(
+    (ids: string[]) => {
+      const pos = new Map(ids.map((id, n) => [id, n]));
+      const changed = dataRef.current.goals.filter((g) => pos.has(g.id) && g.position !== pos.get(g.id));
+      const next = changed.map((g) => ({ ...g, position: pos.get(g.id)! }));
+      const byId = new Map(next.map((g) => [g.id, g]));
+      return run(
+        (d) => ({ ...d, goals: d.goals.map((g) => byId.get(g.id) ?? g) }),
+        async (r) => {
+          for (const g of next) await r.upsertGoal(g);
+        },
+      );
+    },
     [run],
   );
 
@@ -491,6 +515,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       isDone: (itemId: string, date: string) => index.done.has(`${itemId}|${date}`),
       saveGoal,
       removeGoal,
+      reorderGoals,
       saveItem,
       removeItem,
       saveItems,
@@ -512,6 +537,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       goalsById,
       saveGoal,
       removeGoal,
+      reorderGoals,
       saveItem,
       removeItem,
       saveItems,
