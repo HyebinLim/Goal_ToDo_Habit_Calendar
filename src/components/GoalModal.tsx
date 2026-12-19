@@ -71,7 +71,8 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
           updated: current !== (old?.current ?? null) ? todayKey() : (old?.updated ?? null),
           // Only items still linked to this goal feed it.
           item_ids: m.kind === "manual" ? [] : m.item_ids.filter((id) => selected.has(id)),
-          since: m.kind === "manual" ? null : (m.since ?? todayKey()),
+          // 직접 입력: the day the 시작 value was measured (optional); counted kinds: where counting starts.
+          since: m.kind === "manual" ? (m.since ?? null) : (m.since ?? todayKey()),
         };
       });
   }
@@ -292,9 +293,8 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                     <span className="block text-[11px] text-muted">세기 시작</span>
                     <input
                       type="date"
-                      disabled={m.kind === "manual"}
-                      className={cx(inputCls, "px-2 py-1.5 text-sm disabled:opacity-40")}
-                      value={m.kind === "manual" ? "" : (m.since ?? "")}
+                      className={cx(inputCls, "px-2 py-1.5 text-sm")}
+                      value={m.since ?? ""}
                       onChange={(e) => set({ since: e.target.value || null })}
                     />
                   </label>
