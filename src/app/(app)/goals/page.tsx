@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
 import { goalMetricValues, milestoneDone, openMilestones } from "@/lib/goalPlan";
@@ -142,7 +142,7 @@ export default function GoalsPage() {
   const { settings } = useSettings();
   const ws = settings.weekStart;
   const [review, setReview] = useState<Goal | null>(null);
-  const [ordering, setOrdering] = useState(false);
+  const reorder = useGoalDrag();
   // 목표 점검: all goals, or one (from its card); opened by the check-in push with ?checkin=1.
   const [checkin, setCheckin] = useState<{ only?: string } | null>(null);
   const params = useSearchParams();
@@ -184,12 +184,7 @@ export default function GoalsPage() {
         subtitle={`진행 중인 목표 ${activeCount}개`}
         right={
           <div className="flex gap-2">
-            {activeCount > 1 && (
-              <button type="button" className={ordering ? btn.primary : btn.outline} onClick={() => setOrdering((v) => !v)}>
-                {ordering ? "완료" : "순서"}
-              </button>
-            )}
-            {!ordering && checkinGoals(data, index).length > 0 && (
+            {checkinGoals(data, index).length > 0 && (
               <button type="button" className={btn.outline} onClick={() => setCheckin({})}>
                 점검
               </button>
@@ -269,15 +264,28 @@ export default function GoalsPage() {
             </span>
           </div>
         </div>
-        {ordering ? (
-          <GoalOrder goals={cards.filter((c) => !c.finished).map((c) => c.g)} />
-        ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {cards.map((c) => (
-            <GoalCard key={c.g.id} goal={c.g} onReview={() => setReview(c.g)} onCheckin={() => setCheckin({ only: c.g.id })} />
+            <div
+              key={c.g.id}
+              data-goal={c.finished ? undefined : c.g.id}
+              className={cx(
+                "select-none [-webkit-touch-callout:none]",
+                reorder.drag?.id === c.g.id && "relative z-20 scale-[1.02] rounded-2xl shadow-xl",
+              )}
+              style={{
+                ...(reorder.drag?.id === c.g.id ? { transform: `translate(${reorder.drag.dx}px, ${reorder.drag.dy}px)` } : {}),
+                ...(reorder.marker(c.g.id) ? { boxShadow: reorder.marker(c.g.id) } : {}),
+                borderRadius: "1rem",
+              }}
+              onPointerDown={c.finished ? undefined : (e) => reorder.start(e, c.g.id)}
+              onClickCapture={reorder.swallowClick}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              <GoalCard goal={c.g} onReview={() => setReview(c.g)} onCheckin={() => setCheckin({ only: c.g.id })} />
+            </div>
           ))}
         </div>
-        )}
         </>
       )}
       {checkin && <GoalCheckin only={checkin.only} onClose={() => setCheckin(null)} />}
@@ -307,34 +315,123 @@ function Quote({ today }: { today: string }) {
   );
 }
 
-/** 순서 바꾸기: the goals in progress, moved up and down one step at a time. */
-function GoalOrder({ goals }: { goals: Goal[] }) {
-  const { reorderGoals } = useData();
-  const move = (i: number, dir: -1 | 1) => {
-    const ids = goals.map((g) => g.id);
-    [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
-    void reorderGoals(ids);
+const LONG_PRESS_MS = 450;
+const MOVE_TOLERANCE = 8;
+
+/**
+ * 순서 바꾸기: press and hold a goal in progress (≈0.45s), then drag it up or down and let go.
+ * The held card follows the finger; a line shows where it will land.
+ */
+function useGoalDrag() {
+  const { data, reorderGoals } = useData();
+  const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; before: string | null; after: string | null } | null>(null);
+  const justDragged = useRef(false);
+
+  function start(e: React.PointerEvent<HTMLDivElement>, id: string) {
+    if (e.button !== 0) return;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const sy0 = window.scrollY;
+    let held = false;
+    let ended = false;
+    let last = { x: x0, y: y0 };
+    // The other goals in progress, in page coordinates, taken when the hold completes.
+    let others: { id: string; top: number; bottom: number; cx: number }[] = [];
+    let insertAt = -1;
+
+    const timer = window.setTimeout(() => {
+      held = true;
+      navigator.vibrate?.(15);
+      const nodes = Array.from(document.querySelectorAll<HTMLElement>("[data-goal]"));
+      others = nodes
+        .filter((n) => n.dataset.goal !== id)
+        .map((n) => {
+          const r = n.getBoundingClientRect();
+          return { id: n.dataset.goal!, top: r.top + window.scrollY, bottom: r.bottom + window.scrollY, cx: r.left + r.width / 2 };
+        });
+      place();
+    }, LONG_PRESS_MS);
+    const noScroll = (ev: TouchEvent) => {
+      if (held) ev.preventDefault();
+    };
+    window.addEventListener("touchmove", noScroll, { passive: false });
+
+    // Where it lands: before the first card that the finger is above (or left of, on the same row).
+    const place = () => {
+      const px = last.x;
+      const py = last.y + window.scrollY;
+      insertAt = others.findIndex((o) => py < (o.top + o.bottom) / 2 || (py <= o.bottom && px < o.cx));
+      if (insertAt === -1) insertAt = others.length;
+      setDrag({
+        id,
+        dx: 0,
+        dy: last.y - y0 + (window.scrollY - sy0),
+        before: others[insertAt]?.id ?? null,
+        after: insertAt === others.length ? (others[others.length - 1]?.id ?? null) : null,
+      });
+    };
+    // Near the top / bottom of the screen, scroll so far-away goals can be reached.
+    let raf = 0;
+    const autoScroll = () => {
+      raf = 0;
+      if (ended || !held) return;
+      const edge = 80;
+      const v = last.y < edge ? -Math.ceil((edge - last.y) / 4) : window.innerHeight - last.y < edge ? Math.ceil((edge - (window.innerHeight - last.y)) / 4) : 0;
+      if (!v) return;
+      const before = window.scrollY;
+      window.scrollBy(0, v);
+      if (window.scrollY !== before) place();
+      raf = requestAnimationFrame(autoScroll);
+    };
+    const onMove = (ev: PointerEvent) => {
+      if (ended) return;
+      last = { x: ev.clientX, y: ev.clientY };
+      if (!held) {
+        // Moving before the hold completes is a scroll: no drag.
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > MOVE_TOLERANCE) finish(false);
+        return;
+      }
+      place();
+      if (!raf) raf = requestAnimationFrame(autoScroll);
+    };
+    const finish = (commit: boolean) => {
+      if (ended) return;
+      ended = true;
+      window.clearTimeout(timer);
+      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("touchmove", noScroll);
+      setDrag(null);
+      if (!held) return;
+      // The tap that ends a drag must not open the card.
+      justDragged.current = true;
+      window.setTimeout(() => (justDragged.current = false), 400);
+      if (!commit || insertAt < 0) return;
+      const ids = others.map((o) => o.id);
+      ids.splice(insertAt, 0, id);
+      const before = data.goals.filter((g) => !g.archived).map((g) => g.id);
+      if (ids.join() !== before.join()) void reorderGoals(ids);
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+  }
+
+  const line = "var(--accent)";
+  return {
+    drag,
+    start,
+    /** The landing line: above the card it will go before, or under the last one. */
+    marker: (id: string) =>
+      !drag || drag.id === id ? undefined : drag.before === id ? `0 -6px 0 -3px ${line}` : drag.after === id ? `0 6px 0 -3px ${line}` : undefined,
+    swallowClick: (e: React.MouseEvent) => {
+      if (!justDragged.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
   };
-  return (
-    <ul className="space-y-1.5">
-      {goals.map((g, i) => (
-        <li key={g.id} className="flex items-center gap-2 rounded-xl bg-surface py-1 pr-1 pl-3 ring-1 ring-line/70">
-          <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: g.color }} />
-          <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{g.title}</span>
-          <button type="button" aria-label="위로" className={cx(btn.ghost, "px-2 py-2")} disabled={i === 0} onClick={() => move(i, -1)}>
-            <IconChevronLeft width={18} height={18} className={cx("rotate-90", i === 0 && "opacity-30")} />
-          </button>
-          <button
-            type="button"
-            aria-label="아래로"
-            className={cx(btn.ghost, "px-2 py-2")}
-            disabled={i === goals.length - 1}
-            onClick={() => move(i, 1)}
-          >
-            <IconChevronRight width={18} height={18} className={cx("rotate-90", i === goals.length - 1 && "opacity-30")} />
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
 }
