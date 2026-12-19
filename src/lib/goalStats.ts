@@ -1,5 +1,6 @@
-import type { Item } from "./types";
-import { addDays, fromKey, weekOfMonth } from "./date";
+import type { AppData, Goal, Item } from "./types";
+import { addDays, diffDays, fromKey, weekOfMonth } from "./date";
+import { goalMetricValues, metricProgress } from "./goalPlan";
 import { isPeriodTarget, ruleOccurs, type DataIndex } from "./recurrence";
 import { periodBounds, periodStats, type AmountTotals, type TrackRange } from "@/components/HabitTracker";
 
@@ -98,3 +99,57 @@ export function periodLabel(range: TrackRange, start: string, today: string, wee
 
 export const PREV_NAME: Record<TrackRange, string> = { week: "지난주", month: "지난달", year: "작년" };
 export const NOW_NAME: Record<TrackRange, string> = { week: "이번 주", month: "이번 달", year: "올해" };
+
+export interface GoalOverall {
+  /** 0–1: the metrics' average way from start to target, or the linked items done out of all due by the target date. */
+  progress: number | null;
+  /** 0–1: how far through its span the goal should be by today (null without a target date or before it starts). */
+  expected: number | null;
+  /** progress − expected; above 0 is ahead of plan. */
+  pace: number | null;
+}
+
+/** A goal more than this far behind its plan counts as 뒤처짐. */
+export const BEHIND = -0.05;
+
+/** When the goal's clock starts: its metrics' 세기 시작, else when it was made, else its first linked item. */
+function goalStart(goal: Goal, items: Item[]): string | null {
+  const since = (goal.metrics ?? []).map((m) => m.since).filter((s): s is string => !!s).sort()[0];
+  if (since) return since;
+  if (goal.created_at) return goal.created_at.slice(0, 10);
+  return items.filter((i) => !i.no_date).map((i) => i.date).sort()[0] ?? null;
+}
+
+/** Where the goal stands as a whole, and whether that is ahead of or behind its plan. */
+export function goalOverall(goal: Goal, data: AppData, index: DataIndex, today: string): GoalOverall {
+  const linked = data.items.filter((i) => i.goal_ids.includes(goal.id));
+  let progress: number | null = null;
+  const values = goalMetricValues(goal, data, index, today);
+  const parts = (goal.metrics ?? [])
+    .map((m) => metricProgress(m, values.get(m.id) ?? null))
+    .filter((p): p is number => p !== null);
+  if (parts.length) progress = parts.reduce((a, p) => a + p, 0) / parts.length;
+  else {
+    // No metrics: the linked items' occurrences done out of all due up to the target date.
+    const end = goal.target_date ?? today;
+    let done = 0;
+    let scheduled = 0;
+    for (const i of linked) {
+      if (i.recurrence === "none") {
+        scheduled++;
+        if (index.done.has(`${i.id}|${i.date}`)) done++;
+      } else {
+        const st = periodStats(i, index, i.date, i.end_date && i.end_date < end ? i.end_date : end, today);
+        done += st.done / st.scale;
+        scheduled += st.scheduled / st.scale;
+      }
+    }
+    if (scheduled) progress = Math.min(1, done / scheduled);
+  }
+  let expected: number | null = null;
+  const start = goalStart(goal, linked);
+  if (goal.target_date && start && start <= today && start < goal.target_date) {
+    expected = Math.min(1, (diffDays(today, start) + 1) / (diffDays(goal.target_date, start) + 1));
+  }
+  return { progress, expected, pace: progress !== null && expected !== null ? progress - expected : null };
+}

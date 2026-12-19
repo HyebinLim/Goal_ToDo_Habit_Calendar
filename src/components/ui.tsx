@@ -378,13 +378,21 @@ export function SectionHeader({
   );
 }
 
-export function ProgressBar({ value, color = "var(--accent)" }: { value: number; color?: string }) {
+export function ProgressBar({ value, color = "var(--accent)", mark }: { value: number; color?: string; mark?: number | null }) {
+  const clamp = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 100);
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+    <div className="relative h-1.5 w-full rounded-full bg-surface-2">
       <div
         className="h-full rounded-full transition-all duration-500"
-        style={{ width: `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`, background: color }}
+        style={{ width: `${clamp(value)}%`, background: color }}
       />
+      {mark != null && (
+        <span
+          aria-hidden
+          className="absolute -top-[3px] -bottom-[3px] w-0.5 -translate-x-1/2 rounded-full bg-fg/60"
+          style={{ left: `${clamp(mark)}%` }}
+        />
+      )}
     </div>
   );
 }

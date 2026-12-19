@@ -3,101 +3,31 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
-import { fmtNum, goalMetricValues, metricProgress, milestoneDone, openMilestones, withUnit } from "@/lib/goalPlan";
-import type { Goal, Item } from "@/lib/types";
+import { goalMetricValues, milestoneDone, openMilestones } from "@/lib/goalPlan";
+import type { Goal } from "@/lib/types";
 import { diffDays, todayKey } from "@/lib/date";
-import { goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
+import { goalOverall, goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
 import { QUOTES, quoteIndexFor } from "@/lib/quotes";
-import { Delta, GoalReview, pct } from "@/components/GoalReview";
+import { Delta, GoalReview, MetricRows, Pace, ddayLabel, pct } from "@/components/GoalReview";
 import { useSettings } from "@/components/providers/SettingsProvider";
-import { type DataIndex } from "@/lib/recurrence";
-import { amountLabel, periodBounds, periodStats, type AmountTotals, type TrackRange } from "@/components/HabitTracker";
+import { periodBounds, type TrackRange } from "@/components/HabitTracker";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { EmptyState, PageHeader, ProgressBar, Segmented, btn, cx, CheckCircle } from "@/components/ui";
 import { IconCheck, IconChevronLeft, IconChevronRight, IconPlus } from "@/components/icons";
 
-interface GoalStats {
-  todos: Item[];
-  habits: Item[];
-  done: number;
-  scheduled: number;
-  amounts: AmountTotals;
-  progress: number;
-}
-
-/**
- * Times done vs. times required across the goal's whole span: each one-off todo counts once,
- * a repeating item counts every occurrence from its start until the goal's target date
- * (or until today when the goal has none).
- */
-function computeStats(goal: Goal, items: Item[], index: DataIndex, today: string): GoalStats {
-  const linked = items.filter((i) => i.goal_ids.includes(goal.id));
-  const end = goal.target_date ?? today;
-  let done = 0;
-  let scheduled = 0;
-  const amounts = { cDone: 0, cSched: 0, tDone: 0, tSched: 0 };
-  for (const i of linked) {
-    if (i.recurrence === "none") {
-      scheduled++;
-      amounts.cSched++;
-      if (index.done.has(`${i.id}|${i.date}`)) {
-        done++;
-        amounts.cDone++;
-      }
-    } else {
-      const st = periodStats(i, index, i.date, i.end_date && i.end_date < end ? i.end_date : end, today);
-      // Each time period ("주에 6시간") weighs as one 회 in the %.
-      done += st.done / st.scale;
-      scheduled += st.scheduled / st.scale;
-      if (st.scale > 1) {
-        amounts.tDone += st.done;
-        amounts.tSched += st.scheduled;
-      } else {
-        amounts.cDone += st.done;
-        amounts.cSched += st.scheduled;
-      }
-    }
-  }
-  return {
-    todos: linked.filter((i) => i.kind === "todo"),
-    habits: linked.filter((i) => i.kind === "habit"),
-    done,
-    scheduled,
-    amounts,
-    progress: scheduled ? done / scheduled : 0,
-  };
-}
-
 /** A goal is finished when its circle is ticked (stored in the archived flag). */
 const isFinished = (goal: Goal) => goal.archived;
 
-function GoalCard({
-  goal,
-  range,
-  anchor,
-  onReview,
-  onCheckin,
-}: {
-  goal: Goal;
-  range: TrackRange;
-  anchor: string;
-  onReview: () => void;
-  onCheckin: () => void;
-}) {
+function GoalCard({ goal, onReview, onCheckin }: { goal: Goal; onReview: () => void; onCheckin: () => void }) {
   const { data, index, saveGoal } = useData();
-  const { settings } = useSettings();
   const today = todayKey();
   const [showMs, setShowMs] = useState(false);
   const nextMs = openMilestones(goal, goalMetricValues(goal, data, index, today))[0];
   const finished = isFinished(goal);
   const dday = goal.target_date ? diffDays(goal.target_date, today) : null;
-  // The selected period (so far) vs. the one before it.
-  const ws = settings.weekStart;
-  const bounds = periodBounds(range, anchor, ws);
-  const now = goalPeriod(goal.id, data.items, index, bounds.start, bounds.end, today);
-  const pb = periodBounds(range, shiftPeriod(range, anchor, ws, -1), ws);
-  const prev = goalPeriod(goal.id, data.items, index, pb.start, pb.end, today);
+  // Where the goal stands overall, against how far through its span it should be.
+  const overall = goalOverall(goal, data, index, today);
 
   return (
     <div
@@ -120,24 +50,25 @@ function GoalCard({
                 className="shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-bold"
                 style={{ background: `${goal.color}1f`, color: goal.color }}
               >
-                {dday === 0 ? "D-Day" : dday > 0 ? `D-${dday}` : `D+${-dday}`}
+                {ddayLabel(dday)}
               </span>
             )}
           </button>
           <span className="flex shrink-0 items-baseline gap-1.5">
             <span className="text-base font-bold" style={{ color: goal.color }}>
-              {pct(now.rate)}
+              {pct(overall.progress)}
             </span>
-            <span className="text-[11.5px] font-semibold">
-              <Delta now={now.rate} prev={prev.rate} />
-            </span>
+            {!finished && (
+              <span className="text-[11.5px] font-semibold">
+                <Pace pace={overall.pace} short />
+              </span>
+            )}
           </span>
         </div>
         <div className="mt-2 flex items-center gap-2">
           <div className="min-w-0 flex-1">
-            <ProgressBar value={now.rate ?? 0} color={goal.color} />
+            <ProgressBar value={overall.progress ?? 0} color={goal.color} mark={finished ? null : overall.expected} />
           </div>
-          {now.scheduled > 0 && <span className="shrink-0 text-[11px] text-muted">{amountLabel(now.amounts)}</span>}
           {(goal.milestones ?? []).length > 0 && (
             <button
               type="button"
@@ -156,7 +87,7 @@ function GoalCard({
           )}
         </div>
 
-        <PlanLine goal={goal} today={today} onClick={onCheckin} />
+        <MetricRows goal={goal} today={today} onClick={onCheckin} />
         {showMs && <MilestoneList goal={goal} today={today} onClick={onCheckin} />}
 
       </div>
@@ -205,36 +136,6 @@ function MilestoneList({ goal, today, onClick }: { goal: Goal; today: string; on
   );
 }
 
-/** Each metric on its own row under the bar: name, a small bar and how far it is. */
-function PlanLine({ goal, today, onClick }: { goal: Goal; today: string; onClick: () => void }) {
-  const { data, index } = useData();
-  const metrics = goal.metrics ?? [];
-  if (!metrics.length) return null;
-  const values = goalMetricValues(goal, data, index, today);
-  return (
-    <button type="button" onClick={onClick} className="mt-1.5 block w-full space-y-1 text-left">
-      {metrics.map((m) => {
-        const v = values.get(m.id) ?? null;
-        return (
-          <div key={m.id} className="flex items-center gap-2 text-[11.5px]">
-            <span className="w-[34%] min-w-0 shrink-0 truncate font-medium">{m.label}</span>
-            <div className="min-w-0 flex-1">
-              <ProgressBar value={metricProgress(m, v) ?? 0} color={goal.color} />
-            </div>
-            <span className="shrink-0 text-right tabular-nums">
-              <b style={{ color: goal.color }}>{v != null ? fmtNum(v) : "–"}</b>
-              <span className="text-muted">
-                {m.kind === "manual" ? " → " : " / "}
-                {withUnit(m.target, m.unit)}
-              </span>
-            </span>
-          </div>
-        );
-      })}
-    </button>
-  );
-}
-
 export default function GoalsPage() {
   const { data, index } = useData();
   const { openGoal } = useEditor();
@@ -270,7 +171,7 @@ export default function GoalsPage() {
   const overallPrev = average(pb.start, pb.end);
   // Finished goals sink to the bottom of the same list.
   const cards = data.goals
-    .map((g, n) => ({ g, n, s: computeStats(g, data.items, index, today) }))
+    .map((g, n) => ({ g, n }))
     .map((c) => ({ ...c, finished: isFinished(c.g) }))
     .sort((a, b) => Number(a.finished) - Number(b.finished) || a.n - b.n);
   const activeCount = cards.filter((c) => !c.finished).length;
@@ -364,7 +265,7 @@ export default function GoalsPage() {
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {cards.map((c) => (
-            <GoalCard key={c.g.id} goal={c.g} range={range} anchor={anchor} onReview={() => setReview(c.g)} onCheckin={() => setCheckin({ only: c.g.id })} />
+            <GoalCard key={c.g.id} goal={c.g} onReview={() => setReview(c.g)} onCheckin={() => setCheckin({ only: c.g.id })} />
           ))}
         </div>
         </>
@@ -374,8 +275,6 @@ export default function GoalsPage() {
         <GoalReview
           key={review.id}
           goal={data.goals.find((g) => g.id === review.id) ?? review}
-          initialRange={range}
-          initialAnchor={anchor}
           onClose={() => setReview(null)}
         />
       )}
