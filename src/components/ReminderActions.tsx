@@ -4,7 +4,7 @@ import { addSkip, readSkips } from "@/lib/skips";
 import { listTimeOf } from "@/lib/reminders";
 import { useCallback, useEffect, useState } from "react";
 import type { CompletionStatus, Item } from "@/lib/types";
-import { addDays, formatKoreanDate, relativeLabel, todayKey } from "@/lib/date";
+import { addDays, formatKoreanDate, todayKey } from "@/lib/date";
 import { checkInLabel, checkInToast, countOf, isPeriodTarget, nextOccurrence, quickPostponeTarget, targetOf } from "@/lib/recurrence";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
@@ -131,11 +131,6 @@ export function ReminderActions() {
       // A todo's 미루기 button: the next scheduled day, or tomorrow.
       const to = quickPostponeTarget(item, index, next.date);
       void postpone({ item, date: next.date, origin: next.origin }, to);
-      toast({
-        kind: "info",
-        title: item.recurrence === "none" ? `${relativeLabel(to)}로 미뤘어요` : "다음 일정으로 미뤘어요",
-        body: item.title,
-      });
       return;
     }
     setSheet({ itemId: next.itemId, date: next.date, origin: next.origin, fromCalendar: next.fromCalendar });
@@ -192,9 +187,6 @@ export function ReminderActions() {
           onPostpone={async (to) => {
             setSheet(null);
             await postpone({ item, date: sheet.date, origin: sheet.origin }, to);
-            const next = item.recurrence !== "none" && to === nextOccurrence(item, index, addDays(sheet.date, 1));
-            const verb = to < sheet.date ? "당겼어요" : "미뤘어요";
-            toast({ kind: "info", title: `${next ? "다음 일정으로" : `${relativeLabel(to)}로`} ${verb}`, body: item.title });
           }}
         />
       )}

@@ -80,7 +80,6 @@ export function ItemRow({
   async function toTomorrow() {
     const target = addDays(date > today && !item.no_date ? date : today, 1);
     await postpone({ item, ...occ }, target);
-    toast({ kind: "info", title: item.no_date ? `${relativeLabel(target)} 할 일로 옮겼어요` : `${relativeLabel(target)}로 미뤘어요`, body: item.title });
   }
 
   // Today tab: one quick action at the far right — todos 미루기 (→), habits 실패 (✕).
@@ -105,7 +104,6 @@ export function ItemRow({
     if (item.recurrence === "none") return toTomorrow();
     const to = quickPostponeTarget(item, index, date);
     await postpone({ item, ...occ }, to);
-    toast({ kind: "info", title: "다음 일정으로 미뤘어요", body: item.title });
   }
 
   return (

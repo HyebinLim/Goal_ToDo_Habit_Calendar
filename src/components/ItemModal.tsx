@@ -308,12 +308,10 @@ export function ItemModal({
     toast({ kind: "info", title: "삭제했어요" });
   }
 
-  async function handlePostpone(to: string, label?: string) {
+  async function handlePostpone(to: string) {
     if (!editing || !occurrence) return;
     onClose();
     await postpone({ item: editing, ...occurrence }, to);
-    const verb = to < occurrence.date ? "당겼어요" : "미뤘어요";
-    toast({ kind: "info", title: `${label === "다음 일정" ? "다음 일정으로" : `${label ?? relativeLabel(to)}로`} ${verb}`, body: editing.title });
   }
 
   // The recurrence's next scheduled date after this occurrence ("다음 일정").
@@ -878,7 +876,7 @@ export function ItemModal({
                 onClick={() =>
                   editing.recurrence === "none"
                     ? handlePostpone(tomorrowTarget)
-                    : nextTarget && handlePostpone(nextTarget, "다음 일정")
+                    : nextTarget && handlePostpone(nextTarget)
                 }
               >
                 다음 일정
