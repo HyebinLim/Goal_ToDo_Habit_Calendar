@@ -31,6 +31,8 @@ export interface ItemRowProps {
   nested?: boolean;
   /** Just the title (and streak, and the date when showDate): no second line of details. */
   minimal?: boolean;
+  /** Shorter row (할 일 탭): less padding above and below. */
+  dense?: boolean;
   /** Time shown first in a minimal row (start time or next reminder). */
   time?: string | null;
 }
@@ -49,6 +51,7 @@ export function ItemRow({
   overdue,
   nested,
   minimal,
+  dense,
   time,
 }: ItemRowProps) {
   const { data, goalsById, setDone, setStatus, setCount, checkIn, failDay, postpone, index } = useData();
@@ -110,7 +113,7 @@ export function ItemRow({
     <div
       className={cx(
         "group relative bg-surface px-3.5 ring-1 ring-line/70 transition hover:ring-line",
-        minimal ? "rounded-xl py-1.5" : "rounded-2xl py-3",
+        minimal ? "rounded-xl py-1.5" : dense ? "rounded-xl py-1.5" : "rounded-2xl py-3",
         nested && "ml-6",
       )}
     >

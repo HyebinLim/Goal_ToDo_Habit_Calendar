@@ -116,11 +116,12 @@ export default function TodosPage() {
           {sections.map((s) => (
             <section key={s.key}>
               <SectionHeader title={s.title} count={s.list.length} color={s.color} />
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 {nestUnderParents(s.list).map(({ entry: e, nested }) => (
                   <ItemRow
                     key={`${e.item.id}|${e.origin}`}
                     nested={nested}
+                    dense
                     item={e.item}
                     date={e.date}
                     origin={e.origin}
@@ -140,11 +141,11 @@ export default function TodosPage() {
         <Switch checked={showDone} onChange={setShowDone} label="완료한 할 일 보기" />
       </div>
       {showDone && (
-        <div className="mt-3 space-y-2">
+        <div className="mt-3 space-y-1.5">
           {done.length === 0 ? (
             <p className="px-1 text-xs text-muted">아직 완료한 할 일이 없어요.</p>
           ) : (
-            done.map((e) => <ItemRow key={e.item.id} item={e.item} date={e.date} done showDate />)
+            done.map((e) => <ItemRow key={e.item.id} item={e.item} date={e.date} done showDate dense />)
           )}
         </div>
       )}
