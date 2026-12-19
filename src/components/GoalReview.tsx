@@ -3,13 +3,14 @@
 import type { Goal } from "@/lib/types";
 import { diffDays, todayKey } from "@/lib/date";
 import { formatProgress } from "@/lib/recurrence";
-import { fmtNum, goalMetricValues, metricProgress, withUnit } from "@/lib/goalPlan";
+import { fmtNum, goalMetricValues, metricProgress, milestoneDone, openMilestones, withUnit } from "@/lib/goalPlan";
 import { BEHIND, goalOverall, goalPeriod } from "@/lib/goalStats";
 import { periodBounds } from "./HabitTracker";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { useSettings } from "./providers/SettingsProvider";
 import { KIND_COLOR, Modal, ProgressBar, btn, cx } from "./ui";
+import { IconCheck } from "./icons";
 
 export const pct = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
 
@@ -68,8 +69,49 @@ export function MetricRows({ goal, today, onClick }: { goal: Goal; today: string
   );
 }
 
+/** All of the goal's 중간 목표 by date: reached ones ticked, missed ones red, the next one bold. */
+export function MilestoneList({ goal, today, onClick }: { goal: Goal; today: string; onClick: () => void }) {
+  const { data, index } = useData();
+  const values = goalMetricValues(goal, data, index, today);
+  const list = [...(goal.milestones ?? [])].sort((a, b) => a.due.localeCompare(b.due));
+  const nextId = openMilestones(goal, values)[0]?.id;
+  return (
+    <ul className="space-y-0.5">
+      {list.map((ms) => {
+        const done = milestoneDone(goal, ms, values);
+        const late = !done && ms.due < today;
+        return (
+          <li key={ms.id}>
+            <button type="button" onClick={onClick} className="flex w-full items-center gap-2 py-1 text-left text-xs">
+              <span
+                className={cx("grid h-4 w-4 shrink-0 place-items-center rounded-full border-2", !done && "border-line")}
+                style={done ? { background: goal.color, borderColor: goal.color } : undefined}
+              >
+                {done && <IconCheck width={9} height={9} stroke="white" strokeWidth={3.5} />}
+              </span>
+              <span className="w-10 shrink-0 tabular-nums text-muted">
+                {Number(ms.due.slice(5, 7))}/{Number(ms.due.slice(8))}
+              </span>
+              <span
+                className={cx(
+                  "min-w-0 flex-1 truncate",
+                  done && "text-muted line-through",
+                  late && "text-red-500",
+                  ms.id === nextId && "font-semibold",
+                )}
+              >
+                {ms.title}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** Goal review: where the goal stands against its plan, its metrics, and this week item by item. */
-export function GoalReview({ goal, onClose }: { goal: Goal; onClose: () => void }) {
+export function GoalReview({ goal, onClose, onCheckin }: { goal: Goal; onClose: () => void; onCheckin?: () => void }) {
   const { data, index } = useData();
   const { openGoal, openItem } = useEditor();
   const { settings } = useSettings();
@@ -98,6 +140,11 @@ export function GoalReview({ goal, onClose }: { goal: Goal; onClose: () => void 
           >
             목표 편집
           </button>
+          {onCheckin && (
+            <button type="button" className={btn.outline} onClick={onCheckin}>
+              점검
+            </button>
+          )}
           <button type="button" className={cx(btn.primary, "ml-auto")} onClick={onClose}>
             닫기
           </button>
@@ -118,7 +165,14 @@ export function GoalReview({ goal, onClose }: { goal: Goal; onClose: () => void 
           </div>
         </div>
 
-        <MetricRows goal={goal} today={today} />
+        <MetricRows goal={goal} today={today} onClick={onCheckin} />
+
+        {(goal.milestones ?? []).length > 0 && (
+          <div>
+            <div className="mb-1 text-[13px] font-semibold text-muted">중간 목표</div>
+            <MilestoneList goal={goal} today={today} onClick={onCheckin ?? (() => {})} />
+          </div>
+        )}
 
         <div>
           <div className="mb-1.5 text-[13px] font-semibold text-muted">이번 주</div>

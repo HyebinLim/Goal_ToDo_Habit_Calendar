@@ -3,27 +3,25 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
-import { goalMetricValues, milestoneDone, openMilestones } from "@/lib/goalPlan";
 import type { Goal } from "@/lib/types";
 import { diffDays, todayKey } from "@/lib/date";
 import { goalOverall, goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
 import { QUOTES, quoteIndexFor } from "@/lib/quotes";
-import { Delta, GoalReview, MetricRows, Pace, ddayLabel, pct } from "@/components/GoalReview";
+import { Delta, GoalReview, Pace, ddayLabel, pct } from "@/components/GoalReview";
 import { useSettings } from "@/components/providers/SettingsProvider";
 import { periodBounds, type TrackRange } from "@/components/HabitTracker";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { EmptyState, PageHeader, ProgressBar, Segmented, btn, cx, CheckCircle } from "@/components/ui";
-import { IconCheck, IconChevronLeft, IconChevronRight, IconPlus } from "@/components/icons";
+import { IconChevronLeft, IconChevronRight, IconPlus } from "@/components/icons";
 
 /** A goal is finished when its circle is ticked (stored in the archived flag). */
 const isFinished = (goal: Goal) => goal.archived;
 
-function GoalCard({ goal, onReview, onCheckin }: { goal: Goal; onReview: () => void; onCheckin: () => void }) {
+/** A small tile: name, D-day, how far along and whether that is on plan. Tap for the review. */
+function GoalCard({ goal, onReview }: { goal: Goal; onReview: () => void }) {
   const { data, index, saveGoal } = useData();
   const today = todayKey();
-  const [showMs, setShowMs] = useState(false);
-  const nextMs = openMilestones(goal, goalMetricValues(goal, data, index, today))[0];
   const finished = isFinished(goal);
   const dday = goal.target_date ? diffDays(goal.target_date, today) : null;
   // Where the goal stands overall, against how far through its span it should be.
@@ -31,20 +29,33 @@ function GoalCard({ goal, onReview, onCheckin }: { goal: Goal; onReview: () => v
 
   return (
     <div
-      className={cx("overflow-hidden rounded-2xl border-l-4 bg-surface ring-1 ring-line/70", finished && "opacity-60")}
-      style={{ borderLeftColor: goal.color }}
+      className={cx("h-full overflow-hidden rounded-2xl border-t-4 bg-surface ring-1 ring-line/70", finished && "opacity-60")}
+      style={{ borderTopColor: goal.color }}
     >
-      <div className="px-3.5 py-3">
-        <div className="flex items-center gap-2">
-          <CheckCircle
-            checked={finished}
-            color={goal.color}
-            size={20}
-            label={`${goal.title} 목표 달성`}
-            onChange={(v) => void saveGoal({ ...goal, archived: v })}
-          />
-          <button type="button" onClick={onReview} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-            <h3 className={cx("truncate text-[15px] font-bold", finished && "text-muted line-through")}>{goal.title}</h3>
+      <div className="flex h-full flex-col px-3 pt-2.5 pb-3">
+        <div className="flex items-start gap-1.5">
+          <span className="mt-px">
+            <CheckCircle
+              checked={finished}
+              color={goal.color}
+              size={18}
+              label={`${goal.title} 목표 달성`}
+              onChange={(v) => void saveGoal({ ...goal, archived: v })}
+            />
+          </span>
+          <button
+            type="button"
+            onClick={onReview}
+            className={cx("line-clamp-2 min-w-0 flex-1 text-left text-[14px] leading-snug font-bold", finished && "text-muted line-through")}
+          >
+            {goal.title}
+          </button>
+        </div>
+        <button type="button" onClick={onReview} className="mt-auto block w-full pt-2 text-left">
+          <div className="flex items-end justify-between gap-1">
+            <span className="text-xl leading-none font-bold" style={{ color: goal.color }}>
+              {pct(overall.progress)}
+            </span>
             {dday !== null && (
               <span
                 className="shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-bold"
@@ -53,86 +64,14 @@ function GoalCard({ goal, onReview, onCheckin }: { goal: Goal; onReview: () => v
                 {ddayLabel(dday)}
               </span>
             )}
-          </button>
-          <span className="flex shrink-0 items-baseline gap-1.5">
-            <span className="text-base font-bold" style={{ color: goal.color }}>
-              {pct(overall.progress)}
-            </span>
-            {!finished && (
-              <span className="text-[11.5px] font-semibold">
-                <Pace pace={overall.pace} short />
-              </span>
-            )}
-          </span>
-        </div>
-        <div className="mt-2 flex items-center gap-2">
-          <div className="min-w-0 flex-1">
+          </div>
+          <div className="mt-2">
             <ProgressBar value={overall.progress ?? 0} color={goal.color} mark={finished ? null : overall.expected} />
           </div>
-          {(goal.milestones ?? []).length > 0 && (
-            <button
-              type="button"
-              aria-expanded={showMs}
-              onClick={() => setShowMs((v) => !v)}
-              className={cx(
-                "-my-1 inline-flex max-w-[55%] shrink-0 items-center gap-0.5 rounded-lg px-1.5 py-1 text-[11.5px] hover:bg-surface-2",
-                nextMs && nextMs.due < today ? "font-semibold text-red-500" : "text-muted",
-              )}
-            >
-              <span className="truncate">
-                {nextMs ? `${Number(nextMs.due.slice(5, 7))}/${Number(nextMs.due.slice(8))} ${nextMs.title}` : "중간 목표"}
-              </span>
-              <IconChevronRight width={14} height={14} className={cx("shrink-0 transition-transform", showMs && "rotate-90")} />
-            </button>
-          )}
-        </div>
-
-        <MetricRows goal={goal} today={today} onClick={onCheckin} />
-        {showMs && <MilestoneList goal={goal} today={today} onClick={onCheckin} />}
-
+          <div className="mt-1.5 h-4 text-[11.5px] font-semibold">{!finished && <Pace pace={overall.pace} />}</div>
+        </button>
       </div>
     </div>
-  );
-}
-
-/** All of the goal's 중간 목표 by date: reached ones ticked, missed ones red, the next one bold. */
-function MilestoneList({ goal, today, onClick }: { goal: Goal; today: string; onClick: () => void }) {
-  const { data, index } = useData();
-  const values = goalMetricValues(goal, data, index, today);
-  const list = [...(goal.milestones ?? [])].sort((a, b) => a.due.localeCompare(b.due));
-  const nextId = openMilestones(goal, values)[0]?.id;
-  return (
-    <ul className="mt-2 space-y-0.5 border-t border-line pt-1.5">
-      {list.map((ms) => {
-        const done = milestoneDone(goal, ms, values);
-        const late = !done && ms.due < today;
-        return (
-          <li key={ms.id}>
-            <button type="button" onClick={onClick} className="flex w-full items-center gap-2 py-1 text-left text-xs">
-              <span
-                className={cx("grid h-4 w-4 shrink-0 place-items-center rounded-full border-2", !done && "border-line")}
-                style={done ? { background: goal.color, borderColor: goal.color } : undefined}
-              >
-                {done && <IconCheck width={9} height={9} stroke="white" strokeWidth={3.5} />}
-              </span>
-              <span className="w-10 shrink-0 tabular-nums text-muted">
-                {Number(ms.due.slice(5, 7))}/{Number(ms.due.slice(8))}
-              </span>
-              <span
-                className={cx(
-                  "min-w-0 flex-1 truncate",
-                  done && "text-muted line-through",
-                  late && "text-red-500",
-                  ms.id === nextId && "font-semibold",
-                )}
-              >
-                {ms.title}
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 
@@ -264,7 +203,7 @@ export default function GoalsPage() {
             </span>
           </div>
         </div>
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-3 xl:grid-cols-4">
           {cards.map((c) => (
             <div
               key={c.g.id}
@@ -282,7 +221,7 @@ export default function GoalsPage() {
               onClickCapture={reorder.swallowClick}
               onContextMenu={(e) => e.preventDefault()}
             >
-              <GoalCard goal={c.g} onReview={() => setReview(c.g)} onCheckin={() => setCheckin({ only: c.g.id })} />
+              <GoalCard goal={c.g} onReview={() => setReview(c.g)} />
             </div>
           ))}
         </div>
@@ -294,6 +233,10 @@ export default function GoalsPage() {
           key={review.id}
           goal={data.goals.find((g) => g.id === review.id) ?? review}
           onClose={() => setReview(null)}
+          onCheckin={() => {
+            setReview(null);
+            setCheckin({ only: review.id });
+          }}
         />
       )}
     </div>
