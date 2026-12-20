@@ -370,51 +370,29 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
           {milestones.map((ms, n) => {
             const set = (patch: Partial<typeof ms>) => setMilestones((l) => l.map((x, i) => (i === n ? { ...x, ...patch } : x)));
             const unit = (metrics.find((mm) => mm.id === ms.metric_id) ?? (metrics.length === 1 ? metrics[0] : undefined))?.unit;
-            // One line: tick · name · date · (metric) · value · ✕ — the right part wraps under the name on a narrow screen.
             return (
-              <li key={ms.id} className="flex flex-wrap items-center gap-x-1.5 gap-y-1 py-1.5">
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={ms.done}
-                  aria-label={`${ms.title || "중간 목표"} 달성`}
-                  onClick={() => set({ done: !ms.done })}
-                  className={cx("grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md border-2", !ms.done && "border-line")}
-                  style={ms.done ? { background: form.color, borderColor: form.color } : undefined}
-                >
-                  {ms.done && <IconCheck width={11} height={11} stroke="white" strokeWidth={3} />}
-                </button>
-                <input
-                  className={cx(
-                    "min-w-[6rem] flex-[1_1_6rem] bg-transparent py-1 text-sm outline-none placeholder:text-muted/60",
-                    ms.done && "text-muted line-through",
-                  )}
-                  placeholder="예: 지원 10곳"
-                  value={ms.title}
-                  onChange={(e) => set({ title: e.target.value })}
-                />
-                {metrics.length > 1 && (
-                  <select
-                    aria-label="지표"
-                    className={cx(inputCls, "!w-auto max-w-[8rem] shrink-0 truncate px-1.5 py-1 text-[13px]", !ms.metric_id && "text-muted")}
-                    value={ms.metric_id ?? ""}
-                    onChange={(e) => set({ metric_id: e.target.value || null })}
+              <li key={ms.id} className="space-y-1 py-1.5">
+                {/* Line 1: tick · name · value · ✕   Line 2: metric · date */}
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={ms.done}
+                    aria-label={`${ms.title || "중간 목표"} 달성`}
+                    onClick={() => set({ done: !ms.done })}
+                    className={cx("grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md border-2", !ms.done && "border-line")}
+                    style={ms.done ? { background: form.color, borderColor: form.color } : undefined}
                   >
-                    <option value="">지표 없음</option>
-                    {metrics.map((mm) => (
-                      <option key={mm.id} value={mm.id}>
-                        {mm.label || "지표"}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <div className="ml-auto flex max-w-full min-w-0 items-center justify-end gap-1">
+                    {ms.done && <IconCheck width={11} height={11} stroke="white" strokeWidth={3} />}
+                  </button>
                   <input
-                    type="date"
-                    aria-label="기한"
-                    className={cx(inputCls, "!w-[8.25rem] min-w-[6.75rem] shrink px-1.5 py-1 text-[13px] tabular-nums")}
-                    value={ms.due}
-                    onChange={(e) => set({ due: e.target.value })}
+                    className={cx(
+                      "min-w-0 flex-1 bg-transparent py-1 text-sm outline-none placeholder:text-muted/60",
+                      ms.done && "text-muted line-through",
+                    )}
+                    placeholder="예: 지원 10곳"
+                    value={ms.title}
+                    onChange={(e) => set({ title: e.target.value })}
                   />
                   {metrics.length > 0 && (
                     <>
@@ -422,7 +400,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                         inputMode="decimal"
                         aria-label="지표 값"
                         disabled={metrics.length > 1 && !ms.metric_id}
-                        className={cx(inputCls, "!w-[3.5rem] shrink-0 px-1.5 py-1 text-right text-[13px] tabular-nums disabled:opacity-40")}
+                        className={cx(inputCls, "!w-[3.75rem] shrink-0 px-1.5 py-1 text-right text-[13px] tabular-nums disabled:opacity-40")}
                         placeholder="값"
                         value={ms.value}
                         onChange={(e) => set({ value: groupDigits(e.target.value) })}
@@ -438,6 +416,30 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                   >
                     <IconX width={14} height={14} />
                   </button>
+                </div>
+                <div className="flex items-center gap-1.5 pl-6">
+                  {metrics.length > 1 && (
+                    <select
+                      aria-label="지표"
+                      className={cx(inputCls, "min-w-0 flex-1 truncate px-1.5 py-1 text-[13px]", !ms.metric_id && "text-muted")}
+                      value={ms.metric_id ?? ""}
+                      onChange={(e) => set({ metric_id: e.target.value || null })}
+                    >
+                      <option value="">지표 없음</option>
+                      {metrics.map((mm) => (
+                        <option key={mm.id} value={mm.id}>
+                          {mm.label || "지표"}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <input
+                    type="date"
+                    aria-label="기한"
+                    className={cx(inputCls, "min-w-0 flex-1 px-1.5 py-1 text-[13px] tabular-nums")}
+                    value={ms.due}
+                    onChange={(e) => set({ due: e.target.value })}
+                  />
                 </div>
               </li>
             );
