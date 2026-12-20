@@ -318,12 +318,17 @@ export function occurrencesOn(data: AppData, idx: DataIndex, date: string): Occu
       out.push({ item: itemOn(item, date), date, origin: date, done: idx.done.has(`${item.id}|${date}`), failed: idx.failed.has(`${item.id}|${date}`), count: 0 });
     }
   }
-  for (const o of idx.movedTo.get(date) ?? []) {
+  // Several occurrences moved onto one day show as one: the day's own (kept here with its own
+  // time) first, then any with its own time, then the rest.
+  const rank = (o: Override) => (o.from_date === date ? 0 : o.start_time ? 1 : 2);
+  const moved = [...(idx.movedTo.get(date) ?? [])].sort((a, b) => rank(a) - rank(b));
+  for (const o of moved) {
     const base = idx.itemsById.get(o.item_id);
     // Moved onto a day it already occurs (e.g. "다음 일정"): the two merge into one.
     if (!base || out.some((x) => x.item.id === base.id)) continue;
-    // An occurrence with its own time shows (and rings) at that time; editing still opens the series.
-    const item = o.start_time ? { ...base, start_time: o.start_time, end_time: o.end_time ?? null } : itemOn(base, o.from_date);
+    // An occurrence with its own time shows (and rings) at that time; otherwise at the time the
+    // series has on the day it now falls on. Editing still opens the series.
+    const item = o.start_time ? { ...base, start_time: o.start_time, end_time: o.end_time ?? null } : itemOn(base, date);
     out.push({ item, date, origin: o.from_date, done: idx.done.has(`${item.id}|${date}`), failed: idx.failed.has(`${item.id}|${date}`), count: 0 });
   }
   for (const o of out) o.count = countOf(idx, o.item, o.date);

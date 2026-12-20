@@ -228,7 +228,7 @@ export function buildIcs(
     const dropped = new Set<string>();
     for (const [day, list] of byDay) {
       const ownStays = ruleOccurs(item, day) && !movedAway.has(day);
-      const keeper = ownStays ? list.find((o) => o.from_date === day) : list[0];
+      const keeper = ownStays ? list.find((o) => o.from_date === day) : (list.find((o) => o.start_time) ?? list[0]);
       for (const o of list) if (o !== keeper) dropped.add(o.from_date);
     }
     const merged = (o: { from_date: string }) => dropped.has(o.from_date);
@@ -262,7 +262,7 @@ export function buildIcs(
       // This occurrence's own time, if it was moved to another hour.
       const os = timeToMinutes(o.start_time ?? null);
       const own =
-        os === null ? spanOf(o.from_date) : { start: os, end: timeToMinutes(o.end_time ?? null) ?? Math.min(os + 30, 24 * 60 - 1) };
+        os === null ? spanOf(o.to_date) : { start: os, end: timeToMinutes(o.end_time ?? null) ?? Math.min(os + 30, 24 * 60 - 1) };
       event([
         when(o.from_date, "RECURRENCE-ID"),
         when(o.to_date, "DTSTART", own),

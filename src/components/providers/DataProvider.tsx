@@ -450,6 +450,36 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         await saveItem({ ...item, date: toDate, no_date: false, ...(times ?? {}) });
         return;
       }
+      // Bringing occurrences that were moved onto this day back to where one of them came from
+      // (e.g. 다음 일정, then 오늘로): they all go back, and this day's own occurrence stays put.
+      const visitors = dataRef.current.overrides.filter(
+        (x) => x.item_id === item.id && x.to_date === occ.date && x.from_date !== occ.date,
+      );
+      if (toDate !== occ.date && visitors.some((v) => v.from_date === toDate)) {
+        const back = visitors.flatMap((v) => {
+          if (v.from_date !== toDate) return [{ ...v, to_date: toDate }];
+          // Back home: no override left, unless it keeps a time of its own.
+          const own = times ?? (v.start_time ? { start_time: v.start_time, end_time: v.end_time ?? null } : null);
+          const usual = timesOn(item, toDate);
+          return own && !(own.start_time === usual.start_time && (own.end_time ?? null) === (usual.end_time ?? null))
+            ? [{ item_id: item.id, from_date: toDate, to_date: toDate, ...own }]
+            : [];
+        });
+        await run(
+          (d) => ({
+            ...d,
+            overrides: [
+              ...d.overrides.filter((x) => !(x.item_id === item.id && visitors.some((v) => v.from_date === x.from_date))),
+              ...back,
+            ],
+          }),
+          async (r) => {
+            for (const v of visitors) if (!back.some((b) => b.from_date === v.from_date)) await r.deleteOverride(item.id, v.from_date);
+            for (const b of back) await r.upsertOverride(b);
+          },
+        );
+        return;
+      }
       // Keep this occurrence's own time when only its date changes; drop it when it matches the series.
       const had = dataRef.current.overrides.find((o) => o.item_id === item.id && o.from_date === origin);
       let own = times ?? (had?.start_time ? { start_time: had.start_time, end_time: had.end_time ?? null } : null);
