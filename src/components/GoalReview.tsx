@@ -4,7 +4,7 @@ import type { Goal } from "@/lib/types";
 import { diffDays, todayKey } from "@/lib/date";
 import { formatProgress } from "@/lib/recurrence";
 import { fmtNum, goalMetricValues, metricProgress, milestoneDone, milestoneName, openMilestones, withUnit } from "@/lib/goalPlan";
-import { BEHIND, goalOverall, goalPeriod } from "@/lib/goalStats";
+import { BEHIND, goalOverall, goalPlan } from "@/lib/goalStats";
 import { periodBounds } from "./HabitTracker";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
@@ -118,7 +118,7 @@ export function GoalReview({ goal, onClose, onCheckin }: { goal: Goal; onClose: 
   const today = todayKey();
   const overall = goalOverall(goal, data, index, today);
   const wb = periodBounds("week", today, settings.weekStart);
-  const week = [...goalPeriod(goal.id, data.items, index, wb.start, wb.end, today).items].sort(
+  const week = goalPlan(goal.id, data.items, index, wb.start, wb.end, today).sort(
     (a, b) => a.rate - b.rate || a.item.title.localeCompare(b.item.title, "ko"),
   );
   const dday = goal.target_date ? diffDays(goal.target_date, today) : null;

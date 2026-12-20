@@ -81,6 +81,33 @@ export function itemsPeriod(items: Item[], index: DataIndex, start: string, end:
   return { start, end, done, scheduled, rate: scheduled ? done / scheduled : null, items: out, amounts };
 }
 
+/**
+ * The goal's plan for a whole period (e.g. this week), future days included:
+ * what is scheduled in [start, end] and how much of it is done so far.
+ */
+export function goalPlan(goalId: string, items: Item[], index: DataIndex, start: string, end: string, today: string): ItemPeriod[] {
+  const out: ItemPeriod[] = [];
+  for (const i of items) {
+    if (!i.goal_ids.includes(goalId)) continue;
+    let d = 0;
+    let s = 0;
+    if (i.recurrence === "none") {
+      if (i.date < start || i.date > end) continue;
+      const isDone = index.done.has(`${i.id}|${i.date}`);
+      if (i.no_date && !isDone) continue;
+      s = 1;
+      d = isDone ? 1 : 0;
+    } else {
+      const st = periodStats(i, index, start, end, today);
+      d = st.done;
+      s = st.scheduled;
+    }
+    if (s === 0) continue;
+    out.push({ item: i, done: d, scheduled: s, rate: d / s });
+  }
+  return out;
+}
+
 /** The period before / after the one containing `anchor`. */
 export function shiftPeriod(range: TrackRange, anchor: string, weekStart: 0 | 1, step: -1 | 1): string {
   const { start, end } = periodBounds(range, anchor, weekStart);
