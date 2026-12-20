@@ -510,6 +510,72 @@ function TimeGrid({
     window.addEventListener("pointercancel", onCancel);
   }
 
+  /* The bar at a block's bottom: drag it up or down to change when the block ends. */
+  function startBlockResize(e: React.PointerEvent, p: Placed, day: string) {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const key = `${p.occ.item.id}|${p.occ.origin}`;
+    const y0 = e.clientY;
+    const box0 = scrollRef.current?.scrollTop ?? 0;
+    let lastY = y0;
+    let moved = false;
+    let ended = false;
+    let end = p.end;
+    const place = () => {
+      const dy = lastY - y0 + ((scrollRef.current?.scrollTop ?? 0) - box0);
+      end = Math.max(p.start + SNAP, Math.min(24 * 60, snap(p.end + (dy / HOUR) * 60)));
+      setDrag({ key, day, start: p.start, end });
+    };
+    let raf = 0;
+    const autoScroll = () => {
+      raf = 0;
+      const box = scrollRef.current;
+      if (ended || !moved || !box) return;
+      const r = box.getBoundingClientRect();
+      const bottom = r.bottom - lastY;
+      const top = lastY - r.top;
+      const v = bottom < EDGE_PX ? Math.ceil((EDGE_PX - bottom) / 4) : top < EDGE_PX ? -Math.ceil((EDGE_PX - top) / 4) : 0;
+      if (!v) return;
+      const before = box.scrollTop;
+      box.scrollTop += v;
+      if (box.scrollTop !== before) place();
+      raf = requestAnimationFrame(autoScroll);
+    };
+    const noScroll = (ev: TouchEvent) => ev.preventDefault();
+    window.addEventListener("touchmove", noScroll, { passive: false });
+    const onMove = (ev: PointerEvent) => {
+      if (ended) return;
+      lastY = ev.clientY;
+      // A few px of slack so a tap on the bar doesn't change anything.
+      if (!moved && Math.abs(lastY - y0) < 6) return;
+      moved = true;
+      place();
+      if (!raf) raf = requestAnimationFrame(autoScroll);
+    };
+    const finish = (commit: boolean) => {
+      if (ended) return;
+      ended = true;
+      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("touchmove", noScroll);
+      setDrag(null);
+      if (!commit) return;
+      // A tap on the bar acts like a tap on the block.
+      if (!moved) openReminderSheet({ itemId: p.occ.item.id, date: p.occ.date, origin: p.occ.origin, fromCalendar: true });
+      else if (end !== p.end) void moveBlock(p, { day, start: p.start, end });
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+  }
+
   async function moveBlock(p: Placed, to: { day: string; start: number; end: number }) {
     const item = p.occ.item; // this occurrence (its own time, if it has one)
     const s = toReal(to.day, to.start);
@@ -518,7 +584,9 @@ function TimeGrid({
       start_time: minutesToTime(s.min),
       end_time: minutesToTime(e.date === s.date ? Math.min(e.min, 24 * 60 - 1) : 24 * 60 - 1),
     };
-    const timeChanged = times.start_time !== item.start_time?.slice(0, 5);
+    const timeChanged =
+      times.start_time !== item.start_time?.slice(0, 5) ||
+      (item.end_time ? times.end_time !== item.end_time.slice(0, 5) : to.end - to.start !== p.end - p.start);
     if (item.recurrence === "none") {
       if (timeChanged || s.date !== p.occ.date) await saveItem({ ...item, ...times, date: s.date });
       return;
@@ -669,6 +737,18 @@ function TimeGrid({
                           </div>
                         )}
                       </div>
+                    </div>
+                    {/* Bottom bar: drag to make the block longer or shorter. */}
+                    <div
+                      aria-label="끝 시간 조절"
+                      className={cx(
+                        "absolute inset-x-0 bottom-0 flex cursor-ns-resize touch-none items-end justify-center pb-[2px]",
+                        compact ? "h-1.5" : "h-2.5",
+                      )}
+                      onPointerDown={(e) => startBlockResize(e, p, day)}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {!compact && <span className={cx("h-[3px] w-5 rounded-full", faded ? "bg-fg/25" : "bg-white/70")} />}
                     </div>
                   </div>
                 );
