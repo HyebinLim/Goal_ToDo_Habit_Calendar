@@ -3,7 +3,7 @@
 import type { Goal } from "@/lib/types";
 import { diffDays, todayKey } from "@/lib/date";
 import { formatProgress } from "@/lib/recurrence";
-import { fmtNum, goalMetricValues, metricProgress, milestoneDone, openMilestones, withUnit } from "@/lib/goalPlan";
+import { fmtNum, goalMetricValues, metricProgress, milestoneDone, milestoneName, openMilestones, withUnit } from "@/lib/goalPlan";
 import { BEHIND, goalOverall, goalPeriod } from "@/lib/goalStats";
 import { periodBounds } from "./HabitTracker";
 import { useData } from "./providers/DataProvider";
@@ -100,7 +100,7 @@ export function MilestoneList({ goal, today, onClick }: { goal: Goal; today: str
                   ms.id === nextId && "font-semibold",
                 )}
               >
-                {ms.title}
+                {milestoneName(goal, ms)}
               </span>
             </button>
           </li>

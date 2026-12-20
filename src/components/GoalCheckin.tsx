@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { AppData, Goal } from "@/lib/types";
 import type { DataIndex } from "@/lib/recurrence";
 import { formatKoreanDate, todayKey } from "@/lib/date";
-import { goalMetricValues, groupDigits, milestoneDone, openMilestones, parseNum, withUnit } from "@/lib/goalPlan";
+import { goalMetricValues, groupDigits, milestoneDone, milestoneName, openMilestones, parseNum, withUnit } from "@/lib/goalPlan";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
 import { GoalDot, Modal, btn, cx, inputCls } from "./ui";
@@ -138,7 +138,7 @@ export function GoalCheckin({ only, onClose }: { only?: string; onClose: () => v
                       >
                         {on && <IconCheck width={12} height={12} stroke="white" strokeWidth={3} />}
                       </span>
-                      <span className={cx("min-w-0 flex-1 truncate", on && "text-muted line-through")}>{ms.title}</span>
+                      <span className={cx("min-w-0 flex-1 truncate", on && "text-muted line-through")}>{milestoneName(g, ms)}</span>
                       <span className={cx("shrink-0 text-[11px]", ms.due < today ? "font-semibold text-red-500" : "text-muted")}>
                         {formatKoreanDate(ms.due, false)}
                       </span>

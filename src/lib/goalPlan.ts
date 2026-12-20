@@ -111,6 +111,13 @@ function milestoneMetric(goal: Goal, ms: Milestone): GoalMetric | undefined {
   return list.find((m) => m.id === ms.metric_id) ?? (list.length === 1 ? list[0] : undefined);
 }
 
+/** What a 중간 목표 is called: its metric and value ("Blog 4편"), or the words it was written as. */
+export function milestoneName(goal: Goal, ms: Milestone): string {
+  const m = milestoneMetric(goal, ms);
+  if (m && ms.value != null) return `${m.label} ${withUnit(ms.value, m.unit)}`;
+  return ms.title || "중간 목표";
+}
+
 /** Reached by its own tick, or by its metric passing its value. */
 export function milestoneDone(goal: Goal, ms: Milestone, values: MetricValues): boolean {
   if (ms.done) return true;
@@ -146,7 +153,7 @@ export function checkinQuestions(data: AppData, idx: DataIndex, date: string): s
     const open = openMilestones(g, values).filter(
       (ms) => ms.due === date || (monthEnd && ms.due.slice(0, 7) === date.slice(0, 7) && ms.due <= date),
     );
-    for (const ms of open) out.push(`${g.title} · ${ms.title} 달성하셨나요?`);
+    for (const ms of open) out.push(`${g.title} · ${milestoneName(g, ms)} 달성하셨나요?`);
     if (!monthEnd || open.length) continue;
     for (const m of g.metrics ?? []) {
       if (m.kind !== "manual") continue;
@@ -158,8 +165,8 @@ export function checkinQuestions(data: AppData, idx: DataIndex, date: string): s
   return out;
 }
 
-export function milestoneLabel(ms: Milestone): string {
-  return `${ms.title} · ${formatKoreanDate(ms.due, false)}`;
+export function milestoneLabel(goal: Goal, ms: Milestone): string {
+  return `${milestoneName(goal, ms)} · ${formatKoreanDate(ms.due, false)}`;
 }
 
 /** A number as typed, with thousands commas put in (50000 → 50,000; keeps "18." while typing). */

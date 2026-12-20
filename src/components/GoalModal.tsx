@@ -34,8 +34,13 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
       current: m.current != null ? groupDigits(String(m.current)) : "",
     })),
   );
-  const [milestones, setMilestones] = useState<(Omit<Milestone, "value"> & { value: string })[]>(
-    (form.milestones ?? []).map((ms) => ({ ...ms, value: ms.value != null ? groupDigits(String(ms.value)) : "" })),
+  // A 중간 목표 is a metric reaching a value by a date, or (직접 적기) a few words by a date.
+  const [milestones, setMilestones] = useState<(Omit<Milestone, "value"> & { value: string; text: boolean })[]>(() =>
+    (form.milestones ?? []).map((ms) => {
+      const only = (form.metrics ?? []).length === 1 ? form.metrics![0].id : null;
+      const metric_id = ms.metric_id ?? (ms.value != null ? only : null);
+      return { ...ms, metric_id, text: !metric_id, value: ms.value != null ? groupDigits(String(ms.value)) : "" };
+    }),
   );
   const initialIds = useMemo(
     () => (goal ? data.items.filter((i) => i.goal_ids.includes(goal.id)).map((i) => i.id) : []),
@@ -47,8 +52,14 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initialIds));
   const [open, setOpen] = useState({ metrics: false, milestones: false, items: false });
   const toggle = (k: keyof typeof open) => setOpen((o) => ({ ...o, [k]: !o[k] }));
+  const draftMetric = (ms: (typeof milestones)[number]) => (ms.text ? undefined : metrics.find((m) => m.id === ms.metric_id));
+  const draftName = (ms: (typeof milestones)[number]) => {
+    const m = draftMetric(ms);
+    return m ? `${m.label} ${ms.value}${m.unit}` : ms.title.trim();
+  };
+  const draftReady = (ms: (typeof milestones)[number]) => (ms.text ? Boolean(ms.title.trim()) : Boolean(draftMetric(ms)) && parseNum(ms.value) !== null);
   const nextMilestone = milestones
-    .filter((ms) => !ms.done && ms.title.trim())
+    .filter((ms) => !ms.done && draftReady(ms))
     .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"))[0];
 
   const num = parseNum;
@@ -86,8 +97,12 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
       target_date: hasTarget ? form.target_date : null,
       metrics: builtMetrics(),
       milestones: milestones
-        .filter((ms) => ms.title.trim() && ms.due)
-        .map((ms) => ({ ...ms, title: ms.title.trim(), value: num(ms.value), metric_id: ms.metric_id ?? null }))
+        .filter((ms) => ms.due && draftReady(ms))
+        .map(({ text, ...ms }) =>
+          text
+            ? { ...ms, title: ms.title.trim(), value: null, metric_id: null }
+            : { ...ms, title: draftName({ ...ms, text }), value: num(ms.value), metric_id: ms.metric_id ?? null },
+        )
         .sort((a, b) => a.due.localeCompare(b.due)),
     };
     onClose();
@@ -352,14 +367,17 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
               onClick={() => toggle("milestones")}
               title="중간 목표"
               count={milestones.length}
-              summary={nextMilestone ? `다음: ${nextMilestone.due ? `${Number(nextMilestone.due.slice(5, 7))}/${Number(nextMilestone.due.slice(8))} ` : ""}${nextMilestone.title}` : ""}
+              summary={nextMilestone ? `다음: ${nextMilestone.due ? `${Number(nextMilestone.due.slice(5, 7))}/${Number(nextMilestone.due.slice(8))} ` : ""}${draftName(nextMilestone)}` : ""}
             />
             <button
               type="button"
               className={cx(btn.ghost, "shrink-0 px-2 py-1 text-xs")}
               onClick={() => {
                 setOpen((o) => ({ ...o, milestones: true }));
-                setMilestones((l) => [...l, { id: crypto.randomUUID(), title: "", due: "", value: "", done: false }]);
+                setMilestones((l) => [
+                  ...l,
+                  { id: crypto.randomUUID(), title: "", due: "", value: "", done: false, metric_id: metrics[0]?.id ?? null, text: metrics.length === 0 },
+                ]);
               }}
             >
               <IconPlus width={14} height={14} /> 추가
@@ -369,43 +387,62 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
           <ul className="divide-y divide-line rounded-xl bg-surface px-2">
           {milestones.map((ms, n) => {
             const set = (patch: Partial<typeof ms>) => setMilestones((l) => l.map((x, i) => (i === n ? { ...x, ...patch } : x)));
-            const unit = (metrics.find((mm) => mm.id === ms.metric_id) ?? (metrics.length === 1 ? metrics[0] : undefined))?.unit;
             return (
               <li key={ms.id} className="space-y-1 py-1.5">
-                {/* Line 1: tick · name · value · ✕   Line 2: metric · date */}
+                {/* Line 1: tick · metric · value (or 직접 적기 · words) · ✕   Line 2: date */}
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     role="checkbox"
                     aria-checked={ms.done}
-                    aria-label={`${ms.title || "중간 목표"} 달성`}
+                    aria-label={`${draftName(ms) || "중간 목표"} 달성`}
                     onClick={() => set({ done: !ms.done })}
                     className={cx("grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md border-2", !ms.done && "border-line")}
                     style={ms.done ? { background: form.color, borderColor: form.color } : undefined}
                   >
                     {ms.done && <IconCheck width={11} height={11} stroke="white" strokeWidth={3} />}
                   </button>
-                  <input
-                    className={cx(
-                      "min-w-0 flex-1 bg-transparent py-1 text-sm outline-none placeholder:text-muted/60",
-                      ms.done && "text-muted line-through",
-                    )}
-                    placeholder="예: 지원 10곳"
-                    value={ms.title}
-                    onChange={(e) => set({ title: e.target.value })}
-                  />
                   {metrics.length > 0 && (
+                    <select
+                      aria-label="지표"
+                      className={cx(
+                        inputCls,
+                        "truncate px-1.5 py-1 text-[13px]",
+                        ms.text ? "!w-auto shrink-0 text-muted" : "min-w-0 flex-1",
+                        ms.done && "line-through",
+                      )}
+                      value={ms.text ? "__text" : (ms.metric_id ?? "")}
+                      onChange={(e) =>
+                        e.target.value === "__text" ? set({ text: true }) : set({ text: false, metric_id: e.target.value })
+                      }
+                    >
+                      {metrics.map((mm) => (
+                        <option key={mm.id} value={mm.id}>
+                          {mm.label || "지표"}
+                        </option>
+                      ))}
+                      <option value="__text">직접 적기</option>
+                    </select>
+                  )}
+                  {ms.text ? (
+                    <input
+                      aria-label="중간 목표"
+                      className={cx(inputCls, "min-w-0 flex-1 px-2 py-1 text-[13px]", ms.done && "text-muted line-through")}
+                      placeholder="예: 모임 기획 확정"
+                      value={ms.title}
+                      onChange={(e) => set({ title: e.target.value })}
+                    />
+                  ) : (
                     <>
                       <input
                         inputMode="decimal"
                         aria-label="지표 값"
-                        disabled={metrics.length > 1 && !ms.metric_id}
-                        className={cx(inputCls, "!w-[3.75rem] shrink-0 px-1.5 py-1 text-right text-[13px] tabular-nums disabled:opacity-40")}
+                        className={cx(inputCls, "!w-[4.5rem] shrink-0 px-1.5 py-1 text-right text-[13px] tabular-nums")}
                         placeholder="값"
                         value={ms.value}
                         onChange={(e) => set({ value: groupDigits(e.target.value) })}
                       />
-                      {unit && <span className="shrink-0 text-xs text-muted">{unit}</span>}
+                      {draftMetric(ms)?.unit && <span className="shrink-0 text-xs text-muted">{draftMetric(ms)?.unit}</span>}
                     </>
                   )}
                   <button
@@ -417,26 +454,11 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                     <IconX width={14} height={14} />
                   </button>
                 </div>
-                <div className="flex items-center gap-1.5 pl-6">
-                  {metrics.length > 1 && (
-                    <select
-                      aria-label="지표"
-                      className={cx(inputCls, "min-w-0 flex-1 truncate px-1.5 py-1 text-[13px]", !ms.metric_id && "text-muted")}
-                      value={ms.metric_id ?? ""}
-                      onChange={(e) => set({ metric_id: e.target.value || null })}
-                    >
-                      <option value="">지표 없음</option>
-                      {metrics.map((mm) => (
-                        <option key={mm.id} value={mm.id}>
-                          {mm.label || "지표"}
-                        </option>
-                      ))}
-                    </select>
-                  )}
+                <div className="pl-6">
                   <input
                     type="date"
                     aria-label="기한"
-                    className={cx(inputCls, "min-w-0 flex-1 px-1.5 py-1 text-[13px] tabular-nums")}
+                    className={cx(inputCls, "px-1.5 py-1 text-[13px] tabular-nums")}
                     value={ms.due}
                     onChange={(e) => set({ due: e.target.value })}
                   />
