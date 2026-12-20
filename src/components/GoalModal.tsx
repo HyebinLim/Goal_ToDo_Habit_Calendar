@@ -365,88 +365,85 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
               <IconPlus width={14} height={14} /> 추가
             </button>
           </div>
-          {open.milestones && milestones.map((ms, n) => {
+          {open.milestones && milestones.length > 0 && (
+          <ul className="divide-y divide-line rounded-xl bg-surface px-2">
+          {milestones.map((ms, n) => {
             const set = (patch: Partial<typeof ms>) => setMilestones((l) => l.map((x, i) => (i === n ? { ...x, ...patch } : x)));
+            const unit = (metrics.find((mm) => mm.id === ms.metric_id) ?? (metrics.length === 1 ? metrics[0] : undefined))?.unit;
+            // One line: tick · name · date · (metric) · value · ✕ — the right part wraps under the name on a narrow screen.
             return (
-              <div key={ms.id} className="space-y-1.5 rounded-xl bg-surface p-2">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={ms.done}
-                    aria-label={`${ms.title || "중간 목표"} 달성`}
-                    onClick={() => set({ done: !ms.done })}
-                    className={cx("grid h-5 w-5 shrink-0 place-items-center rounded-md border-2", !ms.done && "border-line")}
-                    style={ms.done ? { background: form.color, borderColor: form.color } : undefined}
-                  >
-                    {ms.done && <IconCheck width={12} height={12} stroke="white" strokeWidth={3} />}
-                  </button>
-                  <input
-                    className={cx(
-                      "min-w-0 flex-1 bg-transparent py-1 text-sm outline-none placeholder:text-muted/60",
-                      ms.done && "text-muted line-through",
-                    )}
-                    placeholder="예: 지원 10곳"
-                    value={ms.title}
-                    onChange={(e) => set({ title: e.target.value })}
-                  />
-                  <button
-                    type="button"
-                    aria-label="중간 목표 삭제"
-                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2"
-                    onClick={() => setMilestones((l) => l.filter((_, i) => i !== n))}
-                  >
-                    <IconX width={14} height={14} />
-                  </button>
-                </div>
-                <div className="pl-7">
+              <li key={ms.id} className="flex flex-wrap items-center gap-x-1.5 gap-y-1 py-1.5">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={ms.done}
+                  aria-label={`${ms.title || "중간 목표"} 달성`}
+                  onClick={() => set({ done: !ms.done })}
+                  className={cx("grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md border-2", !ms.done && "border-line")}
+                  style={ms.done ? { background: form.color, borderColor: form.color } : undefined}
+                >
+                  {ms.done && <IconCheck width={11} height={11} stroke="white" strokeWidth={3} />}
+                </button>
+                <input
+                  className={cx(
+                    "min-w-[6rem] flex-[1_1_6rem] bg-transparent py-1 text-sm outline-none placeholder:text-muted/60",
+                    ms.done && "text-muted line-through",
+                  )}
+                  placeholder="예: 지원 10곳"
+                  value={ms.title}
+                  onChange={(e) => set({ title: e.target.value })}
+                />
+                <div className="ml-auto flex max-w-full min-w-0 items-center justify-end gap-1">
                   <input
                     type="date"
                     aria-label="기한"
-                    className={cx(inputCls, "py-1 text-sm")}
+                    className={cx(inputCls, "!w-[8.25rem] min-w-[6.75rem] shrink px-1.5 py-1 text-[13px] tabular-nums")}
                     value={ms.due}
                     onChange={(e) => set({ due: e.target.value })}
                   />
-                </div>
-                {metrics.length > 0 && (
-                <div className="flex items-center gap-2 pl-7">
                   {metrics.length > 1 && (
-                    <div className="min-w-0 flex-1">
                     <select
                       aria-label="지표"
-                      className={cx(inputCls, "px-2 py-1 text-sm")}
+                      className={cx(inputCls, "!w-[4rem] shrink-0 truncate px-1 py-1 text-[13px]")}
                       value={ms.metric_id ?? ""}
                       onChange={(e) => set({ metric_id: e.target.value || null })}
                     >
-                      <option value="">지표 없음</option>
+                      <option value="">지표</option>
                       {metrics.map((mm) => (
                         <option key={mm.id} value={mm.id}>
                           {mm.label || "지표"}
                         </option>
                       ))}
                     </select>
-                    </div>
                   )}
-                  {(metrics.length === 1 || ms.metric_id) && (
-                    <div className={cx("flex shrink-0 items-center gap-1", metrics.length === 1 ? "flex-1" : "w-24")}>
+                  {metrics.length > 0 && (
+                    <>
                       <input
                         inputMode="decimal"
                         aria-label="지표 값"
-                        className={cx(inputCls, "py-1 text-right text-sm tabular-nums")}
+                        disabled={metrics.length > 1 && !ms.metric_id}
+                        className={cx(inputCls, "!w-[3.5rem] shrink-0 px-1.5 py-1 text-right text-[13px] tabular-nums disabled:opacity-40")}
                         placeholder="값"
                         value={ms.value}
                         onChange={(e) => set({ value: groupDigits(e.target.value) })}
                       />
-                      <span className="shrink-0 text-xs text-muted">
-                        {(metrics.find((mm) => mm.id === ms.metric_id) ?? metrics[0])?.unit}
-                      </span>
-                    </div>
+                      {unit && metrics.length === 1 && <span className="shrink-0 text-xs text-muted">{unit}</span>}
+                    </>
                   )}
+                  <button
+                    type="button"
+                    aria-label="중간 목표 삭제"
+                    className="grid h-7 w-6 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2"
+                    onClick={() => setMilestones((l) => l.filter((_, i) => i !== n))}
+                  >
+                    <IconX width={14} height={14} />
+                  </button>
                 </div>
-                )}
-              </div>
+              </li>
             );
           })}
+          </ul>
+          )}
         </div>
 
         <ItemPicker
