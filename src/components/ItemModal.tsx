@@ -87,6 +87,8 @@ function monthModes(date: string): MonthMode[] {
 }
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 export function ItemModal({
   request,
   onClose,
@@ -246,6 +248,10 @@ export function ItemModal({
         today > editing.date ? [...kept, { until: today, start_time: editing.start_time, end_time: editing.end_time }] : kept;
     }
     await persist(item);
+    // 날짜 선택 open with another day picked: 저장 also moves this occurrence there.
+    if (editing && occurrence && pickDateOn && DATE_RE.test(customDate) && customDate !== occurrence.date) {
+      await postpone({ item, ...occurrence }, customDate);
+    }
     toast({ kind: "info", title: editing ? "수정했어요" : "추가했어요", body: item.title });
   }
 
@@ -894,23 +900,13 @@ export function ItemModal({
               <p className="text-xs text-muted">다음 일정: {formatKoreanDate(nextTarget)}</p>
             )}
             {pickDateOn && (
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="date"
-                  aria-label="옮길 날짜"
-                  className={cx(inputCls, "py-1.5")}
-                  value={customDate}
-                  onChange={(e) => setCustomDate(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className={cx(btn.primary, "whitespace-nowrap")}
-                  disabled={!customDate || customDate === occurrence.date}
-                  onClick={() => handlePostpone(customDate)}
-                >
-                  이동
-                </button>
-              </div>
+              <input
+                type="date"
+                aria-label="옮길 날짜"
+                className={cx(inputCls, "py-1.5")}
+                value={customDate}
+                onChange={(e) => setCustomDate(e.target.value)}
+              />
             )}
           </div>
         )}
