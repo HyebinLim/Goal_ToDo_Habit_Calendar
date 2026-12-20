@@ -393,6 +393,21 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                   value={ms.title}
                   onChange={(e) => set({ title: e.target.value })}
                 />
+                {metrics.length > 1 && (
+                  <select
+                    aria-label="지표"
+                    className={cx(inputCls, "!w-auto max-w-[8rem] shrink-0 truncate px-1.5 py-1 text-[13px]", !ms.metric_id && "text-muted")}
+                    value={ms.metric_id ?? ""}
+                    onChange={(e) => set({ metric_id: e.target.value || null })}
+                  >
+                    <option value="">지표 없음</option>
+                    {metrics.map((mm) => (
+                      <option key={mm.id} value={mm.id}>
+                        {mm.label || "지표"}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <div className="ml-auto flex max-w-full min-w-0 items-center justify-end gap-1">
                   <input
                     type="date"
@@ -401,21 +416,6 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                     value={ms.due}
                     onChange={(e) => set({ due: e.target.value })}
                   />
-                  {metrics.length > 1 && (
-                    <select
-                      aria-label="지표"
-                      className={cx(inputCls, "!w-[4rem] shrink-0 truncate px-1 py-1 text-[13px]")}
-                      value={ms.metric_id ?? ""}
-                      onChange={(e) => set({ metric_id: e.target.value || null })}
-                    >
-                      <option value="">지표</option>
-                      {metrics.map((mm) => (
-                        <option key={mm.id} value={mm.id}>
-                          {mm.label || "지표"}
-                        </option>
-                      ))}
-                    </select>
-                  )}
                   {metrics.length > 0 && (
                     <>
                       <input
@@ -427,7 +427,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                         value={ms.value}
                         onChange={(e) => set({ value: groupDigits(e.target.value) })}
                       />
-                      {unit && metrics.length === 1 && <span className="shrink-0 text-xs text-muted">{unit}</span>}
+                      {unit && <span className="shrink-0 text-xs text-muted">{unit}</span>}
                     </>
                   )}
                   <button

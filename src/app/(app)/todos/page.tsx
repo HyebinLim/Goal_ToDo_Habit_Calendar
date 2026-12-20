@@ -59,16 +59,24 @@ export default function TodosPage() {
   const sections = useMemo(() => {
     // Completed entries sink to the bottom of each section; the stable sort keeps date/time order within each half.
     const active = [...open, ...doneRecurringToday].sort((a, b) => Number(handled(a)) - Number(handled(b)));
+    // 세부 할 일 stay with their parent: they go in the parent's section (sorted by date under it),
+    // whatever their own date or priority.
+    const byId = new Map(active.map((e) => [e.item.id, e]));
+    const top = (e: Entry) => {
+      let a = e;
+      for (let i = 0; i < 10 && a.item.parent_id && byId.has(a.item.parent_id); i++) a = byId.get(a.item.parent_id)!;
+      return a;
+    };
+    const where = (test: (e: Entry) => boolean) => active.filter((e) => test(top(e)));
     if (group === "date") {
       const week = addDays(today, 7);
-      const dated = active.filter((e) => !e.item.no_date);
       const s = [
-        { key: "overdue", title: "밀린 할 일", color: "#ef4444", list: dated.filter((e) => e.date < today && e.item.recurrence === "none") },
-        { key: "today", title: "오늘", color: undefined, list: dated.filter((e) => e.date === today) },
-        { key: "tomorrow", title: "내일", color: undefined, list: dated.filter((e) => e.date === addDays(today, 1)) },
-        { key: "week", title: "이번 주", color: undefined, list: dated.filter((e) => e.date > addDays(today, 1) && e.date <= week) },
-        { key: "later", title: "나중에", color: undefined, list: dated.filter((e) => e.date > week) },
-        { key: "nodate", title: "날짜 없음", color: "var(--line)", list: active.filter((e) => e.item.no_date) },
+        { key: "overdue", title: "밀린 할 일", color: "#ef4444", list: where((e) => !e.item.no_date && e.date < today && e.item.recurrence === "none") },
+        { key: "today", title: "오늘", color: undefined, list: where((e) => !e.item.no_date && e.date === today) },
+        { key: "tomorrow", title: "내일", color: undefined, list: where((e) => !e.item.no_date && e.date === addDays(today, 1)) },
+        { key: "week", title: "이번 주", color: undefined, list: where((e) => !e.item.no_date && e.date > addDays(today, 1) && e.date <= week) },
+        { key: "later", title: "나중에", color: undefined, list: where((e) => !e.item.no_date && e.date > week) },
+        { key: "nodate", title: "날짜 없음", color: "var(--line)", list: where((e) => e.item.no_date) },
       ];
       return s.filter((x) => x.list.length > 0);
     }
@@ -77,9 +85,9 @@ export default function TodosPage() {
       key: `p${p}`,
       title: PRIORITIES[p].label,
       color: PRIORITIES[p].color as string | undefined,
-      list: active.filter((e) => e.item.priority === p),
+      list: where((e) => e.item.priority === p),
     }));
-    s.push({ key: "none", title: "우선순위 없음", color: "var(--line)", list: active.filter((e) => !e.item.priority) });
+    s.push({ key: "none", title: "우선순위 없음", color: "var(--line)", list: where((e) => !e.item.priority) });
     return s.filter((x) => x.list.length > 0);
   }, [open, doneRecurringToday, group, today]);
 
