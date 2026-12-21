@@ -14,8 +14,6 @@ import { useEditor } from "@/components/providers/EditorProvider";
 import { useSettings } from "@/components/providers/SettingsProvider";
 import { ItemRow } from "@/components/ItemRow";
 import { nestUnderParents } from "@/lib/nest";
-import Link from "next/link";
-import { BEHIND, goalOverall } from "@/lib/goalStats";
 import {
   EmptyState,
   KIND_COLOR,
@@ -178,7 +176,6 @@ export default function TodayPage() {
         </div>
       </div>
 
-      {!searching && <GoalPulse today={today} />}
 
       {searching && (
         <div className="relative mb-4">
@@ -309,34 +306,3 @@ export default function TodayPage() {
   );
 }
 
-/** One line on how the goals are tracking: 🎯 순항 7/10 · ⚠️ 뒤처짐 3 Bodyfat, Next Career… › */
-function GoalPulse({ today }: { today: string }) {
-  const { data, index } = useData();
-  const paced = data.goals
-    .filter((g) => !g.archived)
-    .map((g) => ({ g, pace: goalOverall(g, data, index, today).pace }))
-    .filter((x): x is { g: (typeof data.goals)[number]; pace: number } => x.pace !== null);
-  if (!paced.length) return null;
-  const behind = paced.filter((x) => x.pace < BEHIND).sort((a, b) => a.pace - b.pace);
-  // Emoji at the start of a title are left out to keep the line short.
-  const name = (t: string) => t.replace(/^[^\p{L}\p{N}]+/u, "").trim() || t;
-  return (
-    <Link
-      href="/goals"
-      className="mb-4 flex items-center gap-1 rounded-xl bg-surface px-3 py-2 text-[12.5px] ring-1 ring-line/70 hover:bg-surface-2"
-    >
-      <span className="shrink-0">🎯</span>
-      <span className="shrink-0 font-semibold">
-        순항 {paced.length - behind.length}/{paced.length}
-      </span>
-      {behind.length > 0 && (
-        <>
-          <span className="shrink-0 text-muted">·</span>
-          <span className="shrink-0 font-semibold text-red-500">⚠️ 뒤처짐 {behind.length}</span>
-          <span className="min-w-0 truncate text-red-500">{behind.map((x) => name(x.g.title)).join(", ")}</span>
-        </>
-      )}
-      <IconChevronRight width={14} height={14} className="ml-auto shrink-0 text-muted" />
-    </Link>
-  );
-}

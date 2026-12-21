@@ -2,7 +2,7 @@ import type { Item } from "./types";
 import { addDays, fromKey, startOfWeek, toKey } from "./date";
 import { isPeriodTarget, isTimeTarget, periodRange, ruleOccurs, targetOf, type DataIndex } from "./recurrence";
 
-export type TrackRange = "week" | "month" | "year";
+export type TrackRange = "week" | "month" | "quarter" | "year";
 
 /** First and last day (inclusive) of the period containing `anchor`. */
 export function periodBounds(range: TrackRange, anchor: string, weekStart: 0 | 1) {
@@ -15,6 +15,13 @@ export function periodBounds(range: TrackRange, anchor: string, weekStart: 0 | 1
     return {
       start: toKey(new Date(d.getFullYear(), d.getMonth(), 1)),
       end: toKey(new Date(d.getFullYear(), d.getMonth() + 1, 0)),
+    };
+  }
+  if (range === "quarter") {
+    const q = Math.floor(d.getMonth() / 3) * 3;
+    return {
+      start: toKey(new Date(d.getFullYear(), q, 1)),
+      end: toKey(new Date(d.getFullYear(), q + 3, 0)),
     };
   }
   return { start: `${d.getFullYear()}-01-01`, end: `${d.getFullYear()}-12-31` };

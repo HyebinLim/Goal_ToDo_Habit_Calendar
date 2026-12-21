@@ -118,14 +118,15 @@ export function periodLabel(range: TrackRange, start: string, today: string, wee
   const d = fromKey(start);
   const thisYear = today.slice(0, 4) === start.slice(0, 4);
   if (range === "year") return `${d.getFullYear()}년`;
+  if (range === "quarter") return `${thisYear ? "" : `${d.getFullYear()}년 `}${Math.floor(d.getMonth() / 3) + 1}분기`;
   if (range === "month") return short ? `${d.getMonth() + 1}월` : `${thisYear ? "" : `${d.getFullYear()}년 `}${d.getMonth() + 1}월`;
   const { month, week } = weekOfMonth(start, weekStart);
   const m = Number(month.slice(5));
   return short ? `${m}/${week}주` : `${thisYear || month.slice(0, 4) === today.slice(0, 4) ? "" : `${month.slice(0, 4)}년 `}${m}월 ${week}주차`;
 }
 
-export const PREV_NAME: Record<TrackRange, string> = { week: "지난주", month: "지난달", year: "작년" };
-export const NOW_NAME: Record<TrackRange, string> = { week: "이번 주", month: "이번 달", year: "올해" };
+export const PREV_NAME: Record<TrackRange, string> = { week: "지난주", month: "지난달", quarter: "지난 분기", year: "작년" };
+export const NOW_NAME: Record<TrackRange, string> = { week: "이번 주", month: "이번 달", quarter: "이번 분기", year: "올해" };
 
 export interface GoalOverall {
   /** 0–1: the metrics' average way from start to target, or the linked items done out of all due by the target date. */

@@ -5,18 +5,137 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
 import type { Goal } from "@/lib/types";
 import { diffDays, todayKey } from "@/lib/date";
-import { goalOverall, goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
+import { BEHIND, NOW_NAME, goalOverall, goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
 import { QUOTES, quoteIndexFor } from "@/lib/quotes";
 import { Delta, GoalReview, Pace, ddayLabel, pct } from "@/components/GoalReview";
 import { useSettings } from "@/components/providers/SettingsProvider";
 import { periodBounds, type TrackRange } from "@/components/HabitTracker";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
-import { EmptyState, PageHeader, ProgressBar, Segmented, btn, cx, CheckCircle } from "@/components/ui";
-import { IconChevronLeft, IconChevronRight, IconPlus } from "@/components/icons";
+import { EmptyState, PageHeader, ProgressBar, btn, cx, CheckCircle } from "@/components/ui";
+import { IconPlus } from "@/components/icons";
 
 /** A goal is finished when its circle is ticked (stored in the archived flag). */
 const isFinished = (goal: Goal) => goal.archived;
+
+const RANGES: TrackRange[] = ["week", "month", "quarter", "year"];
+
+/** 이번 주 · 이번 달 · 이번 분기 · 올해, one card each, swiped sideways. */
+function PeriodCards({ today }: { today: string }) {
+  const { data, index } = useData();
+  const { settings } = useSettings();
+  const ws = settings.weekStart;
+  const ref = useRef<HTMLDivElement>(null);
+  const [page, setPage] = useState(0);
+  // The average of each goal's own rate, so every goal weighs the same however many items it has.
+  const active = data.goals.filter((g) => !isFinished(g));
+  const average = (start: string, end: string) => {
+    const rates = active
+      .map((g) => goalPeriod(g.id, data.items, index, start, end, today).rate)
+      .filter((r): r is number => r !== null);
+    return rates.length ? rates.reduce((a, r) => a + r, 0) / rates.length : null;
+  };
+  const go = (n: number) => ref.current?.scrollTo({ left: n * ref.current.clientWidth, behavior: "smooth" });
+
+  return (
+    <div className="mb-2.5">
+      <div
+        ref={ref}
+        onScroll={(e) => setPage(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
+        className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+      >
+        {RANGES.map((r) => {
+          const b = periodBounds(r, today, ws);
+          const p = periodBounds(r, shiftPeriod(r, today, ws, -1), ws);
+          const now = average(b.start, b.end);
+          return (
+            <div key={r} className="w-full shrink-0 snap-center">
+              <div className="mx-px rounded-2xl bg-surface px-4 py-3 ring-1 ring-line/70">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[13px] font-semibold">{NOW_NAME[r]}</span>
+                  <span className="text-xs text-muted tabular-nums">{periodLabel(r, b.start, today, ws).replace(/주차$/, "주")}</span>
+                </div>
+                <div className="mt-2 flex items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <ProgressBar value={now ?? 0} />
+                  </div>
+                  <span className="flex shrink-0 items-baseline gap-1.5">
+                    <b className="text-sm text-accent">{pct(now)}</b>
+                    <span className="text-[11.5px] font-semibold">
+                      <Delta now={now} prev={average(p.start, p.end)} />
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1.5 flex justify-center gap-1.5">
+        {RANGES.map((r, n) => (
+          <button
+            key={r}
+            type="button"
+            aria-label={NOW_NAME[r]}
+            onClick={() => go(n)}
+            className={cx("h-1.5 rounded-full transition-all", page === n ? "w-4 bg-accent" : "w-1.5 bg-line")}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** 순항 / 뒤처짐 and the goal whose date is nearest. */
+function GoalSummary({ today, onReview }: { today: string; onReview: (g: Goal) => void }) {
+  const { data, index } = useData();
+  const active = data.goals.filter((g) => !isFinished(g));
+  const paced = active
+    .map((g) => ({ g, pace: goalOverall(g, data, index, today).pace }))
+    .filter((x): x is { g: Goal; pace: number } => x.pace !== null);
+  const behind = paced.filter((x) => x.pace < BEHIND).sort((a, b) => a.pace - b.pace);
+  const nearest = active
+    .filter((g) => g.target_date && g.target_date >= today)
+    .sort((a, b) => a.target_date!.localeCompare(b.target_date!))[0];
+  if (!paced.length && !nearest) return null;
+  return (
+    <div className="mb-4 space-y-1 rounded-2xl bg-surface px-4 py-2.5 text-[12.5px] ring-1 ring-line/70">
+      {paced.length > 0 && (
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="shrink-0 font-semibold">🎯 순항 {paced.length - behind.length}</span>
+          {behind.length > 0 && (
+            <>
+              <span className="shrink-0 text-muted">·</span>
+              <span className="shrink-0 font-semibold text-red-500">⚠️ 뒤처짐 {behind.length}</span>
+              <span className="min-w-0 truncate">
+                {behind.map((x, n) => (
+                  <button key={x.g.id} type="button" className="text-red-500 hover:underline" onClick={() => onReview(x.g)}>
+                    {n > 0 && ", "}
+                    {x.g.title}
+                  </button>
+                ))}
+              </span>
+            </>
+          )}
+        </div>
+      )}
+      {nearest && (
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="shrink-0 text-muted">가장 가까운 목표</span>
+          <button
+            type="button"
+            className="min-w-0 truncate font-semibold hover:underline"
+            style={{ color: nearest.color }}
+            onClick={() => onReview(nearest)}
+          >
+            {nearest.title}
+          </button>
+          <span className="shrink-0 font-semibold tabular-nums">{ddayLabel(diffDays(nearest.target_date!, today))}</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** A small tile: name, D-day, how far along and whether that is on plan. Tap for the review. */
 function GoalCard({ goal, onReview }: { goal: Goal; onReview: () => void }) {
@@ -78,8 +197,6 @@ function GoalCard({ goal, onReview }: { goal: Goal; onReview: () => void }) {
 export default function GoalsPage() {
   const { data, index } = useData();
   const { openGoal } = useEditor();
-  const { settings } = useSettings();
-  const ws = settings.weekStart;
   const [review, setReview] = useState<Goal | null>(null);
   const reorder = useGoalDrag();
   // 목표 점검: all goals, or one (from its card); opened by the check-in push with ?checkin=1.
@@ -93,22 +210,6 @@ export default function GoalsPage() {
     router.replace("/goals");
   }, [params, router]);
   const today = todayKey();
-  const [range, setRange] = useState<TrackRange>("week");
-  const [anchor, setAnchor] = useState(today);
-  const bounds = periodBounds(range, anchor, ws);
-  const isCurrent = bounds.start <= today && today <= bounds.end;
-  // Everything linked to a goal still in progress, this period vs. the one before.
-  // The average of each goal's own rate, so every goal weighs the same however many items it has.
-  const active = data.goals.filter((g) => !isFinished(g));
-  const average = (start: string, end: string) => {
-    const rates = active
-      .map((g) => goalPeriod(g.id, data.items, index, start, end, today).rate)
-      .filter((r): r is number => r !== null);
-    return { rate: rates.length ? rates.reduce((a, r) => a + r, 0) / rates.length : null, goals: rates.length };
-  };
-  const overall = average(bounds.start, bounds.end);
-  const pb = periodBounds(range, shiftPeriod(range, anchor, ws, -1), ws);
-  const overallPrev = average(pb.start, pb.end);
   // Finished goals sink to the bottom of the same list.
   const cards = data.goals
     .map((g, n) => ({ g, n }))
@@ -147,62 +248,8 @@ export default function GoalsPage() {
       ) : (
         <>
         <Quote today={today} />
-        <div className="mb-4 rounded-2xl bg-surface px-3 py-3 ring-1 ring-line/70">
-          <div className="flex items-center justify-between gap-1">
-            <Segmented<TrackRange>
-              size="sm"
-              value={range}
-              onChange={(v) => {
-                setRange(v);
-                setAnchor(today);
-              }}
-              options={[
-                { value: "week", label: "주간" },
-                { value: "month", label: "월간" },
-                { value: "year", label: "연간" },
-              ]}
-            />
-            <div className="flex min-w-0 items-center">
-              <button
-                type="button"
-                aria-label="이전 기간"
-                className={cx(btn.ghost, "px-1 py-1.5")}
-                onClick={() => setAnchor(shiftPeriod(range, anchor, ws, -1))}
-              >
-                <IconChevronLeft width={18} height={18} />
-              </button>
-              <button
-                type="button"
-                aria-label={isCurrent ? undefined : "오늘로"}
-                disabled={isCurrent}
-                onClick={() => setAnchor(today)}
-                className={cx("text-center text-[13px] font-semibold whitespace-nowrap tabular-nums", !isCurrent && "text-accent")}
-              >
-                {periodLabel(range, bounds.start, today, ws).replace(/주차$/, "주")}
-              </button>
-              <button
-                type="button"
-                aria-label="다음 기간"
-                className={cx(btn.ghost, "px-1 py-1.5")}
-                disabled={isCurrent}
-                onClick={() => setAnchor(shiftPeriod(range, anchor, ws, 1))}
-              >
-                <IconChevronRight width={18} height={18} className={cx(isCurrent && "opacity-30")} />
-              </button>
-            </div>
-          </div>
-          <div className="mt-3 flex items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <ProgressBar value={overall.rate ?? 0} />
-            </div>
-            <span className="flex shrink-0 items-baseline gap-1.5">
-              <b className="text-sm text-accent">{pct(overall.rate)}</b>
-              <span className="text-[11.5px] font-semibold">
-                <Delta now={overall.rate} prev={overallPrev.rate} />
-              </span>
-            </span>
-          </div>
-        </div>
+        <PeriodCards today={today} />
+        <GoalSummary today={today} onReview={setReview} />
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-3 xl:grid-cols-4">
           {cards.map((c) => (
             <div
