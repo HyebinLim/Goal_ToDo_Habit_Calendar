@@ -13,7 +13,6 @@ import {
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/AppShell";
 import { CalendarFeedCard } from "@/components/CalendarFeedCard";
-import { AiFeedCard } from "@/components/AiFeedCard";
 import { TabSettings } from "@/components/TabSettings";
 import { SummarySetting } from "@/components/SummarySetting";
 import { PageHeader, Segmented, Switch, btn, cx } from "@/components/ui";
@@ -244,10 +243,6 @@ export default function SettingsPage() {
 
       <Card title="구글 캘린더 연동 · 위젯">
         <CalendarFeedCard />
-      </Card>
-
-      <Card title="AI 읽기 주소">
-        <AiFeedCard />
       </Card>
 
       <Card title="앱 설치 (PWA)">
