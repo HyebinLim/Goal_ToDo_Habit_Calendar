@@ -1,7 +1,8 @@
 "use client";
 
 import { DEFAULT_TABS, MAX_TABS, TAB_KINDS, TAB_ORDER, canRepeat, hasGoalFilter, type TabConfig, type TabKind } from "@/lib/tabs";
-import { ANY, EXCLUDE } from "./GoalFilter";
+import { NONE, encodeSelection, filterSelection } from "./GoalFilter";
+import { GoalMultiSelect } from "./GoalMultiSelect";
 import { useData } from "./providers/DataProvider";
 import { useSettings } from "./providers/SettingsProvider";
 import { btn, cx, inputCls } from "./ui";
@@ -30,6 +31,8 @@ export function TabSettings() {
   };
   const addable = (kind: TabKind) => canRepeat(kind) || !tabs.some((t) => t.kind === kind);
   const goals = data.goals.filter((g) => !g.archived);
+  const choices = [...goals, { id: NONE, title: "목표 없음", color: "#9ca3af" }];
+  const choiceIds = choices.map((g) => g.id);
   const full = tabs.length >= MAX_TABS;
   const isDefault = JSON.stringify(tabs) === JSON.stringify(DEFAULT_TABS);
 
@@ -71,30 +74,16 @@ export function TabSettings() {
               </button>
             </div>
             {hasGoalFilter(t.kind) && goals.length > 0 && (
-              <div className="mt-2 flex items-center gap-2 pl-[3.375rem]">
-                <span className="shrink-0 text-xs text-muted">목표</span>
-                <select
-                  className={cx(inputCls, "min-w-0 flex-1 py-1.5 text-sm")}
-                  aria-label="이 탭의 목표 필터"
-                  value={t.goal}
-                  onChange={(e) => patch(t.id, { goal: e.target.value })}
-                >
-                  <option value="all">전체</option>
-                  {goals.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.title}
-                    </option>
-                  ))}
-                  <option value="none">목표 없음</option>
-                  <optgroup label="빼고 전체">
-                    <option value={ANY}>목표 없음 제외</option>
-                    {goals.map((g) => (
-                      <option key={g.id} value={`${EXCLUDE}${g.id}`}>
-                        {g.title} 제외
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
+              <div className="mt-2 flex items-start gap-2 pl-[3.375rem]">
+                <span className="shrink-0 pt-2.5 text-xs text-muted">목표</span>
+                <div className="min-w-0 flex-1">
+                  <GoalMultiSelect
+                    goals={choices}
+                    value={filterSelection(t.goal, choiceIds)}
+                    onChange={(sel) => patch(t.id, { goal: encodeSelection(sel, choiceIds) })}
+                    allRow
+                  />
+                </div>
               </div>
             )}
           </li>
