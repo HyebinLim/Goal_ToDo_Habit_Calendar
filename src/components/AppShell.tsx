@@ -54,7 +54,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => initPwa(), []);
 
   const fabAction = () => {
-    const goal = tab && tab.goal !== "all" && tab.goal !== "none" ? [tab.goal] : [];
+    const goal = tab && tab.goal !== "all" && tab.goal !== "none" && !tab.goal.startsWith("not:") ? [tab.goal] : [];
     if (path.startsWith("/goals")) openGoal();
     else if (path.startsWith("/habits")) openItem({ defaults: { kind: "habit", goal_ids: goal } });
     else openItem({ defaults: { kind: "todo", goal_ids: path.startsWith("/todos") ? goal : [] } });

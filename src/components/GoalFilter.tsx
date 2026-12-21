@@ -24,6 +24,11 @@ export function GoalFilter({ value, onChange }: { value: string; onChange: (v: s
   if (goals.length === 0) return null;
   return (
     <div className="no-scrollbar -mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+      {value.startsWith(EXCLUDE) &&
+        (() => {
+          const g = goals.find((x) => x.id === value.slice(EXCLUDE.length));
+          return g ? chip(value, `${g.title} 제외`) : null;
+        })()}
       {chip("all", "전체")}
       {goals.map((g) => chip(g.id, g.title, g.color))}
       {chip("none", "목표 없음", "var(--line)")}
@@ -31,8 +36,12 @@ export function GoalFilter({ value, onChange }: { value: string; onChange: (v: s
   );
 }
 
+/** "not:<goal id>": every item except the ones linked to that goal. */
+export const EXCLUDE = "not:";
+
 export function matchesGoal(goalIds: readonly string[], filter: string) {
   if (filter === "all") return true;
   if (filter === "none") return goalIds.length === 0;
+  if (filter.startsWith(EXCLUDE)) return !goalIds.includes(filter.slice(EXCLUDE.length));
   return goalIds.includes(filter);
 }
