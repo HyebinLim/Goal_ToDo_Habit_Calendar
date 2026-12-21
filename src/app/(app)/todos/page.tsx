@@ -107,7 +107,7 @@ export default function TodosPage() {
           />
         }
       />
-      <GoalFilter value={goalFilter} onChange={setGoalFilter} />
+      <GoalFilter value={goalFilter} onChange={setGoalFilter} scope={tab?.goal} />
 
       {sections.length === 0 ? (
         <EmptyState

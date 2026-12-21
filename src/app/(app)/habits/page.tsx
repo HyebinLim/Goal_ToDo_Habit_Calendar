@@ -141,7 +141,7 @@ export default function HabitsPage() {
           />
         }
       />
-      <GoalFilter value={goalFilter} onChange={setGoalFilter} />
+      <GoalFilter value={goalFilter} onChange={setGoalFilter} scope={tab?.goal} />
 
       {habits.length > 0 && (
         <div className="mb-6 rounded-2xl bg-surface px-3 py-2 ring-1 ring-line/70">
