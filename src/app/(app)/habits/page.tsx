@@ -8,7 +8,7 @@ import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { useSettings } from "@/components/providers/SettingsProvider";
 import { ItemRow } from "@/components/ItemRow";
-import { GoalFilter, matchesGoal } from "@/components/GoalFilter";
+import { GoalFilter, filterGoalIds, matchesGoal } from "@/components/GoalFilter";
 import { useCurrentTab } from "@/components/useCurrentTab";
 import {
   HabitTracker,
@@ -188,7 +188,7 @@ export default function HabitsPage() {
           title="아직 습관이 없어요"
           body="매일 또는 원하는 요일에 반복할 습관을 만들어 보세요."
           action={
-            <button type="button" className={btn.primary} onClick={() => openItem({ defaults: { kind: "habit", goal_ids: matchesGoal([], goalFilter) ? [] : [goalFilter] } })}>
+            <button type="button" className={btn.primary} onClick={() => openItem({ defaults: { kind: "habit", goal_ids: filterGoalIds(goalFilter) } })}>
               습관 추가
             </button>
           }

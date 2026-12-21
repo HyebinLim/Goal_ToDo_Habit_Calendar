@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_TABS, MAX_TABS, TAB_KINDS, TAB_ORDER, canRepeat, hasGoalFilter, type TabConfig, type TabKind } from "@/lib/tabs";
-import { EXCLUDE } from "./GoalFilter";
+import { ANY, EXCLUDE } from "./GoalFilter";
 import { useData } from "./providers/DataProvider";
 import { useSettings } from "./providers/SettingsProvider";
 import { btn, cx, inputCls } from "./ui";
@@ -86,7 +86,8 @@ export function TabSettings() {
                     </option>
                   ))}
                   <option value="none">목표 없음</option>
-                  <optgroup label="이 목표만 빼고 전체">
+                  <optgroup label="빼고 전체">
+                    <option value={ANY}>목표 없음 제외</option>
                     {goals.map((g) => (
                       <option key={g.id} value={`${EXCLUDE}${g.id}`}>
                         {g.title} 제외

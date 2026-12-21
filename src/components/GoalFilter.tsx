@@ -24,6 +24,7 @@ export function GoalFilter({ value, onChange }: { value: string; onChange: (v: s
   if (goals.length === 0) return null;
   return (
     <div className="no-scrollbar -mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+      {value === ANY && chip(ANY, "목표 없음 제외")}
       {value.startsWith(EXCLUDE) &&
         (() => {
           const g = goals.find((x) => x.id === value.slice(EXCLUDE.length));
@@ -38,10 +39,18 @@ export function GoalFilter({ value, onChange }: { value: string; onChange: (v: s
 
 /** "not:<goal id>": every item except the ones linked to that goal. */
 export const EXCLUDE = "not:";
+/** Every item linked to at least one goal (목표 없음 제외). */
+export const ANY = "any";
+
+/** Goals a new item made under this filter starts with: only a single chosen goal. */
+export function filterGoalIds(filter: string): string[] {
+  return filter === "all" || filter === "none" || filter === ANY || filter.startsWith(EXCLUDE) ? [] : [filter];
+}
 
 export function matchesGoal(goalIds: readonly string[], filter: string) {
   if (filter === "all") return true;
   if (filter === "none") return goalIds.length === 0;
+  if (filter === ANY) return goalIds.length > 0;
   if (filter.startsWith(EXCLUDE)) return !goalIds.includes(filter.slice(EXCLUDE.length));
   return goalIds.includes(filter);
 }

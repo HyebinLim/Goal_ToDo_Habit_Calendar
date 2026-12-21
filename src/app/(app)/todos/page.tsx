@@ -9,7 +9,7 @@ import { nestUnderParents } from "@/lib/nest";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { ItemRow } from "@/components/ItemRow";
-import { GoalFilter, matchesGoal } from "@/components/GoalFilter";
+import { GoalFilter, filterGoalIds, matchesGoal } from "@/components/GoalFilter";
 import { useCurrentTab } from "@/components/useCurrentTab";
 import { EmptyState, PageHeader, SectionHeader, SortToggle, Switch, btn } from "@/components/ui";
 
@@ -114,7 +114,7 @@ export default function TodosPage() {
           title="할 일이 없어요"
           body="새 할 일을 추가해 보세요."
           action={
-            <button type="button" className={btn.primary} onClick={() => openItem({ defaults: { kind: "todo", goal_ids: matchesGoal([], goalFilter) ? [] : [goalFilter] } })}>
+            <button type="button" className={btn.primary} onClick={() => openItem({ defaults: { kind: "todo", goal_ids: filterGoalIds(goalFilter) } })}>
               할 일 추가
             </button>
           }
