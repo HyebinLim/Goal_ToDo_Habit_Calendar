@@ -28,7 +28,7 @@ import {
   type CalendarView,
 } from "@/components/providers/SettingsProvider";
 import { NO_PRIORITY_SHADE, PRIORITY_SHADES } from "@/lib/priority";
-import { CheckCircle, KIND_COLOR, Segmented, SortToggle, btn, cx } from "@/components/ui";
+import { CheckCircle, Segmented, SortToggle, btn, cx } from "@/components/ui";
 import { NONE, filterSelection, matchesGoal } from "@/components/GoalFilter";
 
 const HOUR = 35; // px per hour
@@ -75,7 +75,6 @@ function useSections() {
 }
 
 function useColor() {
-  const { goalsById } = useData();
   const { settings } = useSettings();
   const sections = useSections();
   return (o: Occurrence) =>
@@ -83,9 +82,7 @@ function useColor() {
       ? o.item.kind === "todo" && o.item.priority
         ? PRIORITY_SHADES[o.item.priority]
         : NO_PRIORITY_SHADE
-      : settings.calendarColor === "tab"
-        ? sections.of(o.item)?.color ?? NO_PRIORITY_SHADE
-        : o.item.goal_ids.map((g) => goalsById.get(g)?.color).find(Boolean) || KIND_COLOR[o.item.kind];
+      : sections.of(o.item)?.color ?? NO_PRIORITY_SHADE;
 }
 
 /* ------------------------------------------------------------------ */
@@ -229,7 +226,6 @@ export default function CalendarPage() {
             value={settings.calendarColor}
             onChange={(v) => update({ calendarColor: v })}
             options={[
-              { value: "goal", label: "목표별" },
               { value: "priority", label: "우선순위별" },
               { value: "tab", label: "탭별" },
             ]}

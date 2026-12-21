@@ -9,7 +9,7 @@ export type TodaySort = "time" | "priority" | "goal";
 export type CalendarView = "day" | "week" | "month";
 export type CalendarFilter = "all" | "todo" | "habit";
 /** How calendar blocks are colored: by goal, or by Eisenhower priority. */
-export type CalendarColor = "goal" | "priority" | "tab";
+export type CalendarColor = "priority" | "tab";
 
 export interface Settings {
   theme: ThemeMode;
@@ -30,7 +30,7 @@ const DEFAULTS: Settings = {
   todaySort: "time",
   calendarView: "week",
   calendarFilter: "all",
-  calendarColor: "goal",
+  calendarColor: "tab",
   weekStart: 0,
   notifications: true,
   showCompleted: true,
@@ -78,7 +78,12 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       /* ignore */
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage after mount
-    setSettings({ ...DEFAULTS, ...stored, tabs: sanitizeTabs(stored.tabs) });
+    setSettings({
+      ...DEFAULTS,
+      ...stored,
+      tabs: sanitizeTabs(stored.tabs),
+      calendarColor: stored.calendarColor === "priority" ? "priority" : "tab",
+    });
     setLoaded(true);
   }, []);
 
