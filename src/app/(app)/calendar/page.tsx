@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Occurrence } from "@/lib/types";
+import type { Item, Occurrence } from "@/lib/types";
 import {
   WEEKDAYS_KO,
   addDays,
@@ -29,6 +29,7 @@ import {
 } from "@/components/providers/SettingsProvider";
 import { NO_PRIORITY_SHADE, PRIORITY_SHADES } from "@/lib/priority";
 import { CheckCircle, KIND_COLOR, Segmented, SortToggle, btn, cx } from "@/components/ui";
+import { NONE, filterSelection, matchesGoal } from "@/components/GoalFilter";
 
 const HOUR = 35; // px per hour
 const SNAP = 15; // minutes
@@ -46,15 +47,45 @@ const SWIPE_MAX_MS = 400;
 /** Pointer movement (px) still treated as "not moved". */
 const MOVE_TOLERANCE = 10;
 
+const SECTION_COLORS = ["#6366f1", "#f59e0b", "#10b981", "#ec4899", "#06b6d4", "#8b5cf6"];
+
+/**
+ * The 할 일 / 습관 tabs (설정 → 탭 구성) as calendar sections, and which one an item belongs to:
+ * the tab of its kind whose goal filter takes it, the narrowest one when several do.
+ */
+function useSections() {
+  const { data } = useData();
+  const { settings } = useSettings();
+  return useMemo(() => {
+    const ids = [...data.goals.filter((g) => !g.archived).map((g) => g.id), NONE];
+    const list = settings.tabs
+      .filter((t) => t.kind === "todos" || t.kind === "habits")
+      .map((t, i) => ({ tab: t, color: SECTION_COLORS[i % SECTION_COLORS.length], size: filterSelection(t.goal, ids).length }));
+    const of = (item: Item) => {
+      let best: (typeof list)[number] | undefined;
+      for (const s of list) {
+        if ((s.tab.kind === "todos") !== (item.kind === "todo")) continue;
+        if (!matchesGoal(item.goal_ids, s.tab.goal)) continue;
+        if (!best || s.size < best.size) best = s;
+      }
+      return best;
+    };
+    return { list, of };
+  }, [data.goals, settings.tabs]);
+}
+
 function useColor() {
   const { goalsById } = useData();
   const { settings } = useSettings();
+  const sections = useSections();
   return (o: Occurrence) =>
     settings.calendarColor === "priority"
       ? o.item.kind === "todo" && o.item.priority
         ? PRIORITY_SHADES[o.item.priority]
         : NO_PRIORITY_SHADE
-      : o.item.goal_ids.map((g) => goalsById.get(g)?.color).find(Boolean) || KIND_COLOR[o.item.kind];
+      : settings.calendarColor === "tab"
+        ? sections.of(o.item)?.color ?? NO_PRIORITY_SHADE
+        : o.item.goal_ids.map((g) => goalsById.get(g)?.color).find(Boolean) || KIND_COLOR[o.item.kind];
 }
 
 /* ------------------------------------------------------------------ */
@@ -66,12 +97,21 @@ export default function CalendarPage() {
   const [cursor, setCursor] = useState(today);
   const view = settings.calendarView;
   const filter: CalendarFilter = "all";
+  const sections = useSections();
+  // 탭별: tapping a section shows only its items.
+  const [section, setSection] = useState<string | null>(null);
+  const only = settings.calendarColor === "tab" && sections.list.some((s) => s.tab.id === section) ? section : null;
 
   const getOcc: Getter = useMemo(
     () => (date: string) =>
       // Only items with a time span appear in the calendar.
-      occurrencesOn(date).filter((o) => o.item.start_time && (filter === "all" || o.item.kind === filter)),
-    [occurrencesOn, filter],
+      occurrencesOn(date).filter(
+        (o) =>
+          o.item.start_time &&
+          (filter === "all" || o.item.kind === filter) &&
+          (!only || sections.of(o.item)?.tab.id === only),
+      ),
+    [occurrencesOn, filter, only, sections],
   );
 
   // Is today inside the day / week / month on screen? (Otherwise a "오늘" button brings it back.)
@@ -191,9 +231,30 @@ export default function CalendarPage() {
             options={[
               { value: "goal", label: "목표별" },
               { value: "priority", label: "우선순위별" },
+              { value: "tab", label: "탭별" },
             ]}
           />
         </div>
+        {settings.calendarColor === "tab" && sections.list.length > 0 && (
+          <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+            {sections.list.map((s) => (
+              <button
+                key={s.tab.id}
+                type="button"
+                aria-pressed={only === s.tab.id}
+                onClick={() => setSection(only === s.tab.id ? null : s.tab.id)}
+                className={cx(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 transition",
+                  only === s.tab.id ? "bg-fg text-bg ring-fg" : "bg-surface text-muted ring-line hover:text-fg",
+                  only && only !== s.tab.id && "opacity-50",
+                )}
+              >
+                <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
+                {s.tab.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div

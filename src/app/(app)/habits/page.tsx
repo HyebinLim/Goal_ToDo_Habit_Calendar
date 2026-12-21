@@ -95,8 +95,6 @@ export default function HabitsPage() {
     return out;
   })();
 
-  const doneToday = active.filter((h) => todayOcc.has(h.id) && index.done.has(`${h.id}|${today}`)).length;
-  const dueToday = active.filter((h) => todayOcc.has(h.id)).length;
 
 
   const row = (h: Item) => {
@@ -129,7 +127,6 @@ export default function HabitsPage() {
     <div>
       <PageHeader
         title={tab?.label ?? "습관"}
-        subtitle={dueToday ? `오늘 ${doneToday}/${dueToday} 달성` : "작은 반복이 큰 변화를 만들어요"}
         right={
           <SortToggle
             value={group}

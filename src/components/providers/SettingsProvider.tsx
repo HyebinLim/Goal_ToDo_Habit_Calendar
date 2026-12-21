@@ -9,7 +9,7 @@ export type TodaySort = "time" | "priority" | "goal";
 export type CalendarView = "day" | "week" | "month";
 export type CalendarFilter = "all" | "todo" | "habit";
 /** How calendar blocks are colored: by goal, or by Eisenhower priority. */
-export type CalendarColor = "goal" | "priority";
+export type CalendarColor = "goal" | "priority" | "tab";
 
 export interface Settings {
   theme: ThemeMode;

@@ -95,7 +95,6 @@ export default function TodosPage() {
     <div>
       <PageHeader
         title={tab?.label ?? "할 일"}
-        subtitle={`남은 할 일 ${open.length}개`}
         right={
           <SortToggle
             value={group}
