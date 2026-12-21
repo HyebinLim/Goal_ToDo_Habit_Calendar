@@ -346,6 +346,57 @@ revoke all on function public.calendar_feed(text) from public;
 grant execute on function public.calendar_feed(text) to anon, authenticated;
 
 -- =====================================================================
+-- AI read-only feed: a secret URL (/api/ai/<token>) that returns the
+-- user's goals, todos, habits and recent records as JSON, without a login,
+-- so another AI can read them. Read only; a new token cuts off the old one.
+-- =====================================================================
+create table if not exists public.ai_feeds (
+  user_id    uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  token      text not null unique check (char_length(token) >= 32),
+  timezone   text not null default 'Asia/Seoul',
+  created_at timestamptz not null default now()
+);
+
+alter table public.ai_feeds enable row level security;
+drop policy if exists "own ai feed select" on public.ai_feeds;
+drop policy if exists "own ai feed insert" on public.ai_feeds;
+drop policy if exists "own ai feed update" on public.ai_feeds;
+drop policy if exists "own ai feed delete" on public.ai_feeds;
+create policy "own ai feed select" on public.ai_feeds for select to authenticated using ((select auth.uid()) = user_id);
+create policy "own ai feed insert" on public.ai_feeds for insert to authenticated with check ((select auth.uid()) = user_id);
+create policy "own ai feed update" on public.ai_feeds for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+create policy "own ai feed delete" on public.ai_feeds for delete to authenticated using ((select auth.uid()) = user_id);
+grant select, insert, update, delete on public.ai_feeds to authenticated;
+
+-- One user's data for a valid AI feed token (null otherwise). Like
+-- calendar_feed: SECURITY DEFINER, and only the token owner's rows.
+create or replace function public.ai_feed(p_token text) returns json
+language sql stable security definer set search_path = public as $$
+  with f as (
+    select user_id, timezone from public.ai_feeds
+    where token = p_token and char_length(p_token) >= 32
+  )
+  select case when not exists (select 1 from f) then null else json_build_object(
+    'timezone', (select timezone from f),
+    'goals', coalesce((
+      select json_agg(g) from public.goals g where g.user_id = (select user_id from f)), '[]'::json),
+    'items', coalesce((
+      select json_agg(i) from public.items i where i.user_id = (select user_id from f)), '[]'::json),
+    'completions', coalesce((
+      select json_agg(json_build_object('item_id', c.item_id, 'date', c.date, 'status', c.status, 'count', c.count))
+      from public.completions c
+      where c.user_id = (select user_id from f) and c.date >= current_date - 400), '[]'::json),
+    'overrides', coalesce((
+      select json_agg(json_build_object('item_id', o.item_id, 'from_date', o.from_date, 'to_date', o.to_date,
+                                       'start_time', o.start_time, 'end_time', o.end_time))
+      from public.overrides o where o.user_id = (select user_id from f)), '[]'::json)
+  ) end;
+$$;
+
+revoke all on function public.ai_feed(text) from public;
+grant execute on function public.ai_feed(text) to anon, authenticated;
+
+-- =====================================================================
 -- Push reminders: notifications even when the app is closed.
 -- A scheduler (pg_cron below, set up separately) calls /api/cron/reminders
 -- every minute; it sends Web Push messages with the service-role key.

@@ -2,7 +2,7 @@ import type { AppData, Goal, Item } from "./types";
 import { addDays, diffDays, fromKey, weekOfMonth } from "./date";
 import { goalMetricValues, metricProgress } from "./goalPlan";
 import { isPeriodTarget, ruleOccurs, type DataIndex } from "./recurrence";
-import { periodBounds, periodStats, type AmountTotals, type TrackRange } from "@/components/HabitTracker";
+import { periodBounds, periodStats, type AmountTotals, type TrackRange } from "./periods";
 
 export interface ItemPeriod {
   item: Item;
