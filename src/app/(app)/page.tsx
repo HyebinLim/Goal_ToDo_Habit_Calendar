@@ -13,6 +13,7 @@ import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { useSettings } from "@/components/providers/SettingsProvider";
 import { ItemRow } from "@/components/ItemRow";
+import { SettingsGear } from "@/components/SettingsGear";
 import { nestUnderParents } from "@/lib/nest";
 import {
   EmptyState,
@@ -234,6 +235,7 @@ export default function TodayPage() {
             { value: "priority", label: "우선순위별" },
           ]}
         />
+        <SettingsGear />
         </div>
       </div>
 

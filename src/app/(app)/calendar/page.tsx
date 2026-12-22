@@ -21,6 +21,7 @@ import {
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { openReminderSheet } from "@/components/ReminderActions";
+import { SettingsGear } from "@/components/SettingsGear";
 import {
   useSettings,
   type CalendarColor,
@@ -210,6 +211,7 @@ export default function CalendarPage() {
               오늘
             </button>
           )}
+          <SettingsGear />
         </div>
         <div className="flex items-center justify-between gap-2">
           <Segmented<CalendarView>

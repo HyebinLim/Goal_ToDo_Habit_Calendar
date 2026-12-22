@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { IconCheck, IconSort, IconX } from "./icons";
+import { SettingsGear } from "./SettingsGear";
 
 export const GOAL_COLORS = [
   "#6366f1", // indigo
@@ -412,7 +413,10 @@ export function PageHeader({
         {subtitle && <div className="text-xs font-medium text-muted">{subtitle}</div>}
         <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
       </div>
-      {right}
+      <div className="flex items-center gap-1">
+        {right}
+        <SettingsGear />
+      </div>
     </div>
   );
 }

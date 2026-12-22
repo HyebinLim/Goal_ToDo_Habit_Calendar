@@ -140,8 +140,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile bottom nav */}
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur md:hidden">
-        <div className="grid" style={{ gridTemplateColumns: `repeat(${nav.length + 1}, minmax(0, 1fr))` }}>
-          {[...nav, { key: "settings", href: "/settings", label: "설정", Icon: IconSettings, active: onSettings }].map(({ key, href, label, Icon, active }) => {
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
+          {nav.map(({ key, href, label, Icon, active }) => {
             return (
               <Link
                 key={key}
