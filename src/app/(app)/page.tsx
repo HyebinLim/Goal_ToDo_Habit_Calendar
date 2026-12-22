@@ -13,6 +13,7 @@ import { goalOverall } from "@/lib/goalStats";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { useSettings } from "@/components/providers/SettingsProvider";
+import Link from "next/link";
 import { ItemRow } from "@/components/ItemRow";
 import { SettingsGear } from "@/components/SettingsGear";
 import { nestUnderParents } from "@/lib/nest";
@@ -34,83 +35,26 @@ function byTime(a: Occurrence, b: Occurrence, at: (o: Occurrence) => string | nu
   return a.item.title.localeCompare(b.item.title, "ko");
 }
 
-/** "📚 독서 24권" → ["📚", "독서 24권"]. */
-function splitEmoji(title: string): [string | null, string] {
-  const m = title.match(/^\s*(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*)\s*/u);
-  return m ? [m[1], title.slice(m[0].length) || title] : [null, title];
-}
-
-/**
- * Goal chips under the summary: progress per goal; behind-plan ones first (most behind first),
- * then goals with items today, then the nearest target date. Tapping one filters the list.
- */
-function GoalChips({
-  today,
-  todayGoalIds,
-  value,
-  onChange,
-}: {
-  today: string;
-  todayGoalIds: Set<string>;
-  value: string | null;
-  onChange: (id: string | null) => void;
-}) {
+/** One line under the summary when some goal is behind its plan; taps through to 목표. */
+function BehindLine({ today, tight }: { today: string; tight: boolean }) {
   const { data, index } = useData();
-  const chips = data.goals
+  const behind = data.goals
     .filter((g) => !g.archived)
-    .map((g) => ({ g, o: goalOverall(g, data, index, today) }))
-    .sort((a, b) => {
-      const pa = a.o.pace !== null && a.o.pace < 0 ? a.o.pace : null;
-      const pb = b.o.pace !== null && b.o.pace < 0 ? b.o.pace : null;
-      if ((pa !== null) !== (pb !== null)) return pa !== null ? -1 : 1;
-      if (pa !== null && pb !== null && pa !== pb) return pa - pb;
-      const ta = todayGoalIds.has(a.g.id);
-      const tb = todayGoalIds.has(b.g.id);
-      if (ta !== tb) return ta ? -1 : 1;
-      return (a.g.target_date ?? "9999").localeCompare(b.g.target_date ?? "9999");
-    });
-  if (!chips.length) return null;
-  const chipCls = (on: boolean) =>
-    cx(
-      "flex shrink-0 snap-start flex-col justify-center rounded-xl px-2 py-1.5 text-left ring-1 transition",
-      on ? "bg-fg text-bg ring-fg" : "bg-surface",
-    );
+    .map((g) => ({ g, pace: goalOverall(g, data, index, today).pace }))
+    .filter((x): x is { g: (typeof data.goals)[number]; pace: number } => x.pace !== null && x.pace < 0)
+    .sort((a, b) => a.pace - b.pace);
+  if (!behind.length) return null;
+  const first = behind[0].g.title;
   return (
-    <div className="-mx-3.5 mt-1 border-t border-line/60 pt-2">
-      <div className="no-scrollbar flex snap-x snap-proximity gap-1.5 overflow-x-auto scroll-px-3.5 px-3.5 pb-0.5">
-        {chips.map(({ g, o }) => {
-          const [emoji, name] = splitEmoji(g.title);
-          const on = value === g.id;
-          const behind = o.pace !== null && o.pace < 0;
-          return (
-            <button
-              key={g.id}
-              type="button"
-              aria-pressed={on}
-              aria-label={`${g.title} ${o.progress === null ? "" : `${Math.round(o.progress * 100)}%`}${behind ? ` 계획보다 ${Math.round(-o.pace! * 100)}%p 뒤처짐` : ""}`}
-              onClick={() => onChange(on ? null : g.id)}
-              className={cx(chipCls(on), "w-[6.25rem]", !on && (behind ? "ring-amber-400/70" : "ring-line"))}
-            >
-              <span className="flex min-w-0 items-center gap-1 text-[11.5px] font-medium">
-                {emoji && <span className="shrink-0 leading-none">{emoji}</span>}
-                <span className="min-w-0 truncate">{name}</span>
-              </span>
-              <span className="mt-0.5 flex items-baseline gap-1">
-                <b className={cx("text-[13px] tabular-nums", !on && "text-fg")}>{o.progress === null ? "–" : `${Math.round(o.progress * 100)}%`}</b>
-                {behind && (
-                  <span className={cx("text-[10.5px] font-semibold tabular-nums", on ? "text-amber-300" : "text-amber-600 dark:text-amber-400")}>
-                    {Math.round(o.pace! * 100)}%p
-                  </span>
-                )}
-              </span>
-              <span className={cx("mt-1 block h-[3px] w-full overflow-hidden rounded-full", on ? "bg-bg/25" : "bg-surface-2")}>
-                <span className="block h-full rounded-full" style={{ width: `${Math.round((o.progress ?? 0) * 100)}%`, background: g.color }} />
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <Link
+      href="/goals"
+      className={cx(tight && "-mt-3", "mb-5 flex min-h-8 items-center gap-1.5 rounded-xl px-1 text-[12.5px] text-amber-700 hover:bg-surface-2 dark:text-amber-400")}
+    >
+      <span className="shrink-0">⚠️</span>
+      <span className="min-w-0 truncate font-medium">{first}</span>
+      <span className="shrink-0">{behind.length > 1 ? `등 ${behind.length}개 뒤처짐` : "뒤처짐"}</span>
+      <IconChevronRight width={14} height={14} className="ml-auto shrink-0 text-muted" />
+    </Link>
   );
 }
 
@@ -211,18 +155,10 @@ export default function TodayPage() {
     [data.items, index, today, isToday],
   );
 
-  const overdueShown = overdue.filter((i) => !activeFilter || goalsOf(i).includes(activeFilter));
   const doneCount = occurrences.filter((o) => o.done).length;
   const total = occurrences.length;
 
-  // Goal chip filter: only the items linked to that goal (a 세부 할 일 follows its parent's goals).
-  const [goalFilter, setGoalFilter] = useState<string | null>(null);
-  const goalsOf = (item: Occurrence["item"]) =>
-    item.goal_ids.length ? item.goal_ids : (data.items.find((i) => i.id === item.parent_id)?.goal_ids ?? []);
-  const activeFilter = goalFilter && data.goals.some((g) => g.id === goalFilter && !g.archived) ? goalFilter : null;
-  const visible = (settings.showCompleted ? occurrences : occurrences.filter((o) => !o.done && !o.failed)).filter(
-    (o) => !activeFilter || goalsOf(o.item).includes(activeFilter),
-  );
+  const visible = settings.showCompleted ? occurrences : occurrences.filter((o) => !o.done && !o.failed);
 
   const groups = (() => {
     if (settings.todaySort === "time") {
@@ -381,18 +317,12 @@ export default function TodayPage() {
       <>
 
       {total > 0 && (
-        <div className="mb-5 rounded-2xl bg-surface px-3.5 pt-1.5 pb-1.5 ring-1 ring-line/70">
-          <div className="flex items-baseline justify-between">
-            <span className="text-[12.5px] leading-[18px] font-semibold">{isToday ? "오늘" : dayLabel.replace(/ \(.\)$/, "")} 진행률</span>
-            <span className="text-xs text-muted tabular-nums">
-              <b className="text-fg">{doneCount}</b>/{total} 완료
+        <div className="mb-5 rounded-2xl bg-surface px-3.5 pt-2 pb-2.5 ring-1 ring-line/70">
+          <div className="flex items-center gap-2 text-xs leading-[18px] whitespace-nowrap text-muted">
+            <span className="shrink-0 text-[12.5px] font-semibold text-fg tabular-nums">
+              {isToday ? "오늘" : dayLabel.replace(/ \(.\)$/, "")} {doneCount}/{total} 완료
             </span>
-          </div>
-          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
-            <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${Math.round((doneCount / total) * 100)}%` }} />
-          </div>
-          <div className="mt-0.5 flex items-center justify-between text-xs leading-[18px] text-muted">
-            <span className="tabular-nums">
+            <span className="min-w-0 truncate tabular-nums">
               할일 {occurrences.filter((o) => o.item.kind === "todo" && o.done).length}/
               {occurrences.filter((o) => o.item.kind === "todo").length} · 습관{" "}
               {occurrences.filter((o) => o.item.kind === "habit" && o.done).length}/
@@ -400,26 +330,24 @@ export default function TodayPage() {
             </span>
             <button
               type="button"
-              className="-my-1.5 -mr-1 rounded-md px-1 py-1.5 text-[11.5px] font-medium text-accent"
+              className="-my-1.5 -mr-1 ml-auto shrink-0 rounded-md px-1 py-1.5 text-[11.5px] font-medium text-accent"
               onClick={() => update({ showCompleted: !settings.showCompleted })}
             >
               {settings.showCompleted ? "완료 숨기기" : "완료 보기"}
             </button>
           </div>
-          <GoalChips
-            today={today}
-            todayGoalIds={new Set(occurrences.flatMap((o) => goalsOf(o.item)))}
-            value={activeFilter}
-            onChange={setGoalFilter}
-          />
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
+            <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${Math.round((doneCount / total) * 100)}%` }} />
+          </div>
         </div>
       )}
+      {isToday && <BehindLine today={today} tight={total > 0} />}
 
-      {overdueShown.length > 0 && (
+      {overdue.length > 0 && (
         <section className="mb-6">
-          <SectionHeader title="밀린 할 일" count={overdueShown.length} color="#ef4444" />
+          <SectionHeader title="밀린 할 일" count={overdue.length} color="#ef4444" />
           <div className={GROUP_BOX}>
-            {overdueShown.map((i) => (
+            {overdue.map((i) => (
               <ItemRow key={i.id} item={i} date={i.date} done={false} showDate overdue minimal flat />
             ))}
           </div>
