@@ -26,6 +26,8 @@ export interface Settings {
   /** Habits not done by midnight are marked 실패 (days from autoFailSince on). */
   autoFailHabits: boolean;
   autoFailSince: string | null;
+  /** Calendar timeline zoom (hour height multiplier). */
+  calendarZoom: 1 | 1.5 | 2;
 }
 
 const DEFAULTS: Settings = {
@@ -41,6 +43,7 @@ const DEFAULTS: Settings = {
   showNight: false,
   autoFailHabits: false,
   autoFailSince: null,
+  calendarZoom: 1,
 };
 
 const KEY = "gthc:settings";

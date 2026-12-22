@@ -104,8 +104,19 @@ export function ItemModal({
   const editing = request.item ? (data.items.find((i) => i.id === request.item!.id) ?? request.item) : undefined;
   const today = todayKey();
 
+  // A repeating item's occurrence moved in the calendar keeps its own time (an override).
+  // Its time fields edit that occurrence's time, not the series'.
+  const ownTimes = useMemo(() => {
+    if (!editing || editing.recurrence === "none") return null;
+    const origin = request.occurrence?.origin ?? nextOccurrence(editing, index, today);
+    if (!origin) return null;
+    const o = activeOverrides(data).find((x) => x.item_id === editing.id && x.from_date === origin);
+    return o?.start_time ? { start_time: o.start_time.slice(0, 5), end_time: o.end_time?.slice(0, 5) ?? null } : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing?.id]);
+
   const init: Item = useMemo(() => {
-    if (editing) return withDefaults(modernize(editing));
+    if (editing) return { ...withDefaults(modernize(editing)), ...(ownTimes ?? {}) };
     const kind: ItemKind = request.defaults?.kind ?? "todo";
     return {
       id: crypto.randomUUID(),
@@ -133,7 +144,7 @@ export function ItemModal({
       reminder_times: [],
       ...request.defaults,
     };
-  }, [editing, request.defaults, today]);
+  }, [editing, request.defaults, today, ownTimes]);
 
   const [form, setForm] = useState<Item>(init);
   // 세부 할 일 added before this todo is saved; they're saved right after it.
@@ -184,9 +195,14 @@ export function ItemModal({
   const newStart = timeOn ? form.start_time : null;
   const newEnd = timeOn && form.start_time ? form.end_time : null;
   const hhmm = (t: string | null | undefined) => t?.slice(0, 5) ?? null;
-  const timeChanged =
-    Boolean(editing) && (hhmm(newStart) !== hhmm(editing?.start_time) || hhmm(newEnd) !== hhmm(editing?.end_time));
-  const keepPastTimes = Boolean(editing && editing.recurrence !== "none" && form.recurrence !== "none" && timeChanged);
+  const baseStart = ownTimes ? ownTimes.start_time : editing?.start_time;
+  const baseEnd = ownTimes ? ownTimes.end_time : editing?.end_time;
+  const timeChanged = Boolean(editing) && (hhmm(newStart) !== hhmm(baseStart) || hhmm(newEnd) !== hhmm(baseEnd));
+  // Only this occurrence's own time changes; the series keeps its time.
+  const occTimeChanged = Boolean(ownTimes) && timeChanged;
+  const keepPastTimes = Boolean(
+    editing && !ownTimes && editing.recurrence !== "none" && form.recurrence !== "none" && timeChanged,
+  );
 
   const startMin = timeToMinutes(form.start_time);
   const endMin = timeToMinutes(form.end_time);
@@ -242,6 +258,7 @@ export function ItemModal({
   async function handleSave() {
     if (!canSave) return;
     const item = buildItem();
+    if (ownTimes && editing) Object.assign(item, { start_time: editing.start_time, end_time: editing.end_time });
     onClose();
     if (keepPastTimes && editing) {
       const kept = editing.time_history.filter((h) => h.until <= today);
@@ -250,8 +267,13 @@ export function ItemModal({
     }
     await persist(item);
     // 날짜 선택 open with another day picked: 저장 also moves this occurrence there.
-    if (editing && occurrence && pickDateOn && DATE_RE.test(customDate) && customDate !== occurrence.date) {
-      await postpone({ item, ...occurrence }, customDate);
+    const moveTo = editing && occurrence && pickDateOn && DATE_RE.test(customDate) ? customDate : null;
+    if (editing && occurrence && (occTimeChanged || (moveTo && moveTo !== occurrence.date))) {
+      await postpone(
+        { item, ...occurrence },
+        moveTo ?? occurrence.date,
+        occTimeChanged ? { start_time: newStart, end_time: newEnd } : undefined,
+      );
     }
     toast({ kind: "info", title: editing ? "수정했어요" : "추가했어요", body: item.title });
   }

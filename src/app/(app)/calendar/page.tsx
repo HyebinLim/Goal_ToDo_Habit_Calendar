@@ -32,7 +32,8 @@ import { NO_PRIORITY_SHADE, PRIORITY_SHADES } from "@/lib/priority";
 import { CheckCircle, Segmented, SortToggle, btn, cx } from "@/components/ui";
 import { NONE, filterSelection, matchesGoal } from "@/components/GoalFilter";
 
-const HOUR = 35; // px per hour
+const BASE_HOUR = 35; // px per hour at 1x
+const ZOOMS = [1, 1.5, 2] as const;
 const SNAP = 15; // minutes
 const DEFAULT_DURATION = 30;
 
@@ -217,6 +218,19 @@ export default function CalendarPage() {
               오늘
             </button>
           )}
+          {view !== "month" && (
+            <button
+              type="button"
+              aria-label="타임라인 확대"
+              className={cx(btn.outline, "shrink-0 px-2.5 py-1 text-xs tabular-nums")}
+              onClick={() => {
+                const z = settings.calendarZoom ?? 1;
+                update({ calendarZoom: ZOOMS[(ZOOMS.indexOf(z as (typeof ZOOMS)[number]) + 1) % ZOOMS.length] });
+              }}
+            >
+              🔍 {settings.calendarZoom ?? 1}x
+            </button>
+          )}
           <SettingsGear />
         </div>
         <div className="flex items-center justify-between gap-2">
@@ -378,6 +392,7 @@ function TimeGrid({
 }) {
   const { setDone, saveItem, postpone } = useData();
   const { settings } = useSettings();
+  const HOUR = BASE_HOUR * (settings.calendarZoom ?? 1);
   // Timeline minutes at the top edge (02:00, or 05:00 with the small hours hidden).
   const top0 = settings.showNight ? 0 : NIGHT_HIDDEN;
   const px = (tm: number) => ((tm - top0) / 60) * HOUR;
@@ -399,7 +414,7 @@ function TimeGrid({
     const m = nowMinutes();
     const tm = m >= DAY_START ? m - DAY_START : m + 24 * 60 - DAY_START;
     if (el) el.scrollTop = Math.max(0, ((Math.min(tm, 15 * 60) - top0) / 60 - 1.5) * HOUR);
-  }, [top0]);
+  }, [top0, HOUR]);
 
   const startOf = (o: Occurrence) => timeToMinutes(o.item.start_time) ?? -1;
   const perDay = days.map((d) => ({
@@ -822,17 +837,19 @@ function TimeGrid({
                       </div>
                     </div>
                     {/* Bottom bar: drag to make the block longer or shorter. */}
+                    {!compact && (
                     <div
                       aria-label="끝 시간 조절"
                       className={cx(
                         "absolute inset-x-0 bottom-0 flex cursor-ns-resize items-end justify-center pb-[2px]",
-                        compact ? "h-1" : "h-2",
+                        "h-2",
                       )}
                       onPointerDown={(e) => startBlockResize(e, p, day)}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {!compact && <span className={cx("h-[3px] w-5 rounded-full", faded ? "bg-fg/25" : "bg-white/70")} />}
+                      <span className={cx("h-[3px] w-5 rounded-full", faded ? "bg-fg/25" : "bg-white/70")} />
                     </div>
+                    )}
                   </div>
                 );
               })}
