@@ -23,6 +23,9 @@ export interface Settings {
   tabs: TabConfig[];
   /** Calendar: show 02:00–05:00 (hidden by default). */
   showNight: boolean;
+  /** Habits not done by midnight are marked 실패 (days from autoFailSince on). */
+  autoFailHabits: boolean;
+  autoFailSince: string | null;
 }
 
 const DEFAULTS: Settings = {
@@ -36,6 +39,8 @@ const DEFAULTS: Settings = {
   showCompleted: true,
   tabs: DEFAULT_TABS,
   showNight: false,
+  autoFailHabits: false,
+  autoFailSince: null,
 };
 
 const KEY = "gthc:settings";

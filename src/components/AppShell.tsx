@@ -1,6 +1,7 @@
 "use client";
 
 import { filterGoalIds } from "./GoalFilter";
+import { AutoFailHabits } from "./AutoFailHabits";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect } from "react";
@@ -160,6 +161,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <ReminderManager />
+      <AutoFailHabits />
       <ReminderActions />
     </div>
   );

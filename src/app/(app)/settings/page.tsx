@@ -235,6 +235,13 @@ export default function SettingsPage() {
         <Row label="완료한 항목 표시" desc="오늘 탭에서 완료한 항목을 보여줘요">
           <Switch checked={settings.showCompleted} onChange={(v) => update({ showCompleted: v })} label="완료 항목 표시" />
         </Row>
+        <Row label="자정에 미완료 습관 실패 처리" desc="그날 하지 않은 습관을 밤 12시가 지나면 실패로 기록해요" nowrap>
+          <Switch
+            checked={settings.autoFailHabits}
+            onChange={(v) => update({ autoFailHabits: v, autoFailSince: v ? todayKey() : settings.autoFailSince })}
+            label="자정에 미완료 습관 실패 처리"
+          />
+        </Row>
       </Card>
 
       <Card title="탭 구성">

@@ -1,5 +1,6 @@
 "use client";
 
+import { addSkip } from "@/lib/skips";
 import { PRIORITIES } from "@/lib/priority";
 import { useState } from "react";
 import type { Item } from "@/lib/types";
@@ -64,7 +65,7 @@ export function ItemRow({
   time,
   flat,
 }: ItemRowProps) {
-  const { data, goalsById, setDone, setCount, checkIn, postpone, removeItem, index } = useData();
+  const { data, goalsById, setDone, setStatus, setCount, checkIn, failDay, postpone, index } = useData();
   const subs = item.kind === "todo" ? data.items.filter((i) => i.parent_id === item.id) : [];
   // A one-off 세부 할 일 counts on its own date; a repeating one on this row's date.
   const subDate = (s: Item) => (s.recurrence === "none" ? s.date : date);
@@ -96,13 +97,19 @@ export function ItemRow({
     await postpone({ item, ...occ }, target);
   }
 
-  async function swipeDelete() {
-    const kids = data.items.filter((i) => i.parent_id === item.id).length;
-    const what =
-      item.recurrence !== "none" ? "\n반복 일정 전체가 삭제돼요." : kids ? `\n세부 할 일 ${kids}개도 함께 삭제돼요.` : "";
-    if (!window.confirm(`'${item.title}'을(를) 삭제할까요?${what}`)) return;
-    await removeItem(item.id);
-    toast({ kind: "info", title: "삭제했어요", body: item.title });
+  // Swipe right: 실패. Several times a day: only this round is skipped; at the last round the day is given up.
+  async function swipeFail() {
+    if ((target > 1 || periodTarget) && !timeTarget) {
+      if (!periodTarget && addSkip(item.id, date, item.reminder_times, time)) {
+        await failDay(item.id, date);
+        toast({ kind: "info", title: "실패로 기록했어요", body: item.title });
+        return;
+      }
+      toast({ kind: "info", title: "이번 회는 실패로 넘겼어요", body: item.title });
+      return;
+    }
+    await setStatus(item.id, date, "failed");
+    toast({ kind: "info", title: "실패로 기록했어요", body: item.title });
   }
 
   async function swipePostpone() {
@@ -110,8 +117,8 @@ export function ItemRow({
     await postpone({ item, ...occ }, quickPostponeTarget(item, index, date));
   }
 
-  // 오른쪽으로 밀면 삭제, 왼쪽으로 밀면 미루기.
-  const swipe = useRowSwipe(() => void swipePostpone(), () => void swipeDelete());
+  // 오른쪽으로 밀면 실패, 왼쪽으로 밀면 미루기.
+  const swipe = useRowSwipe(() => void swipePostpone(), () => void swipeFail());
 
   const radius = flat ? "" : minimal || dense ? "rounded-xl" : "rounded-2xl";
   return (
@@ -126,7 +133,7 @@ export function ItemRow({
           Math.abs(swipe.dx) < SWIPE_ACTION_PX && "opacity-60",
         )}
       >
-        {swipe.dx > 0 ? "삭제" : item.recurrence === "none" ? "내일로" : "다음 일정"}
+        {swipe.dx > 0 ? "실패" : item.recurrence === "none" ? "내일로" : "다음 일정"}
       </div>
     )}
     <div
