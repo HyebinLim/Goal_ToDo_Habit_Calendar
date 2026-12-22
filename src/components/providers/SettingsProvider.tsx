@@ -27,7 +27,7 @@ export interface Settings {
   autoFailHabits: boolean;
   autoFailSince: string | null;
   /** Calendar timeline zoom (hour height multiplier). */
-  calendarZoom: 1 | 1.5 | 2;
+  calendarZoom: number;
 }
 
 const DEFAULTS: Settings = {

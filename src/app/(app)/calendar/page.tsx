@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Item, Occurrence } from "@/lib/types";
 import {
   WEEKDAYS_KO,
@@ -33,7 +33,8 @@ import { CheckCircle, Segmented, SortToggle, btn, cx } from "@/components/ui";
 import { NONE, filterSelection, matchesGoal } from "@/components/GoalFilter";
 
 const BASE_HOUR = 35; // px per hour at 1x
-const ZOOMS = [1, 1.5, 2] as const;
+const ZOOM_MIN = 0.6;
+const ZOOM_MAX = 3;
 const SNAP = 15; // minutes
 const DEFAULT_DURATION = 30;
 
@@ -218,19 +219,6 @@ export default function CalendarPage() {
               오늘
             </button>
           )}
-          {view !== "month" && (
-            <button
-              type="button"
-              aria-label="타임라인 확대"
-              className={cx(btn.outline, "shrink-0 px-2.5 py-1 text-xs tabular-nums")}
-              onClick={() => {
-                const z = settings.calendarZoom ?? 1;
-                update({ calendarZoom: ZOOMS[(ZOOMS.indexOf(z as (typeof ZOOMS)[number]) + 1) % ZOOMS.length] });
-              }}
-            >
-              🔍 {settings.calendarZoom ?? 1}x
-            </button>
-          )}
           <SettingsGear />
         </div>
         <div className="flex items-center justify-between gap-2">
@@ -391,8 +379,13 @@ function TimeGrid({
   onOpenDay: (d: string) => void;
 }) {
   const { setDone, saveItem, postpone } = useData();
-  const { settings } = useSettings();
-  const HOUR = BASE_HOUR * (settings.calendarZoom ?? 1);
+  const { settings, update } = useSettings();
+  // Pinch (two fingers, or a trackpad pinch on PC) zooms the timeline; kept between visits.
+  const [zoom, setZoom] = useState(() => settings.calendarZoom ?? 1);
+  const HOUR = BASE_HOUR * zoom;
+  const pinching = useRef(false);
+  // Keeps the spot between the fingers in place while zooming.
+  const anchor = useRef<{ min: number; y: number } | null>(null);
   // Timeline minutes at the top edge (02:00, or 05:00 with the small hours hidden).
   const top0 = settings.showNight ? 0 : NIGHT_HIDDEN;
   const px = (tm: number) => ((tm - top0) / 60) * HOUR;
@@ -414,7 +407,74 @@ function TimeGrid({
     const m = nowMinutes();
     const tm = m >= DAY_START ? m - DAY_START : m + 24 * 60 - DAY_START;
     if (el) el.scrollTop = Math.max(0, ((Math.min(tm, 15 * 60) - top0) / 60 - 1.5) * HOUR);
-  }, [top0, HOUR]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [top0]);
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const a = anchor.current;
+    if (el && a) el.scrollTop = (a.min / 60) * HOUR - a.y;
+  }, [HOUR]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const clamp = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
+    let start: { dist: number; zoom: number } | null = null;
+    let cur = zoom;
+    const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const setAnchor = (y: number) => {
+      const top = el.getBoundingClientRect().top;
+      anchor.current = { min: ((el.scrollTop + y - top) / (BASE_HOUR * cur)) * 60, y: y - top };
+    };
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      pinching.current = true;
+      start = { dist: dist(e.touches), zoom: cur };
+      setAnchor((e.touches[0].clientY + e.touches[1].clientY) / 2);
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!start || e.touches.length !== 2) return;
+      e.preventDefault();
+      cur = clamp((start.zoom * dist(e.touches)) / start.dist);
+      setZoom(cur);
+    };
+    const onEnd = (e: TouchEvent) => {
+      if (!start || e.touches.length >= 2) return;
+      start = null;
+      anchor.current = null;
+      update({ calendarZoom: cur });
+      window.setTimeout(() => (pinching.current = false), 50);
+    };
+    // Trackpad pinch on PC arrives as ctrl + wheel.
+    let saveTimer = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setAnchor(e.clientY);
+      cur = clamp(cur * Math.exp(-e.deltaY / 200));
+      setZoom(cur);
+      window.clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(() => {
+        anchor.current = null;
+        update({ calendarZoom: cur });
+      }, 300);
+    };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd);
+    el.addEventListener("touchcancel", onEnd);
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+      el.removeEventListener("wheel", onWheel);
+      window.clearTimeout(saveTimer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const startOf = (o: Occurrence) => timeToMinutes(o.item.start_time) ?? -1;
   const perDay = days.map((d) => ({
@@ -453,7 +513,7 @@ function TimeGrid({
     const m = Math.floor(yToMin(e.currentTarget, e.clientY) / 30) * 30;
     if (e.pointerType === "mouse") e.currentTarget.setPointerCapture(e.pointerId);
     const timer = window.setTimeout(() => {
-      if (!press.current) return;
+      if (!press.current || pinching.current) return;
       press.current.active = true;
       setSelection({ day, a: m, b: Math.min(m + 60, 24 * 60 - 1) });
       navigator.vibrate?.(15);
@@ -512,6 +572,7 @@ function TimeGrid({
     let last = { x: x0, y: y0 };
 
     const timer = window.setTimeout(() => {
+      if (pinching.current) return finish(false);
       held = true;
       navigator.vibrate?.(15);
       setDrag({ key, ...cur });
@@ -583,7 +644,7 @@ function TimeGrid({
       if (!moved) return;
       void moveBlock(p, cur);
     };
-    const onUp = () => finish(true);
+    const onUp = () => finish(!pinching.current);
     const onCancel = () => finish(false);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -605,6 +666,7 @@ function TimeGrid({
     let armed = !touch;
     const holdTimer = touch
       ? window.setTimeout(() => {
+          if (pinching.current) return finish(false);
           armed = true;
           navigator.vibrate?.(10);
           setDrag({ key, day, start: p.start, end: p.end });
@@ -667,7 +729,7 @@ function TimeGrid({
       if (!moved) openReminderSheet({ itemId: p.occ.item.id, date: p.occ.date, origin: p.occ.origin, fromCalendar: true });
       else if (end !== p.end) void moveBlock(p, { day, start: p.start, end });
     };
-    const onUp = () => finish(true);
+    const onUp = () => finish(!pinching.current);
     const onCancel = () => finish(false);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
