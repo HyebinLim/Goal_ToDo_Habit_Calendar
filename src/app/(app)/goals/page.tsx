@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
 import type { Goal } from "@/lib/types";
 import { diffDays, todayKey } from "@/lib/date";
-import { BEHIND, NOW_NAME, goalOverall, goalPeriod, periodLabel, shiftPeriod } from "@/lib/goalStats";
+import { BEHIND, goalOverall, goalPeriod, shiftPeriod } from "@/lib/goalStats";
 import { QUOTES, quoteIndexFor } from "@/lib/quotes";
 import { Delta, GoalReview, Pace, ddayLabel, pct } from "@/components/GoalReview";
 import { useSettings } from "@/components/providers/SettingsProvider";
@@ -20,13 +20,11 @@ const isFinished = (goal: Goal) => goal.archived;
 
 const RANGES: TrackRange[] = ["week", "month", "quarter", "year"];
 
-/** 이번 주 · 이번 달 · 이번 분기 · 올해, one card each, swiped sideways. */
+/** 이번 주 · 이번 달 · 이번 분기 · 올해 side by side, one small tile each. */
 function PeriodCards({ today }: { today: string }) {
   const { data, index } = useData();
   const { settings } = useSettings();
   const ws = settings.weekStart;
-  const ref = useRef<HTMLDivElement>(null);
-  const [page, setPage] = useState(0);
   // The average of each goal's own rate, so every goal weighs the same however many items it has.
   const active = data.goals.filter((g) => !isFinished(g));
   const average = (start: string, end: string) => {
@@ -35,53 +33,27 @@ function PeriodCards({ today }: { today: string }) {
       .filter((r): r is number => r !== null);
     return rates.length ? rates.reduce((a, r) => a + r, 0) / rates.length : null;
   };
-  const go = (n: number) => ref.current?.scrollTo({ left: n * ref.current.clientWidth, behavior: "smooth" });
+  const SHORT: Record<TrackRange, string> = { week: "이번 주", month: "이번 달", quarter: "이번 분기", year: "올해" };
 
   return (
-    <div className="mb-2.5">
-      <div
-        ref={ref}
-        onScroll={(e) => setPage(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
-        className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
-      >
-        {RANGES.map((r) => {
-          const b = periodBounds(r, today, ws);
-          const p = periodBounds(r, shiftPeriod(r, today, ws, -1), ws);
-          const now = average(b.start, b.end);
-          return (
-            <div key={r} className="w-full shrink-0 snap-center">
-              <div className="mx-px rounded-2xl bg-surface px-4 py-3 ring-1 ring-line/70">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-[13px] font-semibold">{NOW_NAME[r]}</span>
-                  <span className="text-xs text-muted tabular-nums">{periodLabel(r, b.start, today, ws).replace(/주차$/, "주")}</span>
-                </div>
-                <div className="mt-2 flex items-center gap-3">
-                  <div className="min-w-0 flex-1">
-                    <ProgressBar value={now ?? 0} />
-                  </div>
-                  <span className="flex shrink-0 items-baseline gap-1.5">
-                    <b className="text-sm text-accent">{pct(now)}</b>
-                    <span className="text-[11.5px] font-semibold">
-                      <Delta now={now} prev={average(p.start, p.end)} />
-                    </span>
-                  </span>
-                </div>
-              </div>
+    <div className="mb-2.5 grid grid-cols-4 gap-1.5 md:gap-2.5">
+      {RANGES.map((r) => {
+        const b = periodBounds(r, today, ws);
+        const p = periodBounds(r, shiftPeriod(r, today, ws, -1), ws);
+        const now = average(b.start, b.end);
+        return (
+          <div key={r} className="min-w-0 rounded-2xl bg-surface px-2 py-2.5 text-center ring-1 ring-line/70 md:px-3">
+            <div className="truncate text-[11.5px] font-semibold text-muted">{SHORT[r]}</div>
+            <div className="mt-0.5 text-lg leading-tight font-bold text-accent tabular-nums">{pct(now)}</div>
+            <div className="h-4 truncate text-[10.5px] font-semibold">
+              <Delta now={now} prev={average(p.start, p.end)} />
             </div>
-          );
-        })}
-      </div>
-      <div className="mt-1.5 flex justify-center gap-1.5">
-        {RANGES.map((r, n) => (
-          <button
-            key={r}
-            type="button"
-            aria-label={NOW_NAME[r]}
-            onClick={() => go(n)}
-            className={cx("h-1.5 rounded-full transition-all", page === n ? "w-4 bg-accent" : "w-1.5 bg-line")}
-          />
-        ))}
-      </div>
+            <div className="mt-1">
+              <ProgressBar value={now ?? 0} />
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
