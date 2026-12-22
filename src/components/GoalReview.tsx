@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { Goal } from "@/lib/types";
 import { diffDays, todayKey } from "@/lib/date";
 import { formatProgress } from "@/lib/recurrence";
@@ -70,14 +71,35 @@ export function MetricRows({ goal, today, onClick }: { goal: Goal; today: string
 }
 
 /** All of the goal's 중간 목표 by date: reached ones ticked, missed ones red, the next one bold. */
-export function MilestoneList({ goal, today, onClick }: { goal: Goal; today: string; onClick: () => void }) {
+export function MilestoneList({
+  goal,
+  today,
+  onClick,
+  collapsible,
+}: {
+  goal: Goal;
+  today: string;
+  onClick: () => void;
+  /** Show only the nearest open ones (this month's, else the next) with a toggle for the rest. */
+  collapsible?: boolean;
+}) {
   const { data, index } = useData();
+  const [all, setAll] = useState(false);
   const values = goalMetricValues(goal, data, index, today);
   const list = [...(goal.milestones ?? [])].sort((a, b) => a.due.localeCompare(b.due));
-  const nextId = openMilestones(goal, values)[0]?.id;
+  const open = openMilestones(goal, values);
+  const nextId = open[0]?.id;
+  const doneCount = list.filter((ms) => milestoneDone(goal, ms, values)).length;
+  const monthEnd = `${today.slice(0, 7)}-31`;
+  const near = open.filter((ms) => ms.due <= monthEnd).slice(0, 2);
+  const shownIds = new Set((near.length ? near : open.slice(0, 1)).map((ms) => ms.id));
+  const shown = collapsible && !all ? list.filter((ms) => shownIds.has(ms.id)) : list;
+  const canToggle = collapsible && shown.length < list.length;
   return (
+    <>
     <ul className="space-y-0.5">
-      {list.map((ms) => {
+      {collapsible && !all && shown.length === 0 && <li className="py-1 text-xs text-muted">남은 중간 목표가 없어요 🎉</li>}
+      {shown.map((ms) => {
         const done = milestoneDone(goal, ms, values);
         const late = !done && ms.due < today;
         return (
@@ -107,6 +129,17 @@ export function MilestoneList({ goal, today, onClick }: { goal: Goal; today: str
         );
       })}
     </ul>
+    {(canToggle || (collapsible && all)) && (
+      <button
+        type="button"
+        aria-expanded={all}
+        onClick={() => setAll((v) => !v)}
+        className="mt-1 inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-xs font-medium text-accent hover:bg-accent-soft"
+      >
+        {all ? "접기" : `전체 중간 목표 보기 (${doneCount}/${list.length})`}
+      </button>
+    )}
+    </>
   );
 }
 
@@ -167,13 +200,6 @@ export function GoalReview({ goal, onClose, onCheckin }: { goal: Goal; onClose: 
 
         <MetricRows goal={goal} today={today} onClick={onCheckin} />
 
-        {(goal.milestones ?? []).length > 0 && (
-          <div>
-            <div className="mb-1 text-[13px] font-semibold text-muted">중간 목표</div>
-            <MilestoneList goal={goal} today={today} onClick={onCheckin ?? (() => {})} />
-          </div>
-        )}
-
         <div>
           <div className="mb-1.5 text-[13px] font-semibold text-muted">이번 주</div>
           {week.length === 0 ? (
@@ -203,6 +229,13 @@ export function GoalReview({ goal, onClose, onCheckin }: { goal: Goal; onClose: 
             </ul>
           )}
         </div>
+
+        {(goal.milestones ?? []).length > 0 && (
+          <div>
+            <div className="mb-1 text-[13px] font-semibold text-muted">중간 목표</div>
+            <MilestoneList goal={goal} today={today} onClick={onCheckin ?? (() => {})} collapsible />
+          </div>
+        )}
       </div>
     </Modal>
   );

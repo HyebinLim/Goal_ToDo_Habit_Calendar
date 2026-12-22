@@ -34,6 +34,9 @@ function byTime(a: Occurrence, b: Occurrence, at: (o: Occurrence) => string | nu
   return a.item.title.localeCompare(b.item.title, "ko");
 }
 
+/** One rounded container per section; rows inside are split by hairlines instead of cards. */
+const GROUP_BOX = "divide-y divide-line/60 overflow-hidden rounded-2xl bg-surface ring-1 ring-line/70";
+
 export default function TodayPage() {
   const { data, occurrencesOn, index } = useData();
   const { settings, update } = useSettings();
@@ -135,11 +138,21 @@ export default function TodayPage() {
 
   const groups = useMemo(() => {
     if (settings.todaySort === "time") {
-      const timed = visible.filter((o) => o.item.start_time || o.item.reminder_time);
-      const untimed = visible.filter((o) => !o.item.start_time && !o.item.reminder_time);
+      // 오전 (~12:00) · 오후 (12:00~18:00) · 저녁 (18:00~) by the time shown on the row; no time → 종일.
+      const minOf = (o: Occurrence) => {
+        const t = timeOf(o);
+        return t ? timeToMinutes(t) : null;
+      };
+      const part = (from: number, to: number) => visible.filter((o) => {
+        const m = minOf(o);
+        return m !== null && m >= from && m < to;
+      });
+      const now = isToday ? nowMin : -1;
       return [
-        { key: "timed", title: "시간 지정", color: undefined as string | undefined, list: timed },
-        { key: "untimed", title: "시간 미정", color: undefined as string | undefined, list: untimed },
+        { key: "am", title: "오전", color: undefined as string | undefined, list: part(0, 720), now: now >= 0 && now < 720 },
+        { key: "pm", title: "오후", color: undefined as string | undefined, list: part(720, 1080), now: now >= 720 && now < 1080 },
+        { key: "eve", title: "저녁", color: undefined as string | undefined, list: part(1080, 24 * 60), now: now >= 1080 },
+        { key: "allday", title: "종일 · 시간 미지정", color: undefined as string | undefined, list: visible.filter((o) => minOf(o) === null), now: false },
       ].filter((g) => g.list.length > 0);
     }
     // 우선순위별: todos by priority, then todos without one, then habits.
@@ -152,8 +165,8 @@ export default function TodayPage() {
     }));
     out.push({ key: "none", title: "우선순위 없음", color: "var(--line)", list: todos.filter((o) => !o.item.priority) });
     out.push({ key: "habits", title: "습관", color: KIND_COLOR.habit, list: visible.filter((o) => o.item.kind === "habit") });
-    return out.filter((g) => g.list.length > 0);
-  }, [visible, settings.todaySort]);
+    return out.filter((g) => g.list.length > 0).map((g) => ({ ...g, now: false }));
+  }, [visible, settings.todaySort, timeOf, isToday, nowMin]);
 
   return (
     <div>
@@ -301,7 +314,7 @@ export default function TodayPage() {
             </span>
             <button
               type="button"
-              className="ml-auto text-xs font-medium text-accent"
+              className="-my-1.5 ml-auto py-1.5 text-xs font-medium text-accent"
               onClick={() => update({ showCompleted: !settings.showCompleted })}
             >
               {settings.showCompleted ? "완료 항목 숨기기" : "완료 항목 보기"}
@@ -313,9 +326,9 @@ export default function TodayPage() {
       {overdue.length > 0 && (
         <section className="mb-6">
           <SectionHeader title="밀린 할 일" count={overdue.length} color="#ef4444" />
-          <div className="space-y-1.5">
+          <div className={GROUP_BOX}>
             {overdue.map((i) => (
-              <ItemRow key={i.id} item={i} date={i.date} done={false} showDate overdue minimal />
+              <ItemRow key={i.id} item={i} date={i.date} done={false} showDate overdue minimal flat />
             ))}
           </div>
         </section>
@@ -342,8 +355,20 @@ export default function TodayPage() {
         <div className="space-y-6">
           {groups.map((g) => (
             <section key={g.key}>
-              <SectionHeader title={g.title} count={g.list.length} color={g.color} />
-              <div className="space-y-1.5">
+              <SectionHeader
+                title={g.title}
+                count={g.list.length}
+                color={g.color}
+                right={
+                  g.now ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
+                      지금
+                    </span>
+                  ) : undefined
+                }
+              />
+              <div className={GROUP_BOX}>
                 {nestUnderParents(g.list).map(({ entry: o, nested }) => (
                   <ItemRow
                     key={`${o.item.id}|${o.origin}`}
@@ -354,6 +379,7 @@ export default function TodayPage() {
                     done={o.done}
                     showKind
                     minimal
+                    flat
                     time={timeOf(o)}
                     streak={o.item.kind === "habit" ? habitStreak(o.item, index, today) : undefined}
                   />

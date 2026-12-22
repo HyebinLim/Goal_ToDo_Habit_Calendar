@@ -1,6 +1,5 @@
 "use client";
 
-import { addSkip } from "@/lib/skips";
 import { PRIORITIES } from "@/lib/priority";
 import { useState } from "react";
 import type { Item } from "@/lib/types";
@@ -11,7 +10,7 @@ import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { useToast } from "./providers/ToastProvider";
 import { CheckCircle, GoalDot, KIND_COLOR, cx } from "./ui";
-import { IconArrowRight, IconBell, IconCheck, IconChecklist, IconClock, IconFlame, IconLink, IconRepeat, IconX } from "./icons";
+import { IconBell, IconCheck, IconChecklist, IconClock, IconFlame, IconLink, IconRepeat, IconX } from "./icons";
 import { findLinks } from "@/lib/links";
 import { SWIPE_ACTION_PX, useRowSwipe } from "./useRowSwipe";
 
@@ -37,6 +36,14 @@ export interface ItemRowProps {
   dense?: boolean;
   /** Time shown first in a minimal row (start time or next reminder). */
   time?: string | null;
+  /** Inside a grouped list container: no card of its own, rows split by hairlines. */
+  flat?: boolean;
+}
+
+/** A goal's leading emoji ("📚 독서" → "📚"), or null. */
+function goalEmoji(title: string): string | null {
+  const m = title.match(/^\s*(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*)/u);
+  return m ? m[1] : null;
 }
 
 export function ItemRow({
@@ -55,8 +62,9 @@ export function ItemRow({
   minimal,
   dense,
   time,
+  flat,
 }: ItemRowProps) {
-  const { data, goalsById, setDone, setStatus, setCount, checkIn, failDay, postpone, removeItem, index } = useData();
+  const { data, goalsById, setDone, setCount, checkIn, postpone, removeItem, index } = useData();
   const subs = item.kind === "todo" ? data.items.filter((i) => i.parent_id === item.id) : [];
   // A one-off 세부 할 일 counts on its own date; a repeating one on this row's date.
   const subDate = (s: Item) => (s.recurrence === "none" ? s.date : date);
@@ -105,33 +113,9 @@ export function ItemRow({
   // 오른쪽으로 밀면 삭제, 왼쪽으로 밀면 미루기.
   const swipe = useRowSwipe(() => void swipePostpone(), () => void swipeDelete());
 
-  // Today tab: one quick action at the far right — todos 미루기 (→), habits 실패 (✕).
-  async function quickAction() {
-    if (item.kind === "habit") {
-      // Several times a day/week: ✕ skips only this round; a day short of its target
-      // counts as missed on its own once it's over.
-      if ((target > 1 || periodTarget) && !timeTarget) {
-        // At the last time there's no round left: the day is given up ("1/2 실패").
-        if (!periodTarget && addSkip(item.id, date, item.reminder_times, time)) {
-          await failDay(item.id, date);
-          toast({ kind: "info", title: "실패로 기록했어요", body: item.title });
-          return;
-        }
-        toast({ kind: "info", title: "이번 회는 실패로 넘겼어요", body: item.title });
-        return;
-      }
-      await setStatus(item.id, date, "failed");
-      toast({ kind: "info", title: "실패로 기록했어요", body: item.title });
-      return;
-    }
-    if (item.recurrence === "none") return toTomorrow();
-    const to = quickPostponeTarget(item, index, date);
-    await postpone({ item, ...occ }, to);
-  }
-
-  const radius = minimal || dense ? "rounded-xl" : "rounded-2xl";
+  const radius = flat ? "" : minimal || dense ? "rounded-xl" : "rounded-2xl";
   return (
-    <div className={cx("relative", nested && "ml-6")} data-no-swipe>
+    <div className={cx("relative", nested && (flat ? "pl-6" : "ml-6"))} data-no-swipe>
     {swipe.dx !== 0 && (
       <div
         aria-hidden="true"
@@ -148,10 +132,11 @@ export function ItemRow({
     <div
       {...swipe.handlers}
       className={cx(
-        "group relative touch-pan-y bg-surface px-3.5 ring-1 ring-line/70 hover:ring-line",
+        "group relative touch-pan-y bg-surface px-3.5",
+        !flat && "ring-1 ring-line/70 hover:ring-line",
         swipe.dx === 0 && "transition",
         radius,
-        minimal ? "py-1.5" : dense ? "py-1.5" : "py-3",
+        flat ? "py-0.5" : minimal ? "py-1.5" : dense ? "py-1.5" : "py-3",
       )}
       style={swipe.dx ? { transform: `translateX(${swipe.dx}px)` } : undefined}
     >
@@ -220,18 +205,33 @@ export function ItemRow({
       <button
         type="button"
         onClick={() => openItem({ item, occurrence: occ })}
-        className="min-w-0 flex-1 text-left"
+        className={cx("flex min-w-0 flex-1 flex-col justify-center self-stretch text-left", flat && "min-h-10")}
       >
         <div className="flex min-w-0 items-center gap-1.5">
-          {minimal && time && (
-            <span className="shrink-0 text-[12.5px] font-semibold text-muted tabular-nums">{time}</span>
-          )}
-          {showKind && (
+          {minimal && time && <span className="shrink-0 text-xs text-muted tabular-nums">{time}</span>}
+          {showKind &&
+            (minimal ? (
+              <span className="shrink-0 text-xs text-muted">{item.kind === "todo" ? "할일" : "습관"}</span>
+            ) : (
+              <span
+                className="shrink-0 rounded-md px-1.5 py-px text-[11.5px] font-semibold"
+                style={{ background: `${KIND_COLOR[item.kind]}1a`, color: KIND_COLOR[item.kind] }}
+              >
+                {item.kind === "todo" ? "할일" : "습관"}
+              </span>
+            ))}
+          {minimal && goals[0] && (
             <span
-              className="shrink-0 rounded-md px-1.5 py-px text-[11.5px] font-semibold"
-              style={{ background: `${KIND_COLOR[item.kind]}1a`, color: KIND_COLOR[item.kind] }}
+              className={cx(
+                "shrink-0 leading-none",
+                goalEmoji(goals[0].title)
+                  ? "text-[13px]"
+                  : "max-w-[4.5rem] truncate rounded px-1 py-0.5 text-[10.5px] font-semibold",
+              )}
+              style={goalEmoji(goals[0].title) ? undefined : { background: `${goals[0].color}1f`, color: goals[0].color }}
+              title={goals.map((g) => g.title).join(", ")}
             >
-              {item.kind === "todo" ? "할일" : "습관"}
+              {goalEmoji(goals[0].title) ?? goals[0].title}
             </span>
           )}
           <div
@@ -356,25 +356,6 @@ export function ItemRow({
           {subsDone}/{subs.length}
         </button>
       )}
-        <div className="grid w-8 shrink-0 place-items-center">
-          {!handled && (
-            <button
-              type="button"
-              aria-label={item.kind === "habit" ? `${item.title} 실패` : `${item.title} 미루기`}
-              onClick={() => void quickAction()}
-              className={cx(
-                "-mr-1.5 rounded-full p-1.5 transition hover:bg-surface-2 active:scale-90",
-                item.kind === "habit" ? "text-red-500/70 hover:text-red-500" : "text-muted hover:text-fg",
-              )}
-            >
-              {item.kind === "habit" ? (
-                <IconX width={18} height={18} strokeWidth={2.5} />
-              ) : (
-                <IconArrowRight width={18} height={18} />
-              )}
-            </button>
-          )}
-        </div>
     </div>
     {subsOpen && subs.length > 0 && (
       <ul className="mt-2 ml-[30px] space-y-0.5 border-l border-line pl-2.5">
