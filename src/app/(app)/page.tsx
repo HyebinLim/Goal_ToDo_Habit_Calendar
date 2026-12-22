@@ -78,14 +78,6 @@ function GoalChips({
   return (
     <div className="-mx-3.5 mt-1 border-t border-line/60 pt-2">
       <div className="no-scrollbar flex snap-x snap-proximity gap-1.5 overflow-x-auto scroll-px-3.5 px-3.5 pb-0.5">
-        <button
-          type="button"
-          aria-pressed={value === null}
-          onClick={() => onChange(null)}
-          className={cx(chipCls(value === null), "items-center px-3 text-xs font-semibold", value !== null && "text-muted ring-line")}
-        >
-          전체
-        </button>
         {chips.map(({ g, o }) => {
           const [emoji, name] = splitEmoji(g.title);
           const on = value === g.id;
