@@ -40,6 +40,12 @@ type Getter = (date: string) => Occurrence[];
 
 /** Hold this long on an empty slot to create an item there, or on a block to move it. */
 const LONG_PRESS_MS = 450;
+/** Holding a block before it can be moved: a little shorter, so moving is easy to start. */
+const BLOCK_HOLD_MS = 320;
+/** Finger jitter allowed while holding a block (touch is less steady than a mouse). */
+const BLOCK_HOLD_TOLERANCE = 16;
+/** Holding the bottom bar before the end time follows the finger (touch only). */
+const RESIZE_HOLD_MS = 220;
 /** While dragging a block this close (px) to the timeline's top / bottom edge, it scrolls. */
 const EDGE_PX = 48;
 /** A horizontal flick at least this long and this quick changes the period. */
@@ -494,7 +500,7 @@ function TimeGrid({
       held = true;
       navigator.vibrate?.(15);
       setDrag({ key, ...cur });
-    }, LONG_PRESS_MS);
+    }, BLOCK_HOLD_MS);
     // While a held block is being dragged, the page must not scroll.
     const noScroll = (ev: TouchEvent) => {
       if (held) ev.preventDefault();
@@ -535,7 +541,7 @@ function TimeGrid({
       const dy = ev.clientY - y0;
       if (!held) {
         // Moving before the hold completes is a scroll or swipe: no tap, no drag.
-        if (Math.hypot(dx, dy) > MOVE_TOLERANCE) finish(false);
+        if (Math.hypot(dx, dy) > (ev.pointerType === "mouse" ? MOVE_TOLERANCE : BLOCK_HOLD_TOLERANCE)) finish(false);
         return;
       }
       if (!moved && Math.hypot(dx, dy) <= MOVE_TOLERANCE) return;
@@ -573,11 +579,22 @@ function TimeGrid({
   function startBlockResize(e: React.PointerEvent, p: Placed, day: string) {
     if (e.button !== 0) return;
     e.stopPropagation();
-    e.preventDefault();
+    const touch = e.pointerType !== "mouse";
+    if (!touch) e.preventDefault();
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const key = `${p.occ.item.id}|${p.occ.origin}`;
+    const x0 = e.clientX;
     const y0 = e.clientY;
+    // On touch the bar only takes over after a short hold; a quick drag is a scroll.
+    let armed = !touch;
+    const holdTimer = touch
+      ? window.setTimeout(() => {
+          armed = true;
+          navigator.vibrate?.(10);
+          setDrag({ key, day, start: p.start, end: p.end });
+        }, RESIZE_HOLD_MS)
+      : 0;
     const box0 = scrollRef.current?.scrollTop ?? 0;
     let lastY = y0;
     let moved = false;
@@ -603,13 +620,19 @@ function TimeGrid({
       if (box.scrollTop !== before) place();
       raf = requestAnimationFrame(autoScroll);
     };
-    const noScroll = (ev: TouchEvent) => ev.preventDefault();
+    const noScroll = (ev: TouchEvent) => {
+      if (armed) ev.preventDefault();
+    };
     window.addEventListener("touchmove", noScroll, { passive: false });
     const onMove = (ev: PointerEvent) => {
       if (ended) return;
+      if (!armed) {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > BLOCK_HOLD_TOLERANCE) finish(false);
+        return;
+      }
       lastY = ev.clientY;
-      // A few px of slack so a tap on the bar doesn't change anything.
-      if (!moved && Math.abs(lastY - y0) < 6) return;
+      // Some slack so a tap or a steady hold on the bar doesn't change anything.
+      if (!moved && Math.abs(lastY - y0) < 12) return;
       moved = true;
       place();
       if (!raf) raf = requestAnimationFrame(autoScroll);
@@ -617,6 +640,7 @@ function TimeGrid({
     const finish = (commit: boolean) => {
       if (ended) return;
       ended = true;
+      window.clearTimeout(holdTimer);
       if (raf) cancelAnimationFrame(raf);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
@@ -801,8 +825,8 @@ function TimeGrid({
                     <div
                       aria-label="끝 시간 조절"
                       className={cx(
-                        "absolute inset-x-0 bottom-0 flex cursor-ns-resize touch-none items-end justify-center pb-[2px]",
-                        compact ? "h-1.5" : "h-2.5",
+                        "absolute inset-x-0 bottom-0 flex cursor-ns-resize items-end justify-center pb-[2px]",
+                        compact ? "h-1" : "h-2",
                       )}
                       onPointerDown={(e) => startBlockResize(e, p, day)}
                       onClick={(e) => e.stopPropagation()}
