@@ -35,7 +35,8 @@ import { GoalMultiSelect } from "./GoalMultiSelect";
 import { PRIORITIES, PRIORITY_ORDER } from "@/lib/priority";
 import { TimeField } from "./TimeField";
 import { Field, KIND_COLOR, Modal, Segmented, Switch, btn, cx, inputCls } from "./ui";
-import { IconArrowRight, IconBell, IconCheck, IconClock, IconPlus, IconRepeat, IconTrash, IconX } from "./icons";
+import { IconArrowRight, IconBell, IconCheck, IconClock, IconLink, IconPlus, IconRepeat, IconTrash, IconX } from "./icons";
+import { findLinks, linkLabel } from "@/lib/links";
 
 export interface ItemEditorRequest {
   item?: Item;
@@ -960,6 +961,23 @@ export function ItemModal({
             value={form.note ?? ""}
             onChange={(e) => set("note", e.target.value)}
           />
+          {findLinks(form.note).length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {findLinks(form.note).map((url) => (
+                <a
+                  key={url}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex max-w-full items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent"
+                >
+                  <IconLink width={12} height={12} className="shrink-0" />
+                  <span className="truncate">{linkLabel(url)}</span>
+                  <span className="shrink-0">↗</span>
+                </a>
+              ))}
+            </div>
+          )}
         </Field>
 
         <button type="submit" className="hidden" />

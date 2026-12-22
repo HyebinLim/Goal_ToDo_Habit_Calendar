@@ -2,7 +2,7 @@
 
 import { useSkips } from "@/lib/skips";
 import { PRIORITIES, PRIORITY_ORDER } from "@/lib/priority";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listTimeOf } from "@/lib/reminders";
 import type { Occurrence } from "@/lib/types";
 import { addDays, formatFullKoreanDate, relativeLabel, timeToMinutes, todayKey } from "@/lib/date";
@@ -40,6 +40,48 @@ export default function TodayPage() {
   const today = todayKey();
   // The day being viewed; ‹ › step through past and future days.
   const [day, setDay] = useState(today);
+  const datePicker = useRef<HTMLInputElement>(null);
+  const openDatePicker = () => {
+    const el = datePicker.current;
+    if (!el) return;
+    try {
+      el.showPicker();
+    } catch {
+      el.focus();
+      el.click();
+    }
+  };
+  // Swipe sideways anywhere on the page: next / previous day (a quick flick only, not inside a dialog or a field).
+  useEffect(() => {
+    let s0: { x: number; y: number; t: number } | null = null;
+    const start = (e: TouchEvent) => {
+      const target = e.target as HTMLElement;
+      const p = e.touches[0];
+      s0 =
+        e.touches.length === 1 && !target.closest('input, textarea, select, [role="dialog"], [data-no-swipe]')
+          ? { x: p.clientX, y: p.clientY, t: e.timeStamp }
+          : null;
+    };
+    const end = (e: TouchEvent) => {
+      const p = e.changedTouches[0];
+      const from = s0;
+      s0 = null;
+      if (!from || !p || e.timeStamp - from.t > 400) return;
+      const dx = p.clientX - from.x;
+      const dy = p.clientY - from.y;
+      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      setDay((d) => addDays(d, dx < 0 ? 1 : -1));
+    };
+    const cancel = () => (s0 = null);
+    document.addEventListener("touchstart", start, { passive: true });
+    document.addEventListener("touchend", end);
+    document.addEventListener("touchcancel", cancel);
+    return () => {
+      document.removeEventListener("touchstart", start);
+      document.removeEventListener("touchend", end);
+      document.removeEventListener("touchcancel", cancel);
+    };
+  }, []);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -139,8 +181,27 @@ export default function TodayPage() {
             >
               <IconChevronLeft width={20} height={20} />
             </button>
-            <h1 className="min-w-[3.5rem] text-center text-2xl font-bold tracking-tight whitespace-nowrap">
-              {dayLabel.replace(/ \(.\)$/, "")}
+            <h1 className="relative">
+              <button
+                type="button"
+                aria-label="날짜 고르기"
+                className="flex min-w-[3.5rem] items-center justify-center gap-0.5 rounded-lg text-2xl font-bold tracking-tight whitespace-nowrap hover:text-accent"
+                onClick={openDatePicker}
+              >
+                {dayLabel.replace(/ \(.\)$/, "")}
+                <IconChevronRight width={14} height={14} className="rotate-90 text-muted" />
+              </button>
+              <input
+                ref={datePicker}
+                type="date"
+                tabIndex={-1}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+                value={day}
+                onChange={(e) => {
+                  if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setDay(e.target.value);
+                }}
+              />
             </h1>
             <button
               type="button"

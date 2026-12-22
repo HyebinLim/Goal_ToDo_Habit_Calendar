@@ -11,7 +11,8 @@ import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { useToast } from "./providers/ToastProvider";
 import { CheckCircle, GoalDot, KIND_COLOR, cx } from "./ui";
-import { IconArrowRight, IconBell, IconCheck, IconChecklist, IconClock, IconFlame, IconRepeat, IconX } from "./icons";
+import { IconArrowRight, IconBell, IconCheck, IconChecklist, IconClock, IconFlame, IconLink, IconRepeat, IconX } from "./icons";
+import { findLinks } from "@/lib/links";
 
 export interface ItemRowProps {
   item: Item;
@@ -73,6 +74,7 @@ export function ItemRow({
   const [timeLog, setTimeLog] = useState(false);
   const failLabel = failed && target > 1 && !timeTarget && dayCount > 0 ? `${dayCount}/${target} 실패` : "실패";
   const { openItem } = useEditor();
+  const link = findLinks(item.note)[0];
   const toast = useToast();
   const goals = item.goal_ids.map((g) => goalsById.get(g)).filter((g) => g !== undefined);
   const color = goals[0]?.color ?? KIND_COLOR[item.kind];
@@ -205,6 +207,26 @@ export function ItemRow({
           >
             {item.title}
           </div>
+          {link && (
+            <span
+              role="link"
+              tabIndex={0}
+              aria-label="메모의 링크 열기"
+              className="-my-1 shrink-0 rounded-full p-1 text-accent hover:bg-accent-soft"
+              onClick={(e) => {
+                e.stopPropagation();
+                window.open(link, "_blank", "noopener,noreferrer");
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.stopPropagation();
+                e.preventDefault();
+                window.open(link, "_blank", "noopener,noreferrer");
+              }}
+            >
+              <IconLink width={14} height={14} />
+            </span>
+          )}
           {minimal && streak !== undefined && streak > 0 && (
             <span className="inline-flex shrink-0 items-center gap-0.5 text-[11.5px] font-semibold text-orange-500">
               <IconFlame width={12} height={12} />
