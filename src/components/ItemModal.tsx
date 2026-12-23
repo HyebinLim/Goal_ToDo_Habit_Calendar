@@ -303,6 +303,7 @@ export function ItemModal({
       goal_ids: form.goal_ids.filter((g) => data.goals.some((x) => x.id === g)),
       goal_id: form.goal_ids.find((g) => data.goals.some((x) => x.id === g)) ?? null,
       end_date: form.recurrence !== "none" ? (endDateOn ? form.end_date : null) : multiDay ? form.end_date : null,
+      skip_holidays: form.recurrence !== "none" && Boolean(form.skip_holidays),
       start_time: timeOn ? form.start_time : null,
       end_time: timeOn && form.start_time ? form.end_time : null,
       ...(() => {
@@ -672,6 +673,16 @@ export function ItemModal({
                   }}
                 />
               </div>
+            </div>
+          )}
+          {form.recurrence !== "none" && (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs text-muted">공휴일 제외</span>
+              <Switch
+                checked={Boolean(form.skip_holidays)}
+                label="공휴일 제외"
+                onChange={(v) => set("skip_holidays", v)}
+              />
             </div>
           )}
         </div>

@@ -56,6 +56,7 @@ export function normalizeItem(row: Record<string, unknown>): Item {
     target_period: r.target_period && r.target_period !== "day" ? r.target_period : null,
     target_unit: r.target_unit === "hour" || r.target_unit === "minute" ? r.target_unit : null,
     no_date: Boolean(r.no_date),
+    skip_holidays: Boolean(r.skip_holidays),
     parent_id: r.parent_id ?? null,
     time_history: toTimeHistory(r.time_history),
     priority: toPriority(r.priority),
@@ -123,6 +124,7 @@ function itemPayload(item: Item, userId: string) {
     end_time: item.end_time,
     reminder_times: item.reminder_times,
     reminder_time: item.reminder_times[0] ?? null,
+    skip_holidays: Boolean(item.skip_holidays),
   };
 }
 
@@ -194,17 +196,24 @@ export class SupabaseRepo implements Repo {
   }
 
   async upsertItem(item: Item) {
-    const { error } = await this.sb.from("items").upsert(itemPayload(item, this.userId));
-    this.check(error);
+    await this.upsertItemRows([itemPayload(item, this.userId)]);
   }
 
   async upsertItems(items: Item[]) {
     for (let i = 0; i < items.length; i += 500) {
-      const { error } = await this.sb
-        .from("items")
-        .upsert(items.slice(i, i + 500).map((it) => itemPayload(it, this.userId)));
-      this.check(error);
+      await this.upsertItemRows(items.slice(i, i + 500).map((it) => itemPayload(it, this.userId)));
     }
+  }
+
+  /** Saves item rows; before the skip_holidays column exists (schema not yet updated), without it. */
+  private async upsertItemRows(rows: Record<string, unknown>[]) {
+    const { error } = await this.sb.from("items").upsert(rows);
+    if (error && /skip_holidays/.test(error.message)) {
+      const { error: again } = await this.sb.from("items").upsert(rows.map(({ skip_holidays: _s, ...r }) => (void _s, r)));
+      this.check(again);
+      return;
+    }
+    this.check(error);
   }
 
   async deleteItem(id: string) {

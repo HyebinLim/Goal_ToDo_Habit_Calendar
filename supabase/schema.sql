@@ -78,6 +78,8 @@ alter table public.items add column if not exists time_history jsonb not null de
 -- 세부 할 일: a todo can belong to a parent todo (deleted with it).
 alter table public.items add column if not exists parent_id uuid references public.items (id) on delete cascade;
 create index if not exists items_parent_idx on public.items (parent_id);
+-- 공휴일 제외: a repeating item skips Korean public holidays.
+alter table public.items add column if not exists skip_holidays boolean not null default false;
 -- Earlier checklist steps (subtasks jsonb) become real child todos, once.
 do $$
 declare p record; st jsonb; new_id uuid;

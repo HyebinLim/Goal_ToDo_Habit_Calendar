@@ -97,6 +97,8 @@ export interface Item {
   /** For "months": same date ("day", default), the start date's nth weekday ("nth"), or last weekday ("last"). */
   recur_month_mode: MonthMode | null;
   end_date: string | null; // last day for recurring items
+  /** A repeating item skips Korean public holidays. */
+  skip_holidays?: boolean;
   start_time: string | null; // HH:MM
   end_time: string | null; // HH:MM
   /** Optional: how many check-ins per target_period count as complete. null = one check a day. */

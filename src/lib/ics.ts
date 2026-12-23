@@ -1,6 +1,7 @@
 import type { AppData, Item } from "./types";
 import { addDays, dayOfWeek, fromKey, minutesToTime, timeToMinutes } from "./date";
 import { buildIndex, nthOfMonth, recurrenceText, ruleOccurs, activeOverrides, spanEnd } from "./recurrence";
+import { holidayDates } from "./holidays";
 
 /**
  * How far back ✅ marks are written. Recurring items themselves are sent as
@@ -268,7 +269,11 @@ export function buildIcs(
       }
     }
     if (!first) continue;
-    const exdates = [...dropped].filter((d) => d > first).map((d) => when(d, "EXDATE"));
+    // 공휴일 제외: the RRULE knows nothing of holidays, so each one it would hit is left out.
+    const holidayGaps = item.skip_holidays
+      ? holidayDates().filter((d) => d > first && ruleOccurs({ ...item, skip_holidays: false }, d) && !dropped.has(d))
+      : [];
+    const exdates = [...dropped, ...holidayGaps].filter((d) => d > first).map((d) => when(d, "EXDATE"));
     event([when(first, "DTSTART"), when(first, "DTEND"), `RRULE:${rule}`, ...exdates, `SUMMARY:${title(undefined)}`]);
 
     // The time an occurrence had before a "from this day on" time change, if any.

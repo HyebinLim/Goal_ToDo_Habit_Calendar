@@ -172,7 +172,7 @@ export function ItemRow({
             <IconX width={13} height={13} strokeWidth={3} />
           </span>
         </button>
-      ) : (target > 1 && !done && !periodTarget) || timeTarget ? (
+      ) : (target > 1 && !done) || timeTarget ? (
         <button
           type="button"
           role="checkbox"
@@ -180,9 +180,18 @@ export function ItemRow({
           aria-label={
             timeTarget
               ? `${item.title} ${formatProgress(item, count, target)} · 눌러서 시간 기록`
-              : `${item.title} ${count}/${target}회 · 눌러서 1회 추가`
+              : periodTarget && dayCount > 0
+                ? `${item.title} ${count}/${target}회 · 눌러서 오늘 기록 취소`
+                : `${item.title} ${count}/${target}회 · 눌러서 1회 추가`
           }
-          onClick={() => (timeTarget ? setTimeLog(true) : void checkIn(item.id, date))}
+          onClick={() =>
+            timeTarget
+              ? setTimeLog(true)
+              : periodTarget
+                ? // "주에 N번": one check-in per day; tapping a day that has it takes it back.
+                  void (dayCount > 0 ? uncheck(item.id, date) : setCount(item.id, date, 1))
+                : void checkIn(item.id, date)
+          }
           className="grid shrink-0 place-items-center rounded-full transition-transform active:scale-90"
           style={{ width: 34, height: 34, margin: -6 }}
         >

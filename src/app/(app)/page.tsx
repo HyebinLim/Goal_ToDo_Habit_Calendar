@@ -10,6 +10,7 @@ import { IconChevronLeft, IconChevronRight, IconSearch, IconX } from "@/componen
 import { SearchResults } from "@/components/SearchPanel";
 import { habitStreak, spanEnd } from "@/lib/recurrence";
 import { goalOverall } from "@/lib/goalStats";
+import { holidayName } from "@/lib/holidays";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { useSettings } from "@/components/providers/SettingsProvider";
@@ -200,6 +201,7 @@ export default function TodayPage() {
             <span className="truncate">
               {day.slice(0, 4) === today.slice(0, 4) ? formatFullKoreanDate(day).replace(/^\d+년 /, "") : formatFullKoreanDate(day)}
             </span>
+            {holidayName(day) && <span className="shrink-0 text-red-500">{holidayName(day)}</span>}
             {!isToday && (
               <button
                 type="button"

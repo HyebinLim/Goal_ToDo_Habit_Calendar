@@ -1,5 +1,6 @@
 import type { AppData, Item, Occurrence, Override, Recurrence, TargetPeriod } from "./types";
 import { addDays, addMonths, dayOfWeek, diffDays, fromKey, startOfWeek, WEEKDAYS_KO } from "./date";
+import { isHoliday } from "./holidays";
 
 export const RECURRENCE_LABELS: Record<Recurrence, string> = {
   none: "반복 안 함",
@@ -87,6 +88,7 @@ export function ruleOccurs(item: Item, date: string): boolean {
   if (item.no_date) return false;
   if (date < item.date) return false;
   if (item.recurrence !== "none" && item.end_date && date > item.end_date) return false;
+  if (item.recurrence !== "none" && item.skip_holidays && isHoliday(date)) return false;
   switch (item.recurrence) {
     case "none":
       return date === item.date;

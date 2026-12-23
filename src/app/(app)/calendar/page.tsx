@@ -22,6 +22,7 @@ import {
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { openReminderSheet } from "@/components/ReminderActions";
+import { holidayName } from "@/lib/holidays";
 import { SettingsGear } from "@/components/SettingsGear";
 import {
   useSettings,
@@ -478,6 +479,7 @@ function TimeGrid({
   }, []);
 
   const startOf = (o: Occurrence) => timeToMinutes(o.item.start_time) ?? -1;
+  const anyHoliday = days.some((d) => holidayName(d));
   const perDay = days.map((d) => ({
     day: d,
     timed: layoutDay([
@@ -781,12 +783,13 @@ function TimeGrid({
 
   return (
     <div className="overflow-hidden border-y border-line bg-surface md:rounded-2xl md:border md:ring-0">
-      {/* Day headers */}
+      {/* Day headers (a 공휴일 shows in red, with its name) */}
       <div className="flex border-b border-line">
         <div className="w-11 shrink-0" />
         {days.map((d) => {
           const dow = dayOfWeek(d);
           const isToday = d === today;
+          const holiday = holidayName(d);
           return (
             <button
               key={d}
@@ -794,17 +797,22 @@ function TimeGrid({
               onClick={() => !single && onOpenDay(d)}
               className={cx("flex flex-1 flex-col items-center py-2", !single && "hover:bg-surface-2")}
             >
-              <span className={cx("text-[11px]", dow === 0 ? "text-red-500" : dow === 6 ? "text-blue-500" : "text-muted")}>
+              <span
+                className={cx("text-[11px]", dow === 0 || holiday ? "text-red-500" : dow === 6 ? "text-blue-500" : "text-muted")}
+              >
                 {WEEKDAYS_KO[dow]}
               </span>
               <span
                 className={cx(
                   "mt-0.5 grid h-7 min-w-7 place-items-center rounded-full px-1 text-sm font-semibold",
-                  isToday && "bg-accent text-white",
+                  isToday ? "bg-accent text-white" : holiday && "text-red-500",
                 )}
               >
                 {fromKey(d).getDate()}
               </span>
+              {anyHoliday && (
+                <span className="mt-0.5 h-3 max-w-full truncate px-0.5 text-[9px] leading-3 text-red-500">{holiday ?? ""}</span>
+              )}
             </button>
           );
         })}
@@ -1060,11 +1068,24 @@ function MonthView({
                 <span
                   className={cx(
                     "mb-0.5 grid h-6 w-6 place-items-center self-center rounded-full text-xs font-semibold md:self-start",
-                    d === today ? "bg-accent text-white" : !inMonth ? "text-muted/50" : dow === 0 ? "text-red-500" : dow === 6 ? "text-blue-500" : "",
+                    d === today
+                      ? "bg-accent text-white"
+                      : !inMonth
+                        ? holidayName(d) ? "text-red-500/40" : "text-muted/50"
+                        : dow === 0 || holidayName(d)
+                          ? "text-red-500"
+                          : dow === 6
+                            ? "text-blue-500"
+                            : "",
                   )}
                 >
                   {fromKey(d).getDate()}
                 </span>
+                {holidayName(d) && (
+                  <span className={cx("-mt-0.5 truncate px-0.5 text-center text-[9px] leading-3 text-red-500 md:text-left md:text-[10px]", !inMonth && "opacity-40")}>
+                    {holidayName(d)}
+                  </span>
+                )}
                 {list.slice(0, 3).map((o) => {
                   const color = colorOf(o);
                   // A multi-day todo: one bar running through the cells; its name on the first day
