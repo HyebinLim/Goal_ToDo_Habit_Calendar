@@ -198,7 +198,7 @@ export default function GoalsPage() {
           <div className="flex gap-2">
             {checkinGoals(data, index).length > 0 && (
               <button type="button" className={btn.outline} onClick={() => setCheckin({})}>
-                점검
+                달성 기록
               </button>
             )}
             <button type="button" className={cx(btn.primary, "hidden md:inline-flex")} onClick={() => openGoal()}>

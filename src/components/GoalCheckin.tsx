@@ -63,14 +63,14 @@ export function GoalCheckin({ only, onClose }: { only?: string; onClose: () => v
       }
     }
     onClose();
-    if (changed) toast({ kind: "info", title: "목표 점검을 저장했어요", body: `목표 ${changed}개` });
+    if (changed) toast({ kind: "info", title: "달성 기록을 저장했어요", body: `목표 ${changed}개` });
   }
 
   return (
     <Modal
       open
       onClose={onClose}
-      title="목표 점검"
+      title="달성 기록"
       footer={
         <div className="flex justify-end gap-2">
           <button type="button" className={btn.ghost} onClick={onClose}>
@@ -83,7 +83,7 @@ export function GoalCheckin({ only, onClose }: { only?: string; onClose: () => v
       }
     >
       {goals.length === 0 ? (
-        <p className="text-sm text-muted">점검할 세부 목표나 중간 목표가 없어요.</p>
+        <p className="text-sm text-muted">기록할 세부 목표나 중간 목표가 없어요.</p>
       ) : (
         <div className="space-y-3">
           {goals.map((g) => {

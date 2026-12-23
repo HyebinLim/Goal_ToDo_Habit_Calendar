@@ -175,7 +175,7 @@ export function GoalReview({ goal, onClose, onCheckin }: { goal: Goal; onClose: 
           </button>
           {onCheckin && (
             <button type="button" className={btn.outline} onClick={onCheckin}>
-              점검
+              달성 기록
             </button>
           )}
           <button type="button" className={cx(btn.primary, "ml-auto")} onClick={onClose}>

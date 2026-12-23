@@ -114,7 +114,7 @@ export async function GET(request: Request) {
         const key = `goalcheck|${userId}|${date}`;
         if (qs.length && !(await sb.from("reminder_pushes").insert({ key })).error) {
           const body = qs.slice(0, 3).join("\n") + (qs.length > 3 ? `\n외 ${qs.length - 3}개` : "");
-          const ok = await send(JSON.stringify({ title: "🎯 목표 점검", body, tag: `goalcheck-${date}`, url: "/goals?checkin=1" }));
+          const ok = await send(JSON.stringify({ title: "🎯 달성 기록", body, tag: `goalcheck-${date}`, url: "/goals?checkin=1" }));
           if (!ok) await sb.from("reminder_pushes").delete().eq("key", key);
         }
       } catch (e) {

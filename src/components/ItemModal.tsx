@@ -692,11 +692,11 @@ export function ItemModal({
         <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-medium">
-              <IconCheck width={17} height={17} className="text-muted" /> 목표 횟수
+              <IconCheck width={17} height={17} className="text-muted" /> 시행 횟수
             </div>
             <Switch
               checked={countOn}
-              label="목표 횟수"
+              label="시행 횟수"
               onChange={(v) => {
                 setCountOn(v);
                 if (v && !form.target_count) set("target_count", Math.max(2, reminders.length));
@@ -729,7 +729,7 @@ export function ItemModal({
               <input
                 type="number"
                 inputMode="numeric"
-                aria-label="목표 횟수"
+                aria-label="시행 횟수"
                 min={minCount}
                 max={maxCount}
                 className={cx(inputCls, "!w-16 shrink-0 py-1.5 text-center")}
