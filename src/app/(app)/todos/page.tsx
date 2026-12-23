@@ -28,7 +28,7 @@ export default function TodosPage() {
   const { openItem } = useEditor();
   const tab = useCurrentTab();
   const [group, setGroup] = useStoredChoice<"date" | "priority" | "custom">(`todos-sort:${tab?.id ?? "todos"}`, "date", ["date", "priority", "custom"]);
-  const drag = useListDrag(reorderItems);
+  const drag = useListDrag(({ ids, id, parent }) => void reorderItems(ids, { id, parent }));
   const [goalFilter, setGoalFilter] = useState(tab?.goal ?? "all");
   const [showDone, setShowDone] = useState(false);
   // Folded sections and parent todos, per tab, kept on this device.
@@ -159,8 +159,13 @@ export default function TodosPage() {
                   />
                   );
                   // 사용자 정의: hold a row to drag it within its section.
-                  return group === "custom" && !nested ? (
-                    <div key={`${e.item.id}|${e.origin}`} {...drag.props(e.item.id, s.key)}>
+                  // A todo with 세부 할 일 of its own can't become one; a repeating todo can't hold them.
+                  const hasKids = data.items.some((i) => i.parent_id === e.item.id);
+                  return group === "custom" ? (
+                    <div
+                      key={`${e.item.id}|${e.origin}`}
+                      {...drag.props(e.item.id, s.key, { parent: nested ? e.item.parent_id : null, nest: !hasKids })}
+                    >
                       {row}
                     </div>
                   ) : (

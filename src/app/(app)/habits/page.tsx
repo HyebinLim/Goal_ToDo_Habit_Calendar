@@ -45,7 +45,7 @@ export default function HabitsPage() {
   const { openItem } = useEditor();
   const tab = useCurrentTab();
   const [group, setGroup] = useStoredChoice<"all" | "goal" | "custom">(`habits-sort:${tab?.id ?? "habits"}`, "all", ["all", "goal", "custom"]);
-  const drag = useListDrag(reorderItems);
+  const drag = useListDrag(({ ids }) => void reorderItems(ids));
   const [goalFilter, setGoalFilter] = useState(tab?.goal ?? "all");
   const [range, setRange] = useState<TrackRange>("week");
   const { settings } = useSettings();

@@ -38,7 +38,7 @@ interface DataCtx {
   removeGoal: (id: string) => Promise<void>;
   /** Saves the goals' order: ids first to last. */
   reorderGoals: (ids: string[]) => Promise<void>;
-  reorderItems: (ids: string[]) => Promise<void>;
+  reorderItems: (ids: string[], move?: { id: string; parent: string | null }) => Promise<void>;
   saveItem: (item: Item) => Promise<void>;
   removeItem: (id: string) => Promise<void>;
   /** Insert or replace many items at once. */
@@ -241,13 +241,22 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [run],
   );
 
-  /** 사용자 정의: these items get positions in this order (above any items placed later). */
+  /**
+   * 사용자 정의: these items get positions in this order (above any items placed later). With
+   * `move`, that item also changes its todo: a 세부 할 일 of `parent` (taking its goals), or its own.
+   */
   const reorderItems = useCallback(
-    (ids: string[]) => {
+    (ids: string[], move?: { id: string; parent: string | null }) => {
       const pos = new Map(ids.map((id, n) => [id, n + 1]));
-      const changed = dataRef.current.items
-        .filter((i) => pos.has(i.id) && i.item_position !== pos.get(i.id))
-        .map((i) => ({ ...i, item_position: pos.get(i.id)! }));
+      const items = dataRef.current.items;
+      const parent = move?.parent ? items.find((i) => i.id === move.parent) : undefined;
+      const changed = items
+        .filter((i) => (pos.has(i.id) && i.item_position !== pos.get(i.id)) || (move && i.id === move.id && (i.parent_id ?? null) !== move.parent))
+        .map((i) => ({
+          ...i,
+          item_position: pos.get(i.id) ?? i.item_position,
+          ...(move && i.id === move.id ? { parent_id: move.parent, ...(parent ? withGoals(parent.goal_ids) : {}) } : {}),
+        }));
       if (!changed.length) return Promise.resolve();
       const byId = new Map(changed.map((i) => [i.id, i]));
       return run(
