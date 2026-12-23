@@ -223,7 +223,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
             <SectionHead
               open={open.metrics}
               onClick={() => toggle("metrics")}
-              title="지표"
+              title="세부 목표"
               count={metrics.length}
               summary={metrics.map((m) => m.label.trim()).filter(Boolean).join(", ")}
             />
@@ -260,13 +260,13 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                 <div className="flex items-center gap-2">
                   <input
                     className="min-w-0 flex-1 bg-transparent py-1 text-sm font-medium outline-none placeholder:text-muted/60"
-                    placeholder="지표 이름 (예: Blog, 체지방)"
+                    placeholder="세부 목표 이름 (예: Blog, 체지방)"
                     value={m.label}
                     onChange={(e) => set({ label: e.target.value })}
                   />
                   <button
                     type="button"
-                    aria-label="지표 삭제"
+                    aria-label="세부 목표 삭제"
                     className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2"
                     onClick={() => setMetrics((l) => l.filter((_, i) => i !== n))}
                   >
@@ -404,7 +404,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                   </button>
                   {metrics.length > 0 && (
                     <select
-                      aria-label="지표"
+                      aria-label="세부 목표"
                       className={cx(
                         inputCls,
                         "truncate px-1.5 py-1 text-[13px]",
@@ -418,7 +418,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                     >
                       {metrics.map((mm) => (
                         <option key={mm.id} value={mm.id}>
-                          {mm.label || "지표"}
+                          {mm.label || "세부 목표"}
                         </option>
                       ))}
                       <option value="__text">직접 적기</option>
@@ -436,7 +436,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                     <>
                       <input
                         inputMode="decimal"
-                        aria-label="지표 값"
+                        aria-label="세부 목표 값"
                         className={cx(inputCls, "!w-[4.5rem] shrink-0 px-1.5 py-1 text-right text-[13px] tabular-nums")}
                         placeholder="값"
                         value={ms.value}

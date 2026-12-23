@@ -83,7 +83,7 @@ export function GoalCheckin({ only, onClose }: { only?: string; onClose: () => v
       }
     >
       {goals.length === 0 ? (
-        <p className="text-sm text-muted">점검할 지표나 중간 목표가 없어요.</p>
+        <p className="text-sm text-muted">점검할 세부 목표나 중간 목표가 없어요.</p>
       ) : (
         <div className="space-y-3">
           {goals.map((g) => {
