@@ -248,14 +248,14 @@ export default function SettingsPage() {
         <TabSettings />
       </Card>
 
-      <Card title="구글 캘린더 연동 · 위젯">
+      <Card title="구글 캘린더 연동">
         <CalendarFeedCard />
       </Card>
 
-      <Card title="앱 설치 (PWA)">
+      <Card title="앱 설치">
         <Row
           label={standalone ? "앱으로 실행 중이에요 ✓" : "홈 화면에 설치"}
-          desc={standalone ? "설치된 앱에서 사용 중이에요." : "설치하면 일반 앱처럼 전체 화면으로 빠르게 열 수 있어요."}
+          desc={standalone ? undefined : "앱처럼 전체 화면으로 열려요"}
         >
           {canInstall && !standalone && (
             <button type="button" className={btn.primary} onClick={() => void promptInstall()}>
@@ -263,32 +263,19 @@ export default function SettingsPage() {
             </button>
           )}
         </Row>
-        <div className="space-y-4 px-4 py-4 text-sm">
-          <div>
-            <div className="mb-1.5 font-semibold">📱 Android (Chrome)</div>
-            <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed text-muted">
-              <li>Chrome으로 이 사이트(배포된 https 주소)에 접속해 Google로 로그인해요.</li>
-              <li>오른쪽 위 <b>⋮ 메뉴</b>를 눌러요.</li>
-              <li><b>‘홈 화면에 추가’</b> 또는 <b>‘앱 설치’</b>를 선택해요.</li>
-              <li><b>설치</b>를 누르면 홈 화면에 아이콘이 생겨요.</li>
-              <li>처음 실행할 때 알림 권한을 <b>허용</b>해 주세요.</li>
-            </ol>
-          </div>
-          <div>
-            <div className="mb-1.5 font-semibold">💻 PC (Chrome / Edge)</div>
-            <ol className="list-decimal space-y-1 pl-5 text-xs leading-relaxed text-muted">
-              <li>주소창 오른쪽의 <b>설치 아이콘(⊕ 모니터 모양)</b>을 클릭해요.</li>
-              <li>또는 메뉴 → <b>‘앱으로 설치’ / ‘이 사이트를 앱으로 설치’</b>를 선택해요.</li>
-              <li>같은 Google 계정으로 로그인하면 휴대폰과 실시간으로 동기화돼요.</li>
-            </ol>
-          </div>
-          <div>
-            <div className="mb-1.5 font-semibold">🍎 iPhone (Safari)</div>
-            <p className="text-xs leading-relaxed text-muted">
-              공유 버튼 → <b>‘홈 화면에 추가’</b>. (iOS 16.4 이상에서 설치된 앱의 알림을 지원해요.)
-            </p>
-          </div>
-        </div>
+        {!standalone && (
+          <ul className="space-y-1.5 px-4 py-3.5 text-xs text-muted">
+            <li>
+              📱 <b className="text-fg">Android</b> · Chrome <b>⋮</b> → <b>홈 화면에 추가</b>
+            </li>
+            <li>
+              💻 <b className="text-fg">PC</b> · 주소창 오른쪽 <b>설치 아이콘</b> 클릭
+            </li>
+            <li>
+              🍎 <b className="text-fg">iPhone</b> · Safari <b>공유</b> → <b>홈 화면에 추가</b>
+            </li>
+          </ul>
+        )}
       </Card>
 
       <p className="px-1 pb-4 text-center text-[11px] text-muted">목표 · 할 일 · 습관 · v1.0</p>
