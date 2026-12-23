@@ -14,7 +14,7 @@ import type { AppData, CompletionStatus, Goal, Item, Occurrence } from "@/lib/ty
 import { LocalRepo, SupabaseRepo, withGoals, type Repo } from "@/lib/repo";
 import { addDays, diffDays, todayKey } from "@/lib/date";
 import { getSupabase } from "@/lib/supabase/client";
-import { buildIndex, dayCap, dayCountOf, defaultStep, occurrencesOn, spanEnd, targetOf, timesOn, type DataIndex } from "@/lib/recurrence";
+import { buildIndex, dayCap, dayCountOf, defaultStep, isPeriodTarget, occurrencesOn, periodRange, spanEnd, targetOf, timesOn, type DataIndex } from "@/lib/recurrence";
 import { useToast } from "./ToastProvider";
 import { useSettings } from "./SettingsProvider";
 
@@ -51,6 +51,11 @@ interface DataCtx {
   checkIn: (itemId: string, date: string) => Promise<void>;
   /** Give up the whole day: 실패, keeping the check-ins already made ("1/2 실패"). */
   failDay: (itemId: string, date: string) => Promise<void>;
+  /**
+   * Take back a check-in on `date`. For "주에 N번" with nothing recorded that day (the period
+   * was filled on other days), the latest check-in of that period is taken back instead.
+   */
+  uncheck: (itemId: string, date: string) => Promise<void>;
   /** Mark an occurrence done, failed, or clear it (null). */
   setStatus: (itemId: string, date: string, status: CompletionStatus | null) => Promise<void>;
   /** Move one occurrence (or a one-off item) to another date. */
@@ -422,6 +427,28 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [writeCompletion, setCount],
   );
 
+  const uncheck = useCallback(
+    async (itemId: string, date: string) => {
+      const d = dataRef.current;
+      const item = d.items.find((i) => i.id === itemId);
+      if (!item || !isPeriodTarget(item)) return setStatus(itemId, date, null);
+      const idx = buildIndex(d, weekStartRef.current);
+      let at = date;
+      if (dayCountOf(idx, item, date) === 0) {
+        const [s, e] = periodRange(item.target_period!, date, weekStartRef.current);
+        const days = d.completions
+          .filter((c) => c.item_id === itemId && c.date >= s && c.date <= e && dayCountOf(idx, item, c.date) > 0)
+          .map((c) => c.date)
+          .sort();
+        if (!days.length) return setStatus(itemId, date, null);
+        at = days[days.length - 1];
+      }
+      const left = dayCountOf(idx, item, at) - 1;
+      return left > 0 ? setCount(itemId, at, left) : setStatus(itemId, at, null);
+    },
+    [setStatus, setCount],
+  );
+
   const failDay = useCallback(
     (itemId: string, date: string) => {
       const d = dataRef.current;
@@ -562,6 +589,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setStatus,
       setCount,
       checkIn,
+      uncheck,
       failDay,
       postpone,
       reload,
@@ -584,6 +612,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setStatus,
       setCount,
       checkIn,
+      uncheck,
       failDay,
       postpone,
       reload,

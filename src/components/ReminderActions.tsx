@@ -63,7 +63,7 @@ function parse(raw: unknown): Request | null {
  * fail, or pick a date to postpone to.
  */
 export function ReminderActions() {
-  const { ready, data, index, setStatus, checkIn, failDay, postpone, reload, occurrencesOn } = useData();
+  const { ready, data, index, setStatus, checkIn, uncheck, failDay, postpone, reload, occurrencesOn } = useData();
   const toast = useToast();
   const [queue, setQueue] = useState<Request[]>([]);
   const [sheet, setSheet] = useState<ReminderRef | null>(null);
@@ -159,7 +159,7 @@ export function ReminderActions() {
           onStatus={async (status) => {
             setSheet(null);
             if (status === null) {
-              await setStatus(item.id, sheet.date, null);
+              await (recorded === "done" ? uncheck(item.id, sheet.date) : setStatus(item.id, sheet.date, null));
               toast({ kind: "info", title: recorded === "failed" ? "실패를 취소했어요" : "완료를 취소했어요", body: item.title });
               return;
             }

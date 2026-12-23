@@ -68,7 +68,7 @@ export function ItemRow({
   flat,
   span,
 }: ItemRowProps) {
-  const { data, goalsById, setDone, setStatus, setCount, checkIn, failDay, postpone, index } = useData();
+  const { data, goalsById, setDone, setStatus, setCount, checkIn, uncheck, failDay, postpone, index } = useData();
   const subs = item.kind === "todo" ? data.items.filter((i) => i.parent_id === item.id) : [];
   const lastDay = spanEnd(item);
   // A multi-day todo: "어제 오후 2:00 ~ 모레 오전 11:00" (times on its first and last day).
@@ -172,7 +172,7 @@ export function ItemRow({
             <IconX width={13} height={13} strokeWidth={3} />
           </span>
         </button>
-      ) : (target > 1 && !done) || timeTarget ? (
+      ) : (target > 1 && !done && !periodTarget) || timeTarget ? (
         <button
           type="button"
           role="checkbox"
@@ -206,17 +206,15 @@ export function ItemRow({
         </button>
       ) : (
         <CheckCircle
-          checked={done}
+          // "주에 N번": this day is checked once it has its check-in (or the period is already full).
+          checked={periodTarget ? done || dayCount > 0 : done}
           color={color}
           onChange={(v) => {
-            if (!v && periodTarget && dayCount === 0) {
-              toast({ kind: "info", title: `${periodNow} 목표를 이미 채웠어요`, body: "기록한 날의 체크를 취소해 주세요" });
-              return;
-            }
-            if (!v && periodTarget) return void setCount(item.id, date, dayCount - 1);
+            if (!v) return void uncheck(item.id, date);
+            if (periodTarget) return void setCount(item.id, date, 1);
             void setDone(item.id, date, v);
           }}
-          label={`${item.title} ${done ? "완료 취소" : "완료"}`}
+          label={`${item.title} ${(periodTarget ? done || dayCount > 0 : done) ? "완료 취소" : "완료"}`}
         />
       )}
       <button

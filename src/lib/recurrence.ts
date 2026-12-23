@@ -153,7 +153,9 @@ export function defaultStep(item: TargetFields | undefined): number {
 
 /** Most a single day can hold: the target for check-ins, a full day for time. */
 export function dayCap(item: TargetFields | undefined): number {
-  return isTimeTarget(item) ? 24 * 60 : targetOf(item);
+  if (isTimeTarget(item)) return 24 * 60;
+  // "주에 N번": one check-in per day; the week fills up over several days.
+  return isPeriodTarget(item) ? 1 : targetOf(item);
 }
 
 /** Notification ✅ label: "✅ +1시간 (2/6시간)", "✅ +1회 (2/3)", or "✅ 완료". */
