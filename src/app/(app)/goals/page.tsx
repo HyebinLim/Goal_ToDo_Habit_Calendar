@@ -7,7 +7,7 @@ import type { Goal } from "@/lib/types";
 import { diffDays, todayKey } from "@/lib/date";
 import { BEHIND, goalOverall, goalPeriod, shiftPeriod } from "@/lib/goalStats";
 import { QUOTES, quoteIndexFor } from "@/lib/quotes";
-import { Delta, GoalReview, Pace, ddayLabel, pct } from "@/components/GoalReview";
+import { Delta, GoalReview, ddayLabel, pct } from "@/components/GoalReview";
 import { useSettings } from "@/components/providers/SettingsProvider";
 import { periodBounds, type TrackRange } from "@/components/HabitTracker";
 import { useData } from "@/components/providers/DataProvider";
@@ -117,13 +117,16 @@ function GoalCard({ goal, onReview }: { goal: Goal; onReview: () => void }) {
   const dday = goal.target_date ? diffDays(goal.target_date, today) : null;
   // Where the goal stands overall, against how far through its span it should be.
   const overall = goalOverall(goal, data, index, today);
+  // Ahead of / behind the plan shows in the number's color (the tick on the bar is where it should be).
+  const pace = finished ? null : overall.pace;
+  const paceColor = pace == null ? goal.color : pace < BEHIND ? "#ef4444" : pace > -BEHIND ? "#16a34a" : goal.color;
 
   return (
     <div
       className={cx("h-full overflow-hidden rounded-2xl border-t-4 bg-surface ring-1 ring-line/70", finished && "opacity-60")}
       style={{ borderTopColor: goal.color }}
     >
-      <div className="flex h-full flex-col px-3 pt-2.5 pb-3">
+      <div className="flex h-full flex-col px-3 pt-2 pb-2.5">
         <div className="flex items-start gap-1.5">
           <span className="mt-px">
             <CheckCircle
@@ -142,9 +145,13 @@ function GoalCard({ goal, onReview }: { goal: Goal; onReview: () => void }) {
             {goal.title}
           </button>
         </div>
-        <button type="button" onClick={onReview} className="mt-auto block w-full pt-2 text-left">
+        <button type="button" onClick={onReview} className="mt-auto block w-full pt-1.5 text-left">
           <div className="flex items-end justify-between gap-1">
-            <span className="text-xl leading-none font-bold" style={{ color: goal.color }}>
+            <span
+              className="text-lg leading-none font-bold"
+              style={{ color: paceColor }}
+              title={pace == null ? undefined : `계획 대비 ${pace >= 0 ? "+" : ""}${Math.round(pace * 100)}%p`}
+            >
               {pct(overall.progress)}
             </span>
             {dday !== null && (
@@ -156,10 +163,9 @@ function GoalCard({ goal, onReview }: { goal: Goal; onReview: () => void }) {
               </span>
             )}
           </div>
-          <div className="mt-2">
+          <div className="mt-1.5">
             <ProgressBar value={overall.progress ?? 0} color={goal.color} mark={finished ? null : overall.expected} />
           </div>
-          <div className="mt-1.5 h-4 text-[11.5px] font-semibold">{!finished && <Pace pace={overall.pace} />}</div>
         </button>
       </div>
     </div>
