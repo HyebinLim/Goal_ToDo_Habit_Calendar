@@ -38,6 +38,7 @@ interface DataCtx {
   removeGoal: (id: string) => Promise<void>;
   /** Saves the goals' order: ids first to last. */
   reorderGoals: (ids: string[]) => Promise<void>;
+  reorderItems: (ids: string[]) => Promise<void>;
   saveItem: (item: Item) => Promise<void>;
   removeItem: (id: string) => Promise<void>;
   /** Insert or replace many items at once. */
@@ -240,6 +241,23 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [run],
   );
 
+  /** 사용자 정의: these items get positions in this order (above any items placed later). */
+  const reorderItems = useCallback(
+    (ids: string[]) => {
+      const pos = new Map(ids.map((id, n) => [id, n + 1]));
+      const changed = dataRef.current.items
+        .filter((i) => pos.has(i.id) && i.item_position !== pos.get(i.id))
+        .map((i) => ({ ...i, item_position: pos.get(i.id)! }));
+      if (!changed.length) return Promise.resolve();
+      const byId = new Map(changed.map((i) => [i.id, i]));
+      return run(
+        (d) => ({ ...d, items: d.items.map((i) => byId.get(i.id) ?? i) }),
+        (r) => r.upsertItems(changed),
+      );
+    },
+    [run],
+  );
+
   const reorderGoals = useCallback(
     (ids: string[]) => {
       const pos = new Map(ids.map((id, n) => [id, n]));
@@ -274,11 +292,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       const items = dataRef.current.items;
       // 세부 할 일 take their goals from the parent todo; a parent's goals flow down to them.
       const parent = input.parent_id ? items.find((i) => i.id === input.parent_id) : undefined;
-      const item = parent ? { ...input, ...withGoals(parent.goal_ids) } : input;
+      const item: Item = parent ? { ...input, ...withGoals(parent.goal_ids) } : { ...input };
       const same = (a: string[], b: string[]) => a.length === b.length && a.every((g, k) => g === b[k]);
       const kids = items
         .filter((i) => i.parent_id === item.id && !same(i.goal_ids, item.goal_ids))
         .map((i) => ({ ...i, ...withGoals(item.goal_ids) }));
+      // A new item goes last: below everything else in its list, whatever the order.
+      if (!items.some((i) => i.id === item.id) && item.item_position == null) {
+        item.item_position = items.reduce((m, i) => Math.max(m, i.item_position ?? 0), 0) + 1;
+      }
       const all = [item, ...kids];
       const ids = new Set(all.map((i) => i.id));
       return run(
@@ -581,6 +603,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       saveGoal,
       removeGoal,
       reorderGoals,
+      reorderItems,
       saveItem,
       removeItem,
       saveItems,
@@ -604,6 +627,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       saveGoal,
       removeGoal,
       reorderGoals,
+      reorderItems,
       saveItem,
       removeItem,
       saveItems,

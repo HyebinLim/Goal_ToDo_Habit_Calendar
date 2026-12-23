@@ -57,6 +57,7 @@ export function normalizeItem(row: Record<string, unknown>): Item {
     target_unit: r.target_unit === "hour" || r.target_unit === "minute" ? r.target_unit : null,
     no_date: Boolean(r.no_date),
     skip_holidays: Boolean(r.skip_holidays),
+    item_position: (r as { position?: unknown }).position == null ? null : Number((r as { position?: unknown }).position),
     parent_id: r.parent_id ?? null,
     time_history: toTimeHistory(r.time_history),
     priority: toPriority(r.priority),
@@ -125,6 +126,7 @@ function itemPayload(item: Item, userId: string) {
     reminder_times: item.reminder_times,
     reminder_time: item.reminder_times[0] ?? null,
     skip_holidays: Boolean(item.skip_holidays),
+    position: item.item_position ?? null,
   };
 }
 
@@ -205,15 +207,15 @@ export class SupabaseRepo implements Repo {
     }
   }
 
-  /** Saves item rows; before the skip_holidays column exists (schema not yet updated), without it. */
+  /** Saves item rows; columns the database doesn't have yet (schema not updated) are left out. */
   private async upsertItemRows(rows: Record<string, unknown>[]) {
-    const { error } = await this.sb.from("items").upsert(rows);
-    if (error && /skip_holidays/.test(error.message)) {
-      const { error: again } = await this.sb.from("items").upsert(rows.map(({ skip_holidays: _s, ...r }) => (void _s, r)));
-      this.check(again);
-      return;
+    let send = rows;
+    for (let tries = 0; tries < 3; tries++) {
+      const { error } = await this.sb.from("items").upsert(send);
+      const missing = error && ["skip_holidays", "position"].find((c) => error.message.includes(`'${c}'`) || error.message.includes(`"${c}"`) || error.message.includes(` ${c} `));
+      if (!error || !missing) return this.check(error);
+      send = send.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== missing)));
     }
-    this.check(error);
   }
 
   async deleteItem(id: string) {

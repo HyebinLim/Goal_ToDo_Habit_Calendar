@@ -33,8 +33,8 @@ function byTime(a: Occurrence, b: Occurrence, at: (o: Occurrence) => string | nu
   const ta = timeToMinutes(at(a)) ?? 9999;
   const tb = timeToMinutes(at(b)) ?? 9999;
   if (ta !== tb) return ta - tb;
-  if (a.item.kind !== b.item.kind) return a.item.kind === "habit" ? -1 : 1;
-  return a.item.title.localeCompare(b.item.title, "ko");
+  // Same time: the order they were added (a new item last), then by name.
+  return (a.item.item_position ?? 0) - (b.item.item_position ?? 0) || a.item.title.localeCompare(b.item.title, "ko");
 }
 
 /** One line under the summary when some goal is behind its plan; taps through to 목표. */

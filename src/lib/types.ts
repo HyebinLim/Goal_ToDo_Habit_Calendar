@@ -99,6 +99,8 @@ export interface Item {
   end_date: string | null; // last day for recurring items
   /** A repeating item skips Korean public holidays. */
   skip_holidays?: boolean;
+  /** 사용자 정의 order (lower first); also breaks ties in other orders. New items go last. */
+  item_position?: number | null;
   start_time: string | null; // HH:MM
   end_time: string | null; // HH:MM
   /** Optional: how many check-ins per target_period count as complete. null = one check a day. */

@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useStoredChoice } from "@/lib/useCollapsed";
+import { useListDrag } from "@/components/useListDrag";
 import type { Item } from "@/lib/types";
 import { addDays, addMonths, fromKey, todayKey } from "@/lib/date";
 import { habitStreak } from "@/lib/recurrence";
@@ -39,10 +41,11 @@ function periodLabel(range: TrackRange, start: string, end: string) {
 }
 
 export default function HabitsPage() {
-  const { data, index, goalsById, occurrencesOn } = useData();
+  const { data, index, goalsById, occurrencesOn, reorderItems } = useData();
   const { openItem } = useEditor();
-  const [group, setGroup] = useState<"all" | "goal">("all");
   const tab = useCurrentTab();
+  const [group, setGroup] = useStoredChoice<"all" | "goal" | "custom">(`habits-sort:${tab?.id ?? "habits"}`, "all", ["all", "goal", "custom"]);
+  const drag = useListDrag(reorderItems);
   const [goalFilter, setGoalFilter] = useState(tab?.goal ?? "all");
   const [range, setRange] = useState<TrackRange>("week");
   const { settings } = useSettings();
@@ -73,11 +76,13 @@ export default function HabitsPage() {
     };
     const time = (h: Item) => h.start_time ?? h.reminder_time ?? "99";
     // Habits already completed today go to the bottom; everything else stays in time order.
+    const pos = (h: Item) => h.item_position ?? 0;
+    // 사용자 정의: the order set by hand; otherwise time, then the order added (new habits last).
     const sortFn = (a: Item, b: Item) =>
       Number(isDoneToday(a)) - Number(isDoneToday(b)) ||
       Number(todayOcc.has(b.id)) - Number(todayOcc.has(a.id)) ||
-      time(a).localeCompare(time(b));
-    if (group === "all") {
+      (group === "custom" ? pos(a) - pos(b) : time(a).localeCompare(time(b)) || pos(a) - pos(b));
+    if (group === "all" || group === "custom") {
       return [
         { key: "today", title: "오늘 할 습관", color: undefined as string | undefined, list: active.filter((h) => todayOcc.has(h.id)).sort(sortFn) },
         { key: "rest", title: "오늘은 쉬는 날", color: undefined as string | undefined, list: active.filter((h) => !todayOcc.has(h.id)).sort(sortFn) },
@@ -134,6 +139,7 @@ export default function HabitsPage() {
             options={[
               { value: "all", label: "전체" },
               { value: "goal", label: "목표별" },
+              { value: "custom", label: "사용자 정의" },
             ]}
           />
         }
@@ -195,7 +201,15 @@ export default function HabitsPage() {
           {sections.map((s) => (
             <section key={s.key}>
               <SectionHeader title={s.title} count={s.list.length} color={s.color} />
-              <div className="space-y-2">{s.list.map(row)}</div>
+              <div className="space-y-2">
+                {group === "custom"
+                  ? s.list.map((h) => (
+                      <div key={h.id} {...drag.props(h.id, s.key)}>
+                        {row(h)}
+                      </div>
+                    ))
+                  : s.list.map(row)}
+              </div>
             </section>
           ))}
         </div>

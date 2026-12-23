@@ -80,6 +80,8 @@ alter table public.items add column if not exists parent_id uuid references publ
 create index if not exists items_parent_idx on public.items (parent_id);
 -- 공휴일 제외: a repeating item skips Korean public holidays.
 alter table public.items add column if not exists skip_holidays boolean not null default false;
+-- 사용자 정의 order of todos and habits (new items last).
+alter table public.items add column if not exists position double precision;
 -- Earlier checklist steps (subtasks jsonb) become real child todos, once.
 do $$
 declare p record; st jsonb; new_id uuid;

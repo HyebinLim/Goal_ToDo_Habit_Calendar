@@ -32,3 +32,28 @@ export function useCollapsed(scope: string) {
   );
   return { isCollapsed: (key: string) => keys.has(key), toggle };
 }
+
+/** A choice kept on this device (e.g. a tab's sort order); `allowed` guards against stale values. */
+export function useStoredChoice<T extends string>(storageKey: string, fallback: T, allowed: readonly T[]) {
+  const key = `gthc:choice:${storageKey}`;
+  const [value, setValue] = useState<T>(fallback);
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(key) as T | null;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from this device's storage
+      if (v && allowed.includes(v)) setValue(v);
+    } catch {
+      /* ignore */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const set = (v: T) => {
+    setValue(v);
+    try {
+      localStorage.setItem(key, v);
+    } catch {
+      /* ignore */
+    }
+  };
+  return [value, set] as const;
+}

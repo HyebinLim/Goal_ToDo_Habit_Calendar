@@ -6,7 +6,8 @@ import type { Item } from "@/lib/types";
 import { addDays, todayKey } from "@/lib/date";
 import { nextShown, spanEnd } from "@/lib/recurrence";
 import { foldNested, nestUnderParents } from "@/lib/nest";
-import { useCollapsed } from "@/lib/useCollapsed";
+import { useCollapsed, useStoredChoice } from "@/lib/useCollapsed";
+import { useListDrag } from "@/components/useListDrag";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { ItemRow } from "@/components/ItemRow";
@@ -23,10 +24,11 @@ interface Entry {
 }
 
 export default function TodosPage() {
-  const { data, index } = useData();
+  const { data, index, reorderItems } = useData();
   const { openItem } = useEditor();
-  const [group, setGroup] = useState<"date" | "priority">("date");
   const tab = useCurrentTab();
+  const [group, setGroup] = useStoredChoice<"date" | "priority" | "custom">(`todos-sort:${tab?.id ?? "todos"}`, "date", ["date", "priority", "custom"]);
+  const drag = useListDrag(reorderItems);
   const [goalFilter, setGoalFilter] = useState(tab?.goal ?? "all");
   const [showDone, setShowDone] = useState(false);
   // Folded sections and parent todos, per tab, kept on this device.
@@ -47,7 +49,8 @@ export default function TodosPage() {
       }
     }
     const t = (e: Entry) => e.item.start_time ?? e.item.reminder_time ?? "99";
-    return out.sort((a, b) => a.date.localeCompare(b.date) || t(a).localeCompare(t(b)));
+    const pos = (e: Entry) => e.item.item_position ?? 0;
+    return out.sort((a, b) => a.date.localeCompare(b.date) || t(a).localeCompare(t(b)) || pos(a) - pos(b));
   }, [data.items, index, goalFilter, today]);
 
   const handled = (e: Entry) => e.done || e.failed;
@@ -57,7 +60,11 @@ export default function TodosPage() {
 
   const sections = useMemo(() => {
     // Completed entries sink to the bottom of each section; the stable sort keeps date/time order within each half.
-    const active = [...open, ...doneRecurringToday].sort((a, b) => Number(handled(a)) - Number(handled(b)));
+    // 사용자 정의: within each section, the order set by hand (new items last).
+    const pos = (e: Entry) => e.item.item_position ?? 0;
+    const active = [...open, ...doneRecurringToday].sort(
+      (a, b) => Number(handled(a)) - Number(handled(b)) || (group === "custom" ? pos(a) - pos(b) : 0),
+    );
     // 세부 할 일 stay with their parent: they go in the parent's section (sorted by date under it),
     // whatever their own date or priority.
     const byId = new Map(active.map((e) => [e.item.id, e]));
@@ -72,7 +79,7 @@ export default function TodosPage() {
       const end = spanEnd(e.item);
       return end && e.date < today ? (end < today ? end : today) : e.date;
     };
-    if (group === "date") {
+    if (group === "date" || group === "custom") {
       const week = addDays(today, 7);
       const s = [
         { key: "overdue", title: "밀린 할 일", color: "#ef4444", list: where((e) => !e.item.no_date && day(e) < today && e.item.recurrence === "none") },
@@ -106,6 +113,7 @@ export default function TodosPage() {
             options={[
               { value: "date", label: "날짜별" },
               { value: "priority", label: "우선순위별" },
+              { value: "custom", label: "사용자 정의" },
             ]}
           />
         }
@@ -135,7 +143,8 @@ export default function TodosPage() {
               />
               {!folded.isCollapsed(s.key) && (
               <div className="space-y-1.5">
-                {foldNested(nestUnderParents(s.list), parents.isCollapsed, parents.toggle).map(({ entry: e, nested, kids }) => (
+                {foldNested(nestUnderParents(s.list), parents.isCollapsed, parents.toggle).map(({ entry: e, nested, kids }) => {
+                  const row = (
                   <ItemRow
                     key={`${e.item.id}|${e.origin}`}
                     nested={nested}
@@ -148,7 +157,16 @@ export default function TodosPage() {
                     showDate={!e.item.no_date}
                     overdue={!e.item.no_date && (spanEnd(e.item) ?? e.date) < today}
                   />
-                ))}
+                  );
+                  // 사용자 정의: hold a row to drag it within its section.
+                  return group === "custom" && !nested ? (
+                    <div key={`${e.item.id}|${e.origin}`} {...drag.props(e.item.id, s.key)}>
+                      {row}
+                    </div>
+                  ) : (
+                    row
+                  );
+                })}
               </div>
               )}
             </section>
