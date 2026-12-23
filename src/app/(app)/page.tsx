@@ -8,7 +8,7 @@ import type { Occurrence } from "@/lib/types";
 import { addDays, formatFullKoreanDate, relativeLabel, timeToMinutes, todayKey } from "@/lib/date";
 import { IconChevronLeft, IconChevronRight, IconSearch, IconX } from "@/components/icons";
 import { SearchResults } from "@/components/SearchPanel";
-import { habitStreak } from "@/lib/recurrence";
+import { habitStreak, spanEnd } from "@/lib/recurrence";
 import { goalOverall } from "@/lib/goalStats";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
@@ -148,7 +148,7 @@ export default function TodayPage() {
             i.recurrence === "none" &&
             !i.no_date &&
             isToday &&
-            i.date < today &&
+            (spanEnd(i) ?? i.date) < today &&
             !index.done.has(`${i.id}|${i.date}`),
         )
         .sort((a, b) => a.date.localeCompare(b.date)),
@@ -401,6 +401,7 @@ export default function TodayPage() {
                     minimal
                     flat
                     time={timeOf(o)}
+                    span={o.span}
                     streak={o.item.kind === "habit" ? habitStreak(o.item, index, today) : undefined}
                   />
                 ))}

@@ -4,8 +4,8 @@ import { addSkip } from "@/lib/skips";
 import { PRIORITIES } from "@/lib/priority";
 import { useState } from "react";
 import type { Item } from "@/lib/types";
-import { addDays, formatTimeRange, relativeLabel, todayKey } from "@/lib/date";
-import { countOf, dayCountOf, quickPostponeTarget, formatProgress, isPeriodTarget, isTimeTarget, periodNowLabel, recurrenceText, targetOf } from "@/lib/recurrence";
+import { addDays, formatTime, formatTimeRange, relativeLabel, todayKey } from "@/lib/date";
+import { countOf, dayCountOf, quickPostponeTarget, formatProgress, isPeriodTarget, isTimeTarget, periodNowLabel, recurrenceText, spanEnd, targetOf } from "@/lib/recurrence";
 import { TimeLogSheet } from "@/components/TimeLogSheet";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
@@ -39,6 +39,8 @@ export interface ItemRowProps {
   time?: string | null;
   /** Inside a grouped list container: no card of its own, rows split by hairlines. */
   flat?: boolean;
+  /** A day of a todo that spans several days ("2/3일차"). */
+  span?: { day: number; days: number };
 }
 
 /** A goal's leading emoji ("📚 독서" → "📚"), or null. */
@@ -64,9 +66,17 @@ export function ItemRow({
   dense,
   time,
   flat,
+  span,
 }: ItemRowProps) {
   const { data, goalsById, setDone, setStatus, setCount, checkIn, failDay, postpone, index } = useData();
   const subs = item.kind === "todo" ? data.items.filter((i) => i.parent_id === item.id) : [];
+  const lastDay = spanEnd(item);
+  // A multi-day todo: "어제 오후 2:00 ~ 모레 오전 11:00" (times on its first and last day).
+  const dateLabel = lastDay
+    ? `${relativeLabel(item.date)}${item.start_time ? ` ${formatTime(item.start_time)}` : ""} ~ ${relativeLabel(lastDay)}${
+        item.start_time && item.end_time ? ` ${formatTime(item.end_time)}` : ""
+      }`
+    : relativeLabel(date);
   // A one-off 세부 할 일 counts on its own date; a repeating one on this row's date.
   const subDate = (s: Item) => (s.recurrence === "none" ? s.date : date);
   const subIsDone = (s: Item) => index.done.has(`${s.id}|${subDate(s)}`);
@@ -270,6 +280,7 @@ export function ItemRow({
               <IconLink width={14} height={14} />
             </span>
           )}
+          {span && <span className="shrink-0 text-[11.5px] font-medium text-muted tabular-nums">{span.day}/{span.days}일차</span>}
           {minimal && streak !== undefined && streak > 0 && (
             <span className="inline-flex shrink-0 items-center gap-0.5 text-[11.5px] font-semibold text-orange-500">
               <IconFlame width={12} height={12} />
@@ -281,7 +292,7 @@ export function ItemRow({
         {minimal ? (
           (showDate || failed) && (
             <div className="mt-0.5 flex items-center gap-x-2.5 text-[11.5px] whitespace-nowrap text-muted">
-              {showDate && <span className={cx(overdue && "font-semibold text-red-500")}>{relativeLabel(date)}</span>}
+              {showDate && <span className={cx(overdue && "font-semibold text-red-500")}>{dateLabel}</span>}
               {failed && <span className="font-semibold text-red-500">{failLabel}</span>}
             </div>
           )
@@ -297,10 +308,8 @@ export function ItemRow({
               {PRIORITIES[item.priority].label}
             </span>
           )}
-          {showDate && (
-            <span className={cx(overdue && "font-semibold text-red-500")}>{relativeLabel(date)}</span>
-          )}
-          {item.start_time && (
+          {showDate && <span className={cx(overdue && "font-semibold text-red-500")}>{dateLabel}</span>}
+          {item.start_time && !(lastDay && showDate) && (
             <span className="inline-flex items-center gap-1">
               <IconClock width={12} height={12} />
               {formatTimeRange(item.start_time, item.end_time)}

@@ -3,8 +3,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { SUPABASE_URL, isSupabaseConfigured } from "@/lib/supabase/config";
 import { verifyAction } from "@/lib/action-token";
 import { normalizeItem, normalizeOverride } from "@/lib/repo";
-import { buildIndex, dayCap, defaultStep, isPeriodTarget, quickPostponeTarget, targetOf } from "@/lib/recurrence";
-import { addDays } from "@/lib/date";
+import { buildIndex, dayCap, defaultStep, isPeriodTarget, quickPostponeTarget, spanEnd, targetOf } from "@/lib/recurrence";
+import { addDays, diffDays } from "@/lib/date";
 import type { Override } from "@/lib/types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -71,7 +71,12 @@ export async function POST(request: Request) {
   if (status === "postpone") {
     if (it.recurrence === "none") {
       const to = addDays(date, 1);
-      const { error } = await sb.from("items").update({ date: to, no_date: false }).eq("id", itemId).eq("user_id", userId);
+      const last = spanEnd(it);
+      const { error } = await sb
+        .from("items")
+        .update({ date: to, no_date: false, ...(last ? { end_date: addDays(to, diffDays(last, it.date)) } : {}) })
+        .eq("id", itemId)
+        .eq("user_id", userId);
       if (error) return Response.json({ error: error.message }, { status: 500 });
       return Response.json({ ok: true, to });
     }

@@ -5,6 +5,7 @@ import type { Item, Occurrence } from "@/lib/types";
 import {
   WEEKDAYS_KO,
   addDays,
+  diffDays,
   addMonths,
   dayOfWeek,
   fromKey,
@@ -110,10 +111,10 @@ export default function CalendarPage() {
 
   const getOcc: Getter = useMemo(
     () => (date: string) =>
-      // Only items with a time span appear in the calendar.
+      // Only items with a time span appear in the calendar (and todos over several days).
       occurrencesOn(date).filter(
         (o) =>
-          o.item.start_time &&
+          (o.item.start_time || o.span) &&
           (filter === "all" || o.item.kind === filter) &&
           (!only || sections.of(o.item)?.tab.id === only),
       ),
@@ -378,7 +379,7 @@ function TimeGrid({
   filter: CalendarFilter;
   onOpenDay: (d: string) => void;
 }) {
-  const { setDone, saveItem, postpone } = useData();
+  const { setDone, postpone } = useData();
   const { settings, update } = useSettings();
   // Pinch (two fingers, or a trackpad pinch on PC) zooms the timeline; kept between visits.
   const [zoom, setZoom] = useState(() => settings.calendarZoom ?? 1);
@@ -482,13 +483,34 @@ function TimeGrid({
     timed: layoutDay([
       // This date from 02:00 on, then the next date's small hours at the bottom.
       ...getOcc(d)
-        .filter((o) => startOf(o) >= DAY_START)
+        .filter((o) => startOf(o) >= DAY_START && !o.span)
         .map((occ) => ({ occ, shift: -DAY_START })),
       ...getOcc(addDays(d, 1))
-        .filter((o) => startOf(o) >= 0 && startOf(o) < DAY_START)
+        .filter((o) => startOf(o) >= 0 && startOf(o) < DAY_START && !o.span)
         .map((occ) => ({ occ, shift: 24 * 60 - DAY_START })),
     ]),
   }));
+  // Todos over several days: bars across the day columns in a strip above the timeline.
+  const spanBars = (() => {
+    const seen = new Map<string, Occurrence>();
+    for (const d of days) for (const o of getOcc(d)) if (o.span && !seen.has(o.item.id)) seen.set(o.item.id, o);
+    const bars = [...seen.values()]
+      .map((o) => {
+        const s = Math.max(0, diffDays(o.span!.start, days[0]));
+        const e = Math.min(days.length - 1, diffDays(o.span!.end, days[0]));
+        return { o, s, e, row: 0, cutL: o.span!.start < days[0], cutR: o.span!.end > days[days.length - 1] };
+      })
+      .sort((a, b) => a.s - b.s || b.e - a.e);
+    const rowEnds: number[] = [];
+    for (const b of bars) {
+      let r = rowEnds.findIndex((end) => end < b.s);
+      if (r < 0) r = rowEnds.push(-1) - 1;
+      rowEnds[r] = b.e;
+      b.row = r;
+    }
+    return { bars, rows: rowEnds.length };
+  })();
+
   // The now line: today's column, or yesterday's bottom before 02:00.
   const nowCol = now >= DAY_START ? today : addDays(today, -1);
   const nowTm = now >= DAY_START ? now - DAY_START : now + 24 * 60 - DAY_START;
@@ -748,7 +770,7 @@ function TimeGrid({
       times.start_time !== item.start_time?.slice(0, 5) ||
       (item.end_time ? times.end_time !== item.end_time.slice(0, 5) : to.end - to.start !== p.end - p.start);
     if (item.recurrence === "none") {
-      if (timeChanged || s.date !== p.occ.date) await saveItem({ ...item, ...times, date: s.date });
+      if (timeChanged || s.date !== p.occ.date) await postpone(p.occ, s.date, times);
       return;
     }
     // Repeating: only this occurrence moves (day and/or time); the rest of the series stays.
@@ -787,6 +809,47 @@ function TimeGrid({
           );
         })}
       </div>
+
+      {spanBars.rows > 0 && (
+        <div className="flex border-b border-line">
+          <div className="grid w-11 shrink-0 place-items-center text-[10px] text-muted">종일</div>
+          <div className="relative flex-1" style={{ height: spanBars.rows * 22 + 4 }}>
+            {spanBars.bars.map(({ o, s, e, row, cutL, cutR }) => {
+              const color = colorOf(o);
+              const faded = o.done || o.failed;
+              const st = o.span!.start;
+              const first = getOcc(st).find((x) => x.item.id === o.item.id)?.item.start_time;
+              return (
+                <button
+                  key={o.item.id}
+                  type="button"
+                  onClick={() =>
+                    openReminderSheet({ itemId: o.item.id, date: o.date, origin: o.origin, fromCalendar: true })
+                  }
+                  className={cx(
+                    "absolute truncate px-1.5 text-left text-[11px] leading-5 font-semibold",
+                    cutL ? "rounded-l-none" : "rounded-l-[4px]",
+                    cutR ? "rounded-r-none" : "rounded-r-[4px]",
+                    faded ? "text-muted line-through saturate-[.35]" : "text-white",
+                  )}
+                  style={{
+                    top: 2 + row * 22,
+                    height: 20,
+                    left: `calc(${(s / days.length) * 100}% + ${cutL ? 0 : 2}px)`,
+                    width: `calc(${((e - s + 1) / days.length) * 100}% - ${(cutL ? 0 : 2) + (cutR ? 0 : 2)}px)`,
+                    background: faded ? `color-mix(in srgb, ${color} 14%, var(--surface))` : color,
+                  }}
+                >
+                  {cutL ? "← " : ""}
+                  {first && !cutL ? `${first.slice(0, 5)} ` : ""}
+                  {o.item.title}
+                  {cutR ? " →" : ""}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Timeline */}
       <div ref={scrollRef} className="relative max-h-[calc(100dvh-200px)] min-h-[360px] overflow-y-auto md:max-h-[calc(100dvh-260px)]">
@@ -974,8 +1037,12 @@ function MonthView({
         <div className="grid grid-cols-7">
           {cells.map((d, i) => {
             const inMonth = fromKey(d).getMonth() === c.getMonth();
+            // Multi-day todos first (oldest start first) so their bars line up from day to day.
             const list = getOcc(d).sort(
-              (a, b) => (timeToMinutes(a.item.start_time) ?? 9999) - (timeToMinutes(b.item.start_time) ?? 9999),
+              (a, b) =>
+                Number(!a.span) - Number(!b.span) ||
+                (a.span && b.span ? a.span.start.localeCompare(b.span.start) || a.item.id.localeCompare(b.item.id) : 0) ||
+                (timeToMinutes(a.item.start_time) ?? 9999) - (timeToMinutes(b.item.start_time) ?? 9999),
             );
             const dow = dayOfWeek(d);
             return (
@@ -1000,12 +1067,19 @@ function MonthView({
                 </span>
                 {list.slice(0, 3).map((o) => {
                   const color = colorOf(o);
+                  // A multi-day todo: one bar running through the cells; its name on the first day
+                  // and at the start of each week row.
+                  const sp = o.span;
+                  const isStart = !sp || d === sp.start;
+                  const isEnd = !sp || d === sp.end;
                   return (
                     <span
                       key={`${o.item.id}|${o.origin}`}
                       className={cx(
-                        "truncate rounded px-1 py-px text-[10px] leading-tight font-medium md:text-[11px]",
+                        "truncate px-1 py-px text-[10px] leading-tight font-medium md:text-[11px]",
+                        sp ? cx(isStart ? "rounded-l" : "-ml-1 rounded-l-none", isEnd ? "rounded-r" : "-mr-1 rounded-r-none") : "rounded",
                         (o.done || o.failed) && "line-through saturate-[.35]",
+                        sp && !isStart && i % 7 !== 0 && "text-transparent!",
                       )}
                       style={
                         o.done || o.failed

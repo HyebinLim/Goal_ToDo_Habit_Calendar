@@ -4,7 +4,7 @@ import { PRIORITIES, PRIORITY_ORDER } from "@/lib/priority";
 import { useMemo, useState } from "react";
 import type { Item } from "@/lib/types";
 import { addDays, todayKey } from "@/lib/date";
-import { nextOccurrence } from "@/lib/recurrence";
+import { nextShown, spanEnd } from "@/lib/recurrence";
 import { nestUnderParents } from "@/lib/nest";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
@@ -37,14 +37,9 @@ export default function TodosPage() {
       if (item.recurrence === "none") {
         out.push({ item, date: item.date, origin: item.date, done: index.done.has(`${item.id}|${item.date}`), failed: index.failed.has(`${item.id}|${item.date}`) });
       } else {
-        // Recurring: show the occurrence moved onto today, else the next scheduled one.
-        const movedToday = (index.movedTo.get(today) ?? []).find((o) => o.item_id === item.id);
-        if (movedToday) {
-          out.push({ item, date: today, origin: movedToday.from_date, done: index.done.has(`${item.id}|${today}`), failed: index.failed.has(`${item.id}|${today}`) });
-          continue;
-        }
-        const next = nextOccurrence(item, index, today);
-        if (next) out.push({ item, date: next, origin: next, done: index.done.has(`${item.id}|${next}`), failed: index.failed.has(`${item.id}|${next}`) });
+        // Recurring: the next occurrence as it shows (one moved to a later day counts there).
+        const next = nextShown(item, index, today);
+        if (next) out.push({ item, ...next, done: index.done.has(`${item.id}|${next.date}`), failed: index.failed.has(`${item.id}|${next.date}`) });
       }
     }
     const t = (e: Entry) => e.item.start_time ?? e.item.reminder_time ?? "99";
@@ -68,14 +63,19 @@ export default function TodosPage() {
       return a;
     };
     const where = (test: (e: Entry) => boolean) => active.filter((e) => test(top(e)));
+    // A todo over several days counts as today's while it runs, and is overdue only after its last day.
+    const day = (e: Entry) => {
+      const end = spanEnd(e.item);
+      return end && e.date < today ? (end < today ? end : today) : e.date;
+    };
     if (group === "date") {
       const week = addDays(today, 7);
       const s = [
-        { key: "overdue", title: "밀린 할 일", color: "#ef4444", list: where((e) => !e.item.no_date && e.date < today && e.item.recurrence === "none") },
-        { key: "today", title: "오늘", color: undefined, list: where((e) => !e.item.no_date && e.date === today) },
-        { key: "tomorrow", title: "내일", color: undefined, list: where((e) => !e.item.no_date && e.date === addDays(today, 1)) },
-        { key: "week", title: "이번 주", color: undefined, list: where((e) => !e.item.no_date && e.date > addDays(today, 1) && e.date <= week) },
-        { key: "later", title: "나중에", color: undefined, list: where((e) => !e.item.no_date && e.date > week) },
+        { key: "overdue", title: "밀린 할 일", color: "#ef4444", list: where((e) => !e.item.no_date && day(e) < today && e.item.recurrence === "none") },
+        { key: "today", title: "오늘", color: undefined, list: where((e) => !e.item.no_date && day(e) === today) },
+        { key: "tomorrow", title: "내일", color: undefined, list: where((e) => !e.item.no_date && day(e) === addDays(today, 1)) },
+        { key: "week", title: "이번 주", color: undefined, list: where((e) => !e.item.no_date && day(e) > addDays(today, 1) && day(e) <= week) },
+        { key: "later", title: "나중에", color: undefined, list: where((e) => !e.item.no_date && day(e) > week) },
         { key: "nodate", title: "날짜 없음", color: "var(--line)", list: where((e) => e.item.no_date) },
       ];
       return s.filter((x) => x.list.length > 0);
@@ -134,7 +134,7 @@ export default function TodosPage() {
                     origin={e.origin}
                     done={e.done}
                     showDate={!e.item.no_date}
-                    overdue={!e.item.no_date && e.date < today}
+                    overdue={!e.item.no_date && (spanEnd(e.item) ?? e.date) < today}
                   />
                 ))}
               </div>

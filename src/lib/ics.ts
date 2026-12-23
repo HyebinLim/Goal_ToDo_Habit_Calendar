@@ -1,6 +1,6 @@
 import type { AppData, Item } from "./types";
 import { addDays, dayOfWeek, fromKey, minutesToTime, timeToMinutes } from "./date";
-import { buildIndex, nthOfMonth, recurrenceText, ruleOccurs, activeOverrides } from "./recurrence";
+import { buildIndex, nthOfMonth, recurrenceText, ruleOccurs, activeOverrides, spanEnd } from "./recurrence";
 
 /**
  * How far back ✅ marks are written. Recurring items themselves are sent as
@@ -176,6 +176,30 @@ export function buildIcs(
 
   for (const item of data.items) {
     const uid = `${item.id}@goal-todo-habit`;
+    // A todo over several days: one event from its first day to its last (all day without a time).
+    const lastDay = spanEnd(item);
+    if (lastDay) {
+      const s = timeToMinutes(item.start_time);
+      const e = timeToMinutes(item.end_time);
+      const st = status.get(`${item.id}|${item.date}`);
+      out.push(
+        "BEGIN:VEVENT",
+        `UID:${uid}`,
+        `DTSTAMP:${stamp}`,
+        s === null
+          ? `DTSTART;VALUE=DATE:${compactDate(item.date)}`
+          : `DTSTART;TZID=${timeZone}:${compactDate(item.date)}T${compactTime(minutesToTime(s))}`,
+        s === null
+          ? `DTEND;VALUE=DATE:${compactDate(addDays(lastDay, 1))}`
+          : `DTEND;TZID=${timeZone}:${compactDate(lastDay)}T${compactTime(minutesToTime(e ?? 24 * 60 - 1))}`,
+        `SUMMARY:${escapeText((st === "done" ? "✅ " : st === "failed" ? "❌ " : "") + item.title)}`,
+        `DESCRIPTION:${escapeText(["할 일", item.note ?? "", `${appUrl}/`].filter(Boolean).join("\n"))}`,
+        "CATEGORIES:할 일",
+        "TRANSP:TRANSPARENT",
+        "END:VEVENT",
+      );
+      continue;
+    }
     const start = timeToMinutes(item.start_time);
     // Like the app's calendar: only items with a time span (start time) are shown.
     if (start === null || item.no_date) continue;

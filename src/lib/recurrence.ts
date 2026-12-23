@@ -76,12 +76,17 @@ export function recurrenceText(item: Item): string {
   }
 }
 
+/** The last day of a one-off todo that spans several days (null: a single day). */
+export function spanEnd(item: Pick<Item, "recurrence" | "no_date" | "date" | "end_date">): string | null {
+  return item.recurrence === "none" && !item.no_date && item.end_date && item.end_date > item.date ? item.end_date : null;
+}
+
 /** Whether the recurrence rule (ignoring overrides) places the item on `date`. */
 export function ruleOccurs(item: Item, date: string): boolean {
   // Undated todos never land on a day (calendar, Today, reminders, Google feed).
   if (item.no_date) return false;
   if (date < item.date) return false;
-  if (item.end_date && date > item.end_date) return false;
+  if (item.recurrence !== "none" && item.end_date && date > item.end_date) return false;
   switch (item.recurrence) {
     case "none":
       return date === item.date;
@@ -331,6 +336,28 @@ export function occurrencesOn(data: AppData, idx: DataIndex, date: string): Occu
     const item = o.start_time ? { ...base, start_time: o.start_time, end_time: o.end_time ?? null } : itemOn(base, date);
     out.push({ item, date, origin: o.from_date, done: idx.done.has(`${item.id}|${date}`), failed: idx.failed.has(`${item.id}|${date}`), count: 0 });
   }
+  // Multi-day todos: the first day carries the start time; the following days show it all day.
+  // Every day's row completes the same todo (its record stays on the first day).
+  for (const item of data.items) {
+    const end = spanEnd(item);
+    if (!end || date < item.date || date > end) continue;
+    const span = { day: diffDays(date, item.date) + 1, days: diffDays(end, item.date) + 1, start: item.date, end };
+    const first = out.find((o) => o.item.id === item.id && o.origin === item.date);
+    if (first) {
+      first.span = span;
+      continue;
+    }
+    if (idx.movedFrom.has(`${item.id}|${item.date}`)) continue;
+    out.push({
+      item: { ...item, start_time: null, end_time: null, reminder_time: null, reminder_times: [] },
+      date: item.date,
+      origin: item.date,
+      done: idx.done.has(`${item.id}|${item.date}`),
+      failed: idx.failed.has(`${item.id}|${item.date}`),
+      count: 0,
+      span,
+    });
+  }
   for (const o of out) o.count = countOf(idx, o.item, o.date);
   return out;
 }
@@ -341,6 +368,21 @@ export function nextOccurrence(item: Item, idx: DataIndex, from: string): string
   let d = from < item.date ? item.date : from;
   for (let i = 0; i < 400; i++) {
     if (ruleOccurs(item, d) && !idx.movedFrom.has(`${item.id}|${d}`)) return d;
+    d = addDays(d, 1);
+  }
+  return null;
+}
+
+/**
+ * The first occurrence on or after `from` as it shows in the app: one moved onto a later day
+ * counts there (with the day it came from), not where the rule put it.
+ */
+export function nextShown(item: Item, idx: DataIndex, from: string): { date: string; origin: string } | null {
+  let d = item.recurrence !== "none" && from < item.date ? item.date : from;
+  for (let i = 0; i < 400; i++) {
+    const moved = idx.movedTo.get(d)?.find((o) => o.item_id === item.id);
+    if (moved) return { date: d, origin: moved.from_date };
+    if (ruleOccurs(item, d) && !idx.movedFrom.has(`${item.id}|${d}`)) return { date: d, origin: d };
     d = addDays(d, 1);
   }
   return null;

@@ -18,7 +18,7 @@ export function SearchResults({ query }: { query: string }) {
   const results = useMemo(() => {
     if (!q) return [];
     const finished = (i: Item) =>
-      (i.recurrence === "none" && index.done.has(`${i.id}|${i.date}`)) || Boolean(i.end_date && i.end_date < today);
+      (i.recurrence === "none" && index.done.has(`${i.id}|${i.date}`)) || Boolean(i.recurrence !== "none" && i.end_date && i.end_date < today);
     return data.items
       .filter((i) => i.title.toLowerCase().includes(q))
       .map((i) => ({ item: i, finished: finished(i) }))

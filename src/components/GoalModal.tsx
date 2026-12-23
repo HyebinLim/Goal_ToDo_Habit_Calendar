@@ -538,7 +538,7 @@ function ItemPicker({
     );
   }, [items, initial]);
 
-  const finished = (i: Item) => isDone(i) || Boolean(i.end_date && i.end_date < today);
+  const finished = (i: Item) => isDone(i) || Boolean(i.recurrence !== "none" && i.end_date && i.end_date < today);
   const q = query.trim().toLowerCase();
   const matches = (i: Item) => (tab === "all" || i.kind === tab) && (!q || i.title.toLowerCase().includes(q));
   const visible = ordered.filter((i) => matches(i) && !finished(i));

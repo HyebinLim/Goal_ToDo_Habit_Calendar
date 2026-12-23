@@ -150,6 +150,8 @@ export interface Occurrence {
   failed: boolean;
   /** Check-ins so far (0 … target). */
   count: number;
+  /** A todo spanning several days: which day of it this is (1-based) and how many there are. */
+  span?: { day: number; days: number; start: string; end: string };
 }
 
 export interface AppData {

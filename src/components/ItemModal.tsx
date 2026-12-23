@@ -5,6 +5,7 @@ import type { Item, ItemKind, MonthMode, Recurrence, TargetPeriod, TargetUnit } 
 import {
   addDays,
   dayOfWeek,
+  diffDays,
   formatKoreanDate,
   minutesToTime,
   normTimes,
@@ -19,6 +20,7 @@ import {
   isLastWeekOfMonth,
   monthModeText,
   nextOccurrence,
+  nextShown,
   nthOfMonth,
   recurrenceText,
   activeOverrides,
@@ -108,7 +110,7 @@ export function ItemModal({
   // Its time fields edit that occurrence's time, not the series'.
   const ownTimes = useMemo(() => {
     if (!editing || editing.recurrence === "none") return null;
-    const origin = request.occurrence?.origin ?? nextOccurrence(editing, index, today);
+    const origin = request.occurrence?.origin ?? nextShown(editing, index, today)?.origin;
     if (!origin) return null;
     const o = activeOverrides(data).find((x) => x.item_id === editing.id && x.from_date === origin);
     return o?.start_time ? { start_time: o.start_time.slice(0, 5), end_time: o.end_time?.slice(0, 5) ?? null } : null;
@@ -157,7 +159,7 @@ export function ItemModal({
   const [reminderOn, setReminderOn] = useState(init.reminder_times.length > 0);
   // Editable list of reminder times (may hold blanks while the user is typing).
   const [reminders, setReminders] = useState<string[]>(init.reminder_times);
-  const [endDateOn, setEndDateOn] = useState(Boolean(init.end_date));
+  const [endDateOn, setEndDateOn] = useState(Boolean(init.end_date) && init.recurrence !== "none");
   const [customDate, setCustomDate] = useState(addDays(request.occurrence?.date ?? init.date, 1));
   const [pickDateOn, setPickDateOn] = useState(false);
 
@@ -166,9 +168,12 @@ export function ItemModal({
 
   function selectRecurrence(r: Recurrence) {
     setRecurrenceTouched(true);
+    // end_date means "last day" for a one-off todo but "repeat until" for a series: drop it on a switch.
+    if ((form.recurrence === "none") !== (r === "none")) setEndDateOn(false);
     setForm((f) => ({
       ...f,
       recurrence: r,
+      end_date: (f.recurrence === "none") !== (r === "none") ? null : f.end_date,
       recur_interval:
         INTERVAL_LIMITS[r] &&
         !(f.recur_interval && f.recur_interval >= INTERVAL_LIMITS[r].min && f.recur_interval <= INTERVAL_LIMITS[r].max)
@@ -187,8 +192,7 @@ export function ItemModal({
       return moved ? { date: moved.to_date, origin } : request.occurrence;
     }
     if (editing.recurrence === "none") return { date: editing.date, origin: editing.date };
-    const next = nextOccurrence(editing, index, today);
-    return next ? { date: next, origin: next } : null;
+    return nextShown(editing, index, today);
   }, [editing, request.occurrence, index, today, data]);
 
   // Changing a repeating item's time applies from today on; past days keep the time they had.
@@ -206,8 +210,11 @@ export function ItemModal({
 
   const startMin = timeToMinutes(form.start_time);
   const endMin = timeToMinutes(form.end_time);
+  // A todo spanning several days: start time on the first day, end time on the last.
+  const multiDay =
+    form.kind === "todo" && form.recurrence === "none" && !form.no_date && Boolean(form.end_date && form.end_date > form.date);
   const timeError =
-    timeOn && startMin !== null && endMin !== null && endMin <= startMin
+    timeOn && !multiDay && startMin !== null && endMin !== null && endMin <= startMin
       ? "끝 시간은 시작 시간보다 늦어야 해요"
       : null;
   const customError =
@@ -295,7 +302,7 @@ export function ItemModal({
       parent_id: form.kind === "todo" ? form.parent_id : null,
       goal_ids: form.goal_ids.filter((g) => data.goals.some((x) => x.id === g)),
       goal_id: form.goal_ids.find((g) => data.goals.some((x) => x.id === g)) ?? null,
-      end_date: form.recurrence !== "none" && endDateOn ? form.end_date : null,
+      end_date: form.recurrence !== "none" ? (endDateOn ? form.end_date : null) : multiDay ? form.end_date : null,
       start_time: timeOn ? form.start_time : null,
       end_time: timeOn && form.start_time ? form.end_time : null,
       ...(() => {
@@ -510,12 +517,42 @@ export function ItemModal({
               언젠가 할 일 · 완료하면 그날 날짜로 기록돼요
             </p>
           ) : (
-            <input
-              type="date"
-              className={inputCls}
-              value={form.date}
-              onChange={(e) => e.target.value && set("date", e.target.value)}
-            />
+            form.kind === "todo" && form.recurrence === "none" ? (
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  aria-label="시작일"
+                  className={cx(inputCls, "min-w-0 flex-1")}
+                  value={form.date}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (!v) return;
+                    // Moving the start keeps the length of a multi-day todo.
+                    setForm((f) => ({
+                      ...f,
+                      date: v,
+                      end_date: f.end_date && f.end_date > f.date ? addDays(v, diffDays(f.end_date, f.date)) : null,
+                    }));
+                  }}
+                />
+                <span className="text-muted">~</span>
+                <input
+                  type="date"
+                  aria-label="종료일"
+                  min={form.date}
+                  className={cx(inputCls, "min-w-0 flex-1", !multiDay && "text-muted")}
+                  value={multiDay ? (form.end_date ?? "") : form.date}
+                  onChange={(e) => set("end_date", e.target.value && e.target.value > form.date ? e.target.value : null)}
+                />
+              </div>
+            ) : (
+              <input
+                type="date"
+                className={inputCls}
+                value={form.date}
+                onChange={(e) => e.target.value && set("date", e.target.value)}
+              />
+            )
           )}
         </Field>
 
@@ -1116,7 +1153,7 @@ function TitleMatches({
       .map((i) => ({
         item: i,
         exact: squash(i.title) === qs,
-        finished: (i.recurrence === "none" && index.done.has(`${i.id}|${i.date}`)) || Boolean(i.end_date && i.end_date < today),
+        finished: (i.recurrence === "none" && index.done.has(`${i.id}|${i.date}`)) || Boolean(i.recurrence !== "none" && i.end_date && i.end_date < today),
       }))
       .sort((a, b) => Number(b.exact) - Number(a.exact) || Number(a.finished) - Number(b.finished) || a.item.title.length - b.item.title.length);
   }, [items, index, q, today]);

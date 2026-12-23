@@ -12,9 +12,9 @@ import {
 import { useRouter } from "next/navigation";
 import type { AppData, CompletionStatus, Goal, Item, Occurrence } from "@/lib/types";
 import { LocalRepo, SupabaseRepo, withGoals, type Repo } from "@/lib/repo";
-import { todayKey } from "@/lib/date";
+import { addDays, diffDays, todayKey } from "@/lib/date";
 import { getSupabase } from "@/lib/supabase/client";
-import { buildIndex, dayCap, dayCountOf, defaultStep, occurrencesOn, targetOf, timesOn, type DataIndex } from "@/lib/recurrence";
+import { buildIndex, dayCap, dayCountOf, defaultStep, occurrencesOn, spanEnd, targetOf, timesOn, type DataIndex } from "@/lib/recurrence";
 import { useToast } from "./ToastProvider";
 import { useSettings } from "./SettingsProvider";
 
@@ -447,7 +447,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       const item = dataRef.current.items.find((i) => i.id === occ.item.id) ?? occ.item;
       if (item.recurrence === "none") {
         // Picking a date for an undated todo gives it one.
-        await saveItem({ ...item, date: toDate, no_date: false, ...(times ?? {}) });
+        // A multi-day todo moves as a whole, keeping its length.
+        const last = spanEnd(item);
+        await saveItem({
+          ...item,
+          date: toDate,
+          no_date: false,
+          end_date: last ? addDays(toDate, diffDays(last, item.date)) : item.end_date,
+          ...(times ?? {}),
+        });
         return;
       }
       // Bringing occurrences that were moved onto this day back to where one of them came from
