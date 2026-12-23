@@ -30,7 +30,7 @@ import {
   type CalendarFilter,
   type CalendarView,
 } from "@/components/providers/SettingsProvider";
-import { NO_PRIORITY_SHADE, PRIORITY_SHADES } from "@/lib/priority";
+import { NO_PRIORITY_SHADE } from "@/lib/priority";
 import { CheckCircle, Segmented, SortToggle, btn, cx } from "@/components/ui";
 import { NONE, filterSelection, matchesGoal } from "@/components/GoalFilter";
 
@@ -87,20 +87,24 @@ function useSections() {
 
 function useColor() {
   const { settings } = useSettings();
+  const { goalsById, data } = useData();
   const sections = useSections();
+  // 목표별: the item's first goal's color (a 세부 할 일 follows its parent's goals).
+  const goalOf = (item: Item) => {
+    const ids = item.goal_ids.length ? item.goal_ids : (data.items.find((i) => i.id === item.parent_id)?.goal_ids ?? []);
+    return ids.map((g) => goalsById.get(g)).find(Boolean);
+  };
   return (o: Occurrence) =>
-    settings.calendarColor === "priority"
-      ? o.item.kind === "todo" && o.item.priority
-        ? PRIORITY_SHADES[o.item.priority]
-        : NO_PRIORITY_SHADE
-      : sections.of(o.item)?.color ?? NO_PRIORITY_SHADE;
+    settings.calendarColor === "goal"
+      ? (goalOf(o.item)?.color ?? NO_PRIORITY_SHADE)
+      : (sections.of(o.item)?.color ?? NO_PRIORITY_SHADE);
 }
 
 /* ------------------------------------------------------------------ */
 
 export default function CalendarPage() {
   const { settings, update } = useSettings();
-  const { occurrencesOn } = useData();
+  const { occurrencesOn, data } = useData();
   const today = todayKey();
   const [cursor, setCursor] = useState(today);
   const view = settings.calendarView;
@@ -109,6 +113,12 @@ export default function CalendarPage() {
   // 탭별: tapping a section shows only its items.
   const [section, setSection] = useState<string | null>(null);
   const only = settings.calendarColor === "tab" && sections.list.some((s) => s.tab.id === section) ? section : null;
+  // 목표별: tapping a goal shows only its items (a 세부 할 일 follows its parent).
+  const goalChips = data.goals.filter((g) => !g.archived);
+  const [goalPick, setGoalPick] = useState<string | null>(null);
+  const onlyGoal = settings.calendarColor === "goal" && goalChips.some((g) => g.id === goalPick) ? goalPick : null;
+  const goalIdsOf = (item: Item) =>
+    item.goal_ids.length ? item.goal_ids : (data.items.find((i) => i.id === item.parent_id)?.goal_ids ?? []);
 
   const getOcc: Getter = useMemo(
     () => (date: string) =>
@@ -117,9 +127,11 @@ export default function CalendarPage() {
         (o) =>
           (o.item.start_time || o.span) &&
           (filter === "all" || o.item.kind === filter) &&
-          (!only || sections.of(o.item)?.tab.id === only),
+          (!only || sections.of(o.item)?.tab.id === only) &&
+          (!onlyGoal || goalIdsOf(o.item).includes(onlyGoal)),
       ),
-    [occurrencesOn, filter, only, sections],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [occurrencesOn, filter, only, sections, onlyGoal, data.items],
   );
 
   // Is today inside the day / week / month on screen? (Otherwise a "오늘" button brings it back.)
@@ -238,8 +250,8 @@ export default function CalendarPage() {
             value={settings.calendarColor}
             onChange={(v) => update({ calendarColor: v })}
             options={[
-              { value: "priority", label: "우선순위별" },
               { value: "tab", label: "탭별" },
+              { value: "goal", label: "목표별" },
             ]}
           />
         </div>
@@ -259,6 +271,26 @@ export default function CalendarPage() {
               >
                 <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
                 {s.tab.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {settings.calendarColor === "goal" && goalChips.length > 0 && (
+          <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+            {goalChips.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                aria-pressed={onlyGoal === g.id}
+                onClick={() => setGoalPick(onlyGoal === g.id ? null : g.id)}
+                className={cx(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap ring-1 transition",
+                  onlyGoal === g.id ? "bg-fg text-bg ring-fg" : "bg-surface text-muted ring-line hover:text-fg",
+                  onlyGoal && onlyGoal !== g.id && "opacity-50",
+                )}
+              >
+                <span className="h-2 w-2 rounded-full" style={{ background: g.color }} />
+                {g.title}
               </button>
             ))}
           </div>

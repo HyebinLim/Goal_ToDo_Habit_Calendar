@@ -9,7 +9,7 @@ export type TodaySort = "time" | "priority" | "goal";
 export type CalendarView = "day" | "week" | "month";
 export type CalendarFilter = "all" | "todo" | "habit";
 /** How calendar blocks are colored: by goal, or by Eisenhower priority. */
-export type CalendarColor = "priority" | "tab";
+export type CalendarColor = "goal" | "tab";
 
 export interface Settings {
   theme: ThemeMode;
@@ -90,7 +90,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       ...DEFAULTS,
       ...stored,
       tabs: sanitizeTabs(stored.tabs),
-      calendarColor: stored.calendarColor === "priority" ? "priority" : "tab",
+      calendarColor: stored.calendarColor === "goal" ? "goal" : "tab",
     });
     setLoaded(true);
   }, []);
