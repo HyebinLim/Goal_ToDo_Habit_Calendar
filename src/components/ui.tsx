@@ -363,17 +363,54 @@ export function SectionHeader({
   count,
   color,
   right,
+  collapsed,
+  onToggle,
 }: {
   title: string;
   count?: number;
   color?: string;
   right?: React.ReactNode;
+  /** With onToggle: the header folds / unfolds its section. */
+  collapsed?: boolean;
+  onToggle?: () => void;
 }) {
-  return (
-    <div className="mb-2 flex items-center gap-2 px-1">
+  const label = (
+    <>
       {color && <GoalDot color={color} size={10} />}
       <h3 className="text-[13px] font-semibold text-muted">{title}</h3>
       {count !== undefined && <span className="text-xs text-muted/70">{count}</span>}
+      {onToggle && (
+        <svg
+          viewBox="0 0 24 24"
+          width={14}
+          height={14}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2.2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={cx("text-muted/70 transition-transform", collapsed && "-rotate-90")}
+          aria-hidden
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      )}
+    </>
+  );
+  return (
+    <div className={cx("flex items-center gap-2 px-1", collapsed ? "mb-0" : "mb-2")}>
+      {onToggle ? (
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={onToggle}
+          className="-my-1.5 -ml-1 flex items-center gap-2 rounded-lg py-1.5 pr-1.5 pl-1"
+        >
+          {label}
+        </button>
+      ) : (
+        label
+      )}
       <div className="ml-auto">{right}</div>
     </div>
   );

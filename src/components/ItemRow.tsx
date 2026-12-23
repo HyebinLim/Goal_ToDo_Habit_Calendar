@@ -41,6 +41,8 @@ export interface ItemRowProps {
   flat?: boolean;
   /** A day of a todo that spans several days ("2/3일차"). */
   span?: { day: number; days: number };
+  /** Its 세부 할 일 are rows of the same list: the ☰ button folds them (instead of a list inside). */
+  kids?: { open: boolean; onToggle: () => void };
 }
 
 /** A goal's leading emoji ("📚 독서" → "📚"), or null. */
@@ -67,6 +69,7 @@ export function ItemRow({
   time,
   flat,
   span,
+  kids,
 }: ItemRowProps) {
   const { data, goalsById, setDone, setStatus, setCount, checkIn, uncheck, failDay, postpone, index } = useData();
   const subs = item.kind === "todo" ? data.items.filter((i) => i.parent_id === item.id) : [];
@@ -366,12 +369,12 @@ export function ItemRow({
       {subs.length > 0 && (
         <button
           type="button"
-          aria-expanded={subsOpen}
-          aria-label={`세부 할 일 ${subsDone}/${subs.length} ${subsOpen ? "접기" : "펼치기"}`}
-          onClick={() => setSubsOpen((o) => !o)}
+          aria-expanded={kids ? kids.open : subsOpen}
+          aria-label={`세부 할 일 ${subsDone}/${subs.length} ${(kids ? kids.open : subsOpen) ? "접기" : "펼치기"}`}
+          onClick={() => (kids ? kids.onToggle() : setSubsOpen((o) => !o))}
           className={cx(
             "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11.5px] font-semibold tabular-nums transition",
-            subsOpen ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2",
+            (kids ? !kids.open : subsOpen) ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2",
           )}
           style={subsDone === subs.length ? { color } : undefined}
         >
@@ -380,7 +383,7 @@ export function ItemRow({
         </button>
       )}
     </div>
-    {subsOpen && subs.length > 0 && (
+    {!kids && subsOpen && subs.length > 0 && (
       <ul className="mt-2 ml-[30px] space-y-0.5 border-l border-line pl-2.5">
         {subs.map((s) => {
           const on = subIsDone(s);

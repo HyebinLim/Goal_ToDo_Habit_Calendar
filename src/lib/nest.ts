@@ -19,3 +19,22 @@ export function nestUnderParents<T extends { item: Item }>(list: T[]): { entry: 
   }
   return out;
 }
+
+/**
+ * Folding on top of nestUnderParents: a parent with 세부 할 일 in the list gets `kids` (open state
+ * and a toggle), and the rows of a folded parent are left out.
+ */
+export function foldNested<T extends { item: Item }>(
+  rows: { entry: T; nested: boolean }[],
+  isCollapsed: (parentId: string) => boolean,
+  toggle: (parentId: string) => void,
+): { entry: T; nested: boolean; kids?: { open: boolean; onToggle: () => void } }[] {
+  const parents = new Set(rows.filter((r) => r.nested).map((r) => r.entry.item.parent_id!));
+  return rows
+    .filter((r) => !(r.nested && isCollapsed(r.entry.item.parent_id!)))
+    .map((r) =>
+      !r.nested && parents.has(r.entry.item.id)
+        ? { ...r, kids: { open: !isCollapsed(r.entry.item.id), onToggle: () => toggle(r.entry.item.id) } }
+        : r,
+    );
+}

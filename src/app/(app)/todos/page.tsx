@@ -5,7 +5,8 @@ import { useMemo, useState } from "react";
 import type { Item } from "@/lib/types";
 import { addDays, todayKey } from "@/lib/date";
 import { nextShown, spanEnd } from "@/lib/recurrence";
-import { nestUnderParents } from "@/lib/nest";
+import { foldNested, nestUnderParents } from "@/lib/nest";
+import { useCollapsed } from "@/lib/useCollapsed";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { ItemRow } from "@/components/ItemRow";
@@ -28,6 +29,9 @@ export default function TodosPage() {
   const tab = useCurrentTab();
   const [goalFilter, setGoalFilter] = useState(tab?.goal ?? "all");
   const [showDone, setShowDone] = useState(false);
+  // Folded sections and parent todos, per tab, kept on this device.
+  const folded = useCollapsed(`todos-sections:${tab?.id ?? "todos"}`);
+  const parents = useCollapsed("parents");
   const today = todayKey();
 
   const entries = useMemo<Entry[]>(() => {
@@ -122,12 +126,20 @@ export default function TodosPage() {
         <div className="space-y-6">
           {sections.map((s) => (
             <section key={s.key}>
-              <SectionHeader title={s.title} count={s.list.length} color={s.color} />
+              <SectionHeader
+                title={s.title}
+                count={s.list.length}
+                color={s.color}
+                collapsed={folded.isCollapsed(s.key)}
+                onToggle={() => folded.toggle(s.key)}
+              />
+              {!folded.isCollapsed(s.key) && (
               <div className="space-y-1.5">
-                {nestUnderParents(s.list).map(({ entry: e, nested }) => (
+                {foldNested(nestUnderParents(s.list), parents.isCollapsed, parents.toggle).map(({ entry: e, nested, kids }) => (
                   <ItemRow
                     key={`${e.item.id}|${e.origin}`}
                     nested={nested}
+                    kids={kids}
                     dense
                     item={e.item}
                     date={e.date}
@@ -138,6 +150,7 @@ export default function TodosPage() {
                   />
                 ))}
               </div>
+              )}
             </section>
           ))}
         </div>

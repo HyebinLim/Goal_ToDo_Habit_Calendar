@@ -17,7 +17,8 @@ import { useSettings } from "@/components/providers/SettingsProvider";
 import Link from "next/link";
 import { ItemRow } from "@/components/ItemRow";
 import { SettingsGear } from "@/components/SettingsGear";
-import { nestUnderParents } from "@/lib/nest";
+import { foldNested, nestUnderParents } from "@/lib/nest";
+import { useCollapsed } from "@/lib/useCollapsed";
 import {
   EmptyState,
   KIND_COLOR,
@@ -64,6 +65,9 @@ const GROUP_BOX = "divide-y divide-line/60 overflow-hidden rounded-2xl bg-surfac
 
 export default function TodayPage() {
   const { data, occurrencesOn, index } = useData();
+  // Folded sections (오전 · 오후 …) and parent todos, kept on this device.
+  const folded = useCollapsed("today-sections");
+  const parents = useCollapsed("parents");
   const { settings, update } = useSettings();
   const { openItem } = useEditor();
   const today = todayKey();
@@ -347,12 +351,20 @@ export default function TodayPage() {
 
       {overdue.length > 0 && (
         <section className="mb-6">
-          <SectionHeader title="밀린 할 일" count={overdue.length} color="#ef4444" />
+          <SectionHeader
+            title="밀린 할 일"
+            count={overdue.length}
+            color="#ef4444"
+            collapsed={folded.isCollapsed("overdue")}
+            onToggle={() => folded.toggle("overdue")}
+          />
+          {!folded.isCollapsed("overdue") && (
           <div className={GROUP_BOX}>
             {overdue.map((i) => (
               <ItemRow key={i.id} item={i} date={i.date} done={false} showDate overdue minimal flat />
             ))}
           </div>
+          )}
         </section>
       )}
 
@@ -381,6 +393,8 @@ export default function TodayPage() {
                 title={g.title}
                 count={g.list.length}
                 color={g.color}
+                collapsed={folded.isCollapsed(g.key)}
+                onToggle={() => folded.toggle(g.key)}
                 right={
                   g.now ? (
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent">
@@ -390,11 +404,13 @@ export default function TodayPage() {
                   ) : undefined
                 }
               />
+              {!folded.isCollapsed(g.key) && (
               <div className={GROUP_BOX}>
-                {nestUnderParents(g.list).map(({ entry: o, nested }) => (
+                {foldNested(nestUnderParents(g.list), parents.isCollapsed, parents.toggle).map(({ entry: o, nested, kids }) => (
                   <ItemRow
                     key={`${o.item.id}|${o.origin}`}
                     nested={nested}
+                    kids={kids}
                     item={o.item}
                     date={o.date}
                     origin={o.origin}
@@ -408,6 +424,7 @@ export default function TodayPage() {
                   />
                 ))}
               </div>
+              )}
             </section>
           ))}
         </div>
