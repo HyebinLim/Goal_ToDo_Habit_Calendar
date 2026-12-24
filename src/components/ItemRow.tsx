@@ -156,7 +156,7 @@ export function ItemRow({
         !flat && "ring-1 ring-line/70 hover:ring-line",
         swipe.dx === 0 && "transition",
         radius,
-        flat ? "py-0.5" : minimal ? "py-1.5" : dense ? "py-1.5" : "py-3",
+        flat ? "py-0" : minimal ? "py-1" : dense ? "py-1.5" : "py-3",
       )}
       style={swipe.dx ? { transform: `translateX(${swipe.dx}px)` } : undefined}
     >
@@ -232,7 +232,7 @@ export function ItemRow({
       <button
         type="button"
         onClick={() => openItem({ item, occurrence: occ })}
-        className={cx("flex min-w-0 flex-1 flex-col justify-center self-stretch text-left", flat && "min-h-10")}
+        className={cx("flex min-w-0 flex-1 flex-col justify-center self-stretch text-left", flat && "min-h-9")}
       >
         <div className="flex min-w-0 items-center gap-1.5">
           {minimal && time && <span className="shrink-0 text-xs text-muted tabular-nums">{time}</span>}
@@ -300,10 +300,10 @@ export function ItemRow({
           )}
         </div>
         {minimal ? (
-          (showDate || failed) && (
+          // 실패 shows as the ✕ in the circle; no label.
+          showDate && (
             <div className="mt-0.5 flex items-center gap-x-2.5 text-[0.7188rem] whitespace-nowrap text-muted">
-              {showDate && <span className={cx(overdue && "font-semibold text-red-500")}>{dateLabel}</span>}
-              {failed && <span className="font-semibold text-red-500">{failLabel}</span>}
+              <span className={cx(overdue && "font-semibold text-red-500")}>{dateLabel}</span>
             </div>
           )
         ) : (
