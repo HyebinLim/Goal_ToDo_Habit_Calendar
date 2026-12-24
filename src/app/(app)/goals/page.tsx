@@ -5,14 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
 import type { Goal } from "@/lib/types";
 import { diffDays, todayKey } from "@/lib/date";
-import { BEHIND, goalOverall, goalPeriod, shiftPeriod } from "@/lib/goalStats";
+import { BEHIND, goalOverall, goalPeriod, goalSegments, shiftPeriod } from "@/lib/goalStats";
 import { QUOTES, quoteIndexFor } from "@/lib/quotes";
 import { Delta, GoalReview, ddayLabel, pct } from "@/components/GoalReview";
 import { useSettings } from "@/components/providers/SettingsProvider";
 import { periodBounds, type TrackRange } from "@/components/HabitTracker";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
-import { EmptyState, PageHeader, ProgressBar, btn, cx, CheckCircle } from "@/components/ui";
+import { EmptyState, PageHeader, ProgressBar, StackedBar, btn, cx, CheckCircle } from "@/components/ui";
 import { IconPlus } from "@/components/icons";
 
 /** A goal is finished when its circle is ticked (stored in the archived flag). */
@@ -165,7 +165,7 @@ function GoalCard({ goal, onReview }: { goal: Goal; onReview: () => void }) {
             )}
           </div>
           <div className="mt-1.5">
-            <ProgressBar value={overall.progress ?? 0} color={goal.color} mark={finished ? null : overall.expected} />
+            <StackedBar segments={goalSegments(goal, data, index, today)} mark={finished ? null : overall.expected} />
           </div>
         </button>
       </div>
@@ -183,11 +183,19 @@ export default function GoalsPage() {
   const params = useSearchParams();
   const router = useRouter();
   useEffect(() => {
+    // From the goal progress toast: open that goal's review.
+    const open = params.get("goal");
+    const goal = open ? data.goals.find((g) => g.id === open) : undefined;
+    if (goal) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- opened once from the URL
+      setReview(goal);
+      router.replace("/goals");
+      return;
+    }
     if (params.get("checkin") !== "1") return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- opened once from the URL
     setCheckin({});
     router.replace("/goals");
-  }, [params, router]);
+  }, [params, router, data.goals]);
   const today = todayKey();
   // Finished goals sink to the bottom of the same list.
   const cards = data.goals

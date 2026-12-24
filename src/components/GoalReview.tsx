@@ -5,12 +5,12 @@ import type { Goal } from "@/lib/types";
 import { diffDays, todayKey } from "@/lib/date";
 import { formatProgress } from "@/lib/recurrence";
 import { fmtNum, goalMetricValues, metricProgress, milestoneDone, milestoneName, openMilestones, withUnit } from "@/lib/goalPlan";
-import { BEHIND, goalOverall, goalPlan } from "@/lib/goalStats";
+import { BEHIND, goalOverall, goalPlan, goalSegments, segmentPoints } from "@/lib/goalStats";
 import { periodBounds } from "./HabitTracker";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { useSettings } from "./providers/SettingsProvider";
-import { KIND_COLOR, Modal, ProgressBar, btn, cx } from "./ui";
+import { KIND_COLOR, Modal, ProgressBar, StackedBar, btn, cx } from "./ui";
 import { IconCheck } from "./icons";
 
 export const pct = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
@@ -38,19 +38,35 @@ export function Pace({ pace, short = false }: { pace: number | null; short?: boo
 export const ddayLabel = (dday: number) => (dday === 0 ? "D-Day" : dday > 0 ? `D-${dday}` : `D+${-dday}`);
 
 /** Each metric on its own row: name, a small bar and how far it is. */
-export function MetricRows({ goal, today, onClick }: { goal: Goal; today: string; onClick?: () => void }) {
+export function MetricRows({
+  goal,
+  today,
+  onClick,
+  legend,
+}: {
+  goal: Goal;
+  today: string;
+  onClick?: () => void;
+  /** Each 세부 목표's color in the goal's bar and its share of the whole (%p). */
+  legend?: Map<string, { color: string; points: number }>;
+}) {
   const { data, index } = useData();
   const metrics = goal.metrics ?? [];
   if (!metrics.length) return null;
   const values = goalMetricValues(goal, data, index, today);
   const rows = metrics.map((m) => {
     const v = values.get(m.id) ?? null;
+    const key = legend?.get(m.id);
     return (
       <div key={m.id} className="flex items-center gap-2 text-[0.7188rem]">
-        <span className="w-[34%] min-w-0 shrink-0 truncate font-medium">{m.label}</span>
+        <span className="flex w-[34%] min-w-0 shrink-0 items-center gap-1.5 font-medium">
+          {legend && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: key?.color ?? "var(--line)" }} />}
+          <span className="truncate">{m.label}</span>
+        </span>
         <div className="min-w-0 flex-1">
-          <ProgressBar value={metricProgress(m, v) ?? 0} color={goal.color} />
+          <ProgressBar value={metricProgress(m, v) ?? 0} color={key?.color ?? goal.color} />
         </div>
+        {legend && <span className="w-9 shrink-0 text-right font-semibold text-muted tabular-nums">{key ? `${key.points}%p` : "–"}</span>}
         <span className="shrink-0 text-right tabular-nums">
           <b style={{ color: goal.color }}>{v != null ? fmtNum(v) : "–"}</b>
           <span className="text-muted">
@@ -155,6 +171,10 @@ export function GoalReview({ goal, onClose, onCheckin }: { goal: Goal; onClose: 
     (a, b) => a.rate - b.rate || a.item.title.localeCompare(b.item.title, "ko"),
   );
   const dday = goal.target_date ? diffDays(goal.target_date, today) : null;
+  // The bar's pieces, one per 세부 목표; the legend gives each its color and share (%p).
+  const segments = goalSegments(goal, data, index, today);
+  const points = segmentPoints(segments);
+  const legend = new Map(segments.map((s, i) => [s.id, { color: s.color, points: points[i] }]));
 
   return (
     <Modal
@@ -194,11 +214,11 @@ export function GoalReview({ goal, onClose, onCheckin }: { goal: Goal; onClose: 
             {dday !== null && <span className="ml-auto text-xs font-medium text-muted">{ddayLabel(dday)}</span>}
           </div>
           <div className="mt-1.5">
-            <ProgressBar value={overall.progress ?? 0} color={goal.color} mark={overall.expected} />
+            <StackedBar segments={segments} mark={overall.expected} />
           </div>
         </div>
 
-        <MetricRows goal={goal} today={today} onClick={onCheckin} />
+        <MetricRows goal={goal} today={today} onClick={onCheckin} legend={legend} />
 
         <div>
           <div className="mb-1.5 text-[0.8125rem] font-semibold text-muted">이번 주</div>

@@ -435,6 +435,41 @@ export function ProgressBar({ value, color = "var(--accent)", mark }: { value: n
   );
 }
 
+/**
+ * Progress in colored pieces (e.g. one per 세부 목표) on the grey track; `mark` is a 1px line
+ * where it should be by now.
+ */
+export function StackedBar({ segments, mark }: { segments: { value: number; color: string }[]; mark?: number | null }) {
+  const pctOf = (v: number) => Math.max(0, Math.min(100, v * 100));
+  return (
+    <div className="relative h-1.5 w-full rounded-full bg-surface-2">
+      <div className="flex h-full overflow-hidden rounded-full">
+        {segments.map((s, i) =>
+          s.value > 0 ? (
+            <div
+              key={i}
+              className="h-full transition-all duration-500"
+              style={{
+                width: `${pctOf(s.value)}%`,
+                background: s.color,
+                // A hairline between pieces.
+                boxShadow: i < segments.length - 1 ? "inset -1px 0 0 var(--surface)" : undefined,
+              }}
+            />
+          ) : null,
+        )}
+      </div>
+      {mark != null && (
+        <span
+          aria-hidden
+          className="absolute -top-[3px] -bottom-[3px] w-px -translate-x-1/2 bg-fg/70"
+          style={{ left: `${pctOf(mark)}%` }}
+        />
+      )}
+    </div>
+  );
+}
+
 export function PageHeader({
   title,
   subtitle,

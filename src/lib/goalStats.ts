@@ -198,3 +198,49 @@ export function goalOverall(goal: Goal, data: AppData, index: DataIndex, today: 
   }
   return { progress, expected, pace: progress !== null && expected !== null ? progress - expected : null };
 }
+
+/** Calm, distinct colors for 세부 목표 pieces of the bar, by the metric's place in the goal. */
+export const SEGMENT_COLORS = ["#6366f1", "#14b8a6", "#f59e0b", "#ec4899", "#0ea5e9", "#84cc16"];
+
+export interface GoalSegment {
+  id: string;
+  label: string;
+  color: string;
+  /** Share of the whole goal (0–1). The pieces add up to goalOverall().progress. */
+  value: number;
+}
+
+/**
+ * The goal's progress split by 세부 목표. goalOverall's progress is the average of the metrics'
+ * own progress, so each metric adds its progress / (number of metrics counted): the pieces add
+ * up to that progress exactly. A goal without metrics is one piece in its own color.
+ */
+export function goalSegments(goal: Goal, data: AppData, index: DataIndex, today: string): GoalSegment[] {
+  const values = goalMetricValues(goal, data, index, today);
+  const parts = (goal.metrics ?? [])
+    .map((m, n) => ({ m, n, p: metricProgress(m, values.get(m.id) ?? null) }))
+    .filter((x): x is { m: (typeof x)["m"]; n: number; p: number } => x.p !== null);
+  if (!parts.length) {
+    const p = goalOverall(goal, data, index, today).progress;
+    return p ? [{ id: goal.id, label: goal.title, color: goal.color, value: p }] : [];
+  }
+  return parts.map((x) => ({ id: x.m.id, label: x.m.label, color: SEGMENT_COLORS[x.n % SEGMENT_COLORS.length], value: x.p / parts.length }));
+}
+
+/**
+ * Whole percentage points for each piece that add up to the rounded total shown (largest
+ * remainder), so the legend's "20%p + 25%p" matches "45%".
+ */
+export function segmentPoints(segments: GoalSegment[]): number[] {
+  const raw = segments.map((s) => s.value * 100);
+  const total = Math.round(raw.reduce((a, v) => a + v, 0));
+  const out = raw.map(Math.floor);
+  let left = total - out.reduce((a, v) => a + v, 0);
+  const order = raw.map((v, i) => ({ i, r: v - Math.floor(v) })).sort((a, b) => b.r - a.r);
+  for (const { i } of order) {
+    if (left <= 0) break;
+    out[i]++;
+    left--;
+  }
+  return out;
+}

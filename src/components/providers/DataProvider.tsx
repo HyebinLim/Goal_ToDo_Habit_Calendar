@@ -17,6 +17,7 @@ import { getSupabase } from "@/lib/supabase/client";
 import { buildIndex, dayCap, dayCountOf, defaultStep, isPeriodTarget, occurrencesOn, periodRange, spanEnd, targetOf, timesOn, type DataIndex } from "@/lib/recurrence";
 import { useToast } from "./ToastProvider";
 import { useSettings } from "./SettingsProvider";
+import { goalOverall } from "@/lib/goalStats";
 
 export interface AppUser {
   id: string;
@@ -423,20 +424,47 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [putStatus],
   );
 
+  /**
+   * After a check (done, or one more check-in): how the item's first goal moved, for the
+   * goal toast. Same calculation as the 목표 tab. Unchecking shows nothing.
+   */
+  const announceGoal = useCallback((itemId: string, at: string, before: AppData, status: CompletionStatus | null, count: number | null | undefined) => {
+    if (status !== "done") return;
+    const prev = before.completions.find((c) => c.item_id === itemId && c.date === at);
+    const wasDone = prev && (prev.status ?? "done") === "done";
+    if (wasDone && (count == null || (prev.count ?? Infinity) >= count)) return;
+    const after = dataRef.current;
+    const item = after.items.find((i) => i.id === itemId);
+    const goals = (item?.goal_ids ?? []).map((g) => after.goals.find((x) => x.id === g)).filter((g): g is Goal => Boolean(g && !g.archived));
+    if (!goals.length) return;
+    const goal = goals[0];
+    const today = todayKey();
+    const from = goalOverall(goal, before, buildIndex(before, weekStartRef.current), today).progress;
+    const to = goalOverall(goal, after, buildIndex(after, weekStartRef.current), today).progress;
+    if (to == null) return;
+    window.dispatchEvent(
+      new CustomEvent("gthc:goal-progress", { detail: { goalId: goal.id, title: goal.title, from: from ?? 0, to, more: goals.length - 1 } }),
+    );
+  }, []);
+
   const setStatus = useCallback(
     async (itemId: string, at: string, status: CompletionStatus | null) => {
+      const before = dataRef.current;
       await putStatus(itemId, at, status);
       await syncParent(itemId);
+      announceGoal(itemId, at, before, status, undefined);
     },
-    [putStatus, syncParent],
+    [putStatus, syncParent, announceGoal],
   );
 
   const writeCompletion = useCallback(
     async (itemId: string, at: string, status: CompletionStatus | null, count: number | null) => {
+      const before = dataRef.current;
       await putStatus(itemId, at, status, count);
       await syncParent(itemId);
+      announceGoal(itemId, at, before, status, count);
     },
-    [putStatus, syncParent],
+    [putStatus, syncParent, announceGoal],
   );
 
   const setCount = useCallback(

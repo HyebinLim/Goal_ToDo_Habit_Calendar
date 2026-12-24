@@ -1,5 +1,6 @@
 "use client";
 
+import { GoalProgressToast } from "./GoalProgressToast";
 import { filterGoalIds } from "./GoalFilter";
 import { AutoFailHabits } from "./AutoFailHabits";
 import Link from "next/link";
@@ -162,6 +163,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <ReminderManager />
       <AutoFailHabits />
+      <GoalProgressToast />
       <ReminderActions />
     </div>
   );
