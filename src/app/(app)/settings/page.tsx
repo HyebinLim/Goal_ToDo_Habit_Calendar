@@ -3,6 +3,7 @@
 import { PUSH_PUBLIC_KEY, syncPush } from "@/lib/push";
 import { useEffect, useState } from "react";
 import { todayKey } from "@/lib/date";
+import { downloadXlsx } from "@/lib/exportXlsx";
 import { promptInstall, showSystemNotification, useInstallState } from "@/lib/pwa";
 import { useData } from "@/components/providers/DataProvider";
 import {
@@ -146,9 +147,20 @@ export default function SettingsPage() {
           label="데이터"
           desc={`목표 ${data.goals.length} · 할 일 ${data.items.filter((i) => i.kind === "todo").length} · 습관 ${data.items.filter((i) => i.kind === "habit").length} · 기록 ${data.completions.length}`}
         >
-          <button type="button" className={cx(btn.outline, "shrink-0 whitespace-nowrap")} onClick={exportBackup}>
-            백업
-          </button>
+          <div className="flex shrink-0 gap-1.5">
+            <button
+              type="button"
+              className={cx(btn.outline, "whitespace-nowrap")}
+              onClick={() =>
+                void downloadXlsx(data).catch((e) => toast({ kind: "error", title: "엑셀 파일을 만들지 못했어요", body: String(e) }))
+              }
+            >
+              엑셀
+            </button>
+            <button type="button" className={cx(btn.outline, "whitespace-nowrap")} onClick={exportBackup}>
+              백업
+            </button>
+          </div>
         </Row>
       </Card>
 
