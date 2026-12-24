@@ -16,8 +16,11 @@ import { cx } from "./ui";
 import { useSettings } from "./providers/SettingsProvider";
 import { useCurrentTab } from "./useCurrentTab";
 import { tabHref, type TabKind } from "@/lib/tabs";
+import { useStoredChoice } from "@/lib/useCollapsed";
 import {
   IconCalendar,
+  IconChevronLeft,
+  IconChevronRight,
   IconGoal,
   IconHabit,
   IconPlus,
@@ -44,6 +47,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { openItem, openGoal } = useEditor();
   const { settings } = useSettings();
   const tab = useCurrentTab();
+  // PC sidebar: full, or folded to an icon rail (kept on this device).
+  const [side, setSide] = useStoredChoice<"open" | "folded">("sidebar", "open", ["open", "folded"]);
+  const folded = side === "folded";
   const onSettings = path.startsWith("/settings");
   // The tabs chosen in 설정 (copies of a kind get their own name and goal filter).
   const nav = settings.tabs.map((t) => ({
@@ -73,49 +79,79 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-dvh">
-      {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-line bg-surface px-3 py-5 md:flex">
-        <Link href="/" className="mb-6 flex items-center gap-2.5 px-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icons/icon-192.png" alt="" width={30} height={30} className="rounded-lg" />
-          <span className="text-[0.9375rem] font-bold tracking-tight">목표 · 할 일 · 습관</span>
-        </Link>
-        <button type="button" onClick={fabAction} className="mx-1 mb-4 flex items-center justify-center gap-1.5 rounded-xl bg-accent py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-90">
+      {/* Desktop sidebar (folds to icons) */}
+      <aside
+        className={cx(
+          "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface py-5 transition-[width] md:flex",
+          folded ? "w-[68px] px-2" : "w-60 px-3",
+        )}
+      >
+        <div className={cx("mb-6 flex items-center", folded ? "flex-col gap-3" : "gap-1 pr-0")}>
+          <Link href="/" className={cx("flex min-w-0 flex-1 items-center gap-2.5", folded ? "justify-center" : "px-3")} title="오늘">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icons/icon-192.png" alt="" width={30} height={30} className="shrink-0 rounded-lg" />
+            {!folded && <span className="truncate text-[0.9375rem] font-bold tracking-tight">목표 · 할 일 · 습관</span>}
+          </Link>
+          <button
+            type="button"
+            onClick={() => setSide(folded ? "open" : "folded")}
+            aria-label={folded ? "메뉴 펼치기" : "메뉴 접기"}
+            title={folded ? "메뉴 펼치기" : "메뉴 접기"}
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg"
+          >
+            {folded ? <IconChevronRight width={18} height={18} /> : <IconChevronLeft width={18} height={18} />}
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={fabAction}
+          title={folded ? (path.startsWith("/goals") ? "새 목표" : "새로 만들기") : undefined}
+          className={cx(
+            "mb-4 flex items-center justify-center gap-1.5 rounded-xl bg-accent py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-90",
+            folded ? "mx-auto w-11" : "mx-1",
+          )}
+        >
           <IconPlus width={18} height={18} />
-          {path.startsWith("/goals") ? "새 목표" : "새로 만들기"}
+          {!folded && (path.startsWith("/goals") ? "새 목표" : "새로 만들기")}
         </button>
         <nav className="flex flex-col gap-0.5">
           {nav.map(({ key, href, label, Icon, active }) => (
             <Link
               key={key}
               href={href}
+              title={folded ? label : undefined}
               className={cx(
-                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
+                "flex items-center gap-3 rounded-xl py-2.5 text-sm font-medium transition",
+                folded ? "justify-center px-0" : "px-3",
                 active ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-2 hover:text-fg",
               )}
             >
-              <Icon width={20} height={20} />
-              {label}
+              <Icon width={20} height={20} className="shrink-0" />
+              {!folded && label}
             </Link>
           ))}
         </nav>
         <div className="mt-auto">
           <Link
             href="/settings"
+            title={folded ? "설정" : undefined}
             className={cx(
-              "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
+              "flex items-center gap-3 rounded-xl py-2.5 text-sm font-medium transition",
+              folded ? "justify-center px-0" : "px-3",
               isActive(path, "/settings") ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-2 hover:text-fg",
             )}
           >
-            <IconSettings width={20} height={20} />
-            설정
+            <IconSettings width={20} height={20} className="shrink-0" />
+            {!folded && "설정"}
           </Link>
-          <div className="mt-2 flex items-center gap-2.5 rounded-xl px-3 py-2">
+          <div className={cx("mt-2 flex items-center gap-2.5 rounded-xl py-2", folded ? "justify-center" : "px-3")} title={folded ? user.name : undefined}>
             <Avatar name={user.name} url={user.avatarUrl} />
-            <div className="min-w-0">
-              <div className="truncate text-xs font-semibold">{user.name}</div>
-              <div className="truncate text-[0.6875rem] text-muted">{user.email}</div>
-            </div>
+            {!folded && (
+              <div className="min-w-0">
+                <div className="truncate text-xs font-semibold">{user.name}</div>
+                <div className="truncate text-[0.6875rem] text-muted">{user.email}</div>
+              </div>
+            )}
           </div>
         </div>
       </aside>
