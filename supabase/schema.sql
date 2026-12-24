@@ -438,6 +438,8 @@ create table if not exists public.user_prefs (
   summary_time text check (summary_time ~ '^\d{2}:\d{2}$'),
   updated_at   timestamptz not null default now()
 );
+-- Screen settings (tabs, theme, font size, sort choices…), the same on every device.
+alter table public.user_prefs add column if not exists ui jsonb;
 alter table public.user_prefs enable row level security;
 drop policy if exists "own prefs" on public.user_prefs;
 create policy "own prefs" on public.user_prefs for all to authenticated

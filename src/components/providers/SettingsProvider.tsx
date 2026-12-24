@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { DEFAULT_TABS, sanitizeTabs, type TabConfig } from "@/lib/tabs";
+import { PREFS_APPLIED, markPrefsChanged } from "@/lib/prefsSync";
 
 export type ThemeMode = "system" | "light" | "dark";
 /** "goal" is an older saved value; it now means "priority". */
@@ -85,21 +86,27 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    let stored: Partial<Settings> = {};
-    try {
-      stored = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    } catch {
-      /* ignore */
-    }
+    const hydrate = () => {
+      let stored: Partial<Settings> = {};
+      try {
+        stored = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+      } catch {
+        /* ignore */
+      }
+      setSettings({
+        ...DEFAULTS,
+        ...stored,
+        tabs: sanitizeTabs(stored.tabs),
+        calendarColor: stored.calendarColor === "goal" ? "goal" : "tab",
+        fontSize: stored.fontSize === "sm" || stored.fontSize === "lg" ? stored.fontSize : "md",
+      });
+    };
+    hydrate();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage after mount
-    setSettings({
-      ...DEFAULTS,
-      ...stored,
-      tabs: sanitizeTabs(stored.tabs),
-      calendarColor: stored.calendarColor === "goal" ? "goal" : "tab",
-      fontSize: stored.fontSize === "sm" || stored.fontSize === "lg" ? stored.fontSize : "md",
-    });
     setLoaded(true);
+    // The account's settings arrived from another device.
+    window.addEventListener(PREFS_APPLIED, hydrate);
+    return () => window.removeEventListener(PREFS_APPLIED, hydrate);
   }, []);
 
   useEffect(() => {
@@ -124,6 +131,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(KEY, JSON.stringify(next));
       return next;
     });
+    markPrefsChanged();
   }, []);
 
   return (
