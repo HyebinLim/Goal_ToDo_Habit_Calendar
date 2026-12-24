@@ -9,6 +9,7 @@ import { useData } from "@/components/providers/DataProvider";
 import {
   useSettings,
   type CalendarView,
+  type FontSize,
   type ThemeMode,
 } from "@/components/providers/SettingsProvider";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -21,7 +22,7 @@ import { PageHeader, Segmented, Switch, btn, cx } from "@/components/ui";
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mb-5">
-      <h2 className="mb-2 px-1 text-[13px] font-semibold text-muted">{title}</h2>
+      <h2 className="mb-2 px-1 text-[0.8125rem] font-semibold text-muted">{title}</h2>
       <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface ring-1 ring-line/70">{children}</div>
     </section>
   );
@@ -218,6 +219,18 @@ export default function SettingsPage() {
             ]}
           />
         </Row>
+        <Row label="글자 크기">
+          <Segmented<FontSize>
+            size="sm"
+            value={settings.fontSize}
+            onChange={(v) => update({ fontSize: v })}
+            options={[
+              { value: "sm", label: "작게" },
+              { value: "md", label: "보통" },
+              { value: "lg", label: "크게" },
+            ]}
+          />
+        </Row>
         <Row label="캘린더 기본 보기">
           <Segmented<CalendarView>
             size="sm"
@@ -290,7 +303,7 @@ export default function SettingsPage() {
         )}
       </Card>
 
-      <p className="px-1 pb-4 text-center text-[11px] text-muted">목표 · 할 일 · 습관 · v1.0</p>
+      <p className="px-1 pb-4 text-center text-[0.6875rem] text-muted">목표 · 할 일 · 습관 · v1.0</p>
     </div>
   );
 }

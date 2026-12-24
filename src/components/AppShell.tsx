@@ -77,7 +77,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Link href="/" className="mb-6 flex items-center gap-2.5 px-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icons/icon-192.png" alt="" width={30} height={30} className="rounded-lg" />
-          <span className="text-[15px] font-bold tracking-tight">목표 · 할 일 · 습관</span>
+          <span className="text-[0.9375rem] font-bold tracking-tight">목표 · 할 일 · 습관</span>
         </Link>
         <button type="button" onClick={fabAction} className="mx-1 mb-4 flex items-center justify-center gap-1.5 rounded-xl bg-accent py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-90">
           <IconPlus width={18} height={18} />
@@ -113,7 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Avatar name={user.name} url={user.avatarUrl} />
             <div className="min-w-0">
               <div className="truncate text-xs font-semibold">{user.name}</div>
-              <div className="truncate text-[11px] text-muted">{user.email}</div>
+              <div className="truncate text-[0.6875rem] text-muted">{user.email}</div>
             </div>
           </div>
         </div>
@@ -148,7 +148,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={key}
                 href={href}
                 className={cx(
-                  "flex min-w-0 flex-col items-center gap-0.5 px-0.5 pt-2 pb-1.5 text-[11px] font-medium transition",
+                  "flex min-w-0 flex-col items-center gap-0.5 px-0.5 pt-2 pb-1.5 text-[0.6875rem] font-medium transition",
                   active ? "text-accent" : "text-muted",
                 )}
               >

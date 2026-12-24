@@ -42,7 +42,7 @@ export function TabSettings() {
         {tabs.map((t, i) => (
           <li key={t.id} className="rounded-xl bg-surface-2/60 p-2.5">
             <div className="flex items-center gap-1.5">
-              <span className="w-12 shrink-0 text-[11px] font-semibold text-muted">{TAB_KINDS[t.kind].label}</span>
+              <span className="w-12 shrink-0 text-[0.6875rem] font-semibold text-muted">{TAB_KINDS[t.kind].label}</span>
               <input
                 className={cx(inputCls, "min-w-0 flex-1 py-1.5 text-sm")}
                 aria-label="탭 이름"

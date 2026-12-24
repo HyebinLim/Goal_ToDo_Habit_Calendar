@@ -9,6 +9,9 @@ export type TodaySort = "time" | "priority" | "goal";
 export type CalendarView = "day" | "week" | "month";
 export type CalendarFilter = "all" | "todo" | "habit";
 /** How calendar blocks are colored: by goal, or by Eisenhower priority. */
+export type FontSize = "sm" | "md" | "lg";
+export const FONT_PX: Record<FontSize, number> = { sm: 14.5, md: 16, lg: 17.5 };
+
 export type CalendarColor = "goal" | "tab";
 
 export interface Settings {
@@ -28,6 +31,8 @@ export interface Settings {
   autoFailSince: string | null;
   /** Calendar timeline zoom (hour height multiplier). */
   calendarZoom: number;
+  /** 글자 크기 */
+  fontSize: FontSize;
 }
 
 const DEFAULTS: Settings = {
@@ -44,6 +49,7 @@ const DEFAULTS: Settings = {
   autoFailHabits: false,
   autoFailSince: null,
   calendarZoom: 1,
+  fontSize: "md",
 };
 
 const KEY = "gthc:settings";
@@ -91,6 +97,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       ...stored,
       tabs: sanitizeTabs(stored.tabs),
       calendarColor: stored.calendarColor === "goal" ? "goal" : "tab",
+      fontSize: stored.fontSize === "sm" || stored.fontSize === "lg" ? stored.fontSize : "md",
     });
     setLoaded(true);
   }, []);
@@ -104,6 +111,12 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, [settings.theme, loaded]);
+
+  // 글자 크기: the root font size, which every text size follows.
+  useEffect(() => {
+    if (!loaded) return;
+    document.documentElement.style.setProperty("--app-font-size", `${FONT_PX[settings.fontSize]}px`);
+  }, [settings.fontSize, loaded]);
 
   const update = useCallback((patch: Partial<Settings>) => {
     setSettings((s) => {

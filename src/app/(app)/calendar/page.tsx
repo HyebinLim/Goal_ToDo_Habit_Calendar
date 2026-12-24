@@ -830,7 +830,7 @@ function TimeGrid({
               className={cx("flex flex-1 flex-col items-center py-2", !single && "hover:bg-surface-2")}
             >
               <span
-                className={cx("text-[11px]", dow === 0 || holiday ? "text-red-500" : dow === 6 ? "text-blue-500" : "text-muted")}
+                className={cx("text-[0.6875rem]", dow === 0 || holiday ? "text-red-500" : dow === 6 ? "text-blue-500" : "text-muted")}
               >
                 {WEEKDAYS_KO[dow]}
               </span>
@@ -843,7 +843,7 @@ function TimeGrid({
                 {fromKey(d).getDate()}
               </span>
               {anyHoliday && (
-                <span className="mt-0.5 h-3 max-w-full truncate px-0.5 text-[9px] leading-3 text-red-500">{holiday ?? ""}</span>
+                <span className="mt-0.5 h-3 max-w-full truncate px-0.5 text-[0.5625rem] leading-3 text-red-500">{holiday ?? ""}</span>
               )}
             </button>
           );
@@ -852,7 +852,7 @@ function TimeGrid({
 
       {spanBars.rows > 0 && (
         <div className="flex border-b border-line">
-          <div className="grid w-11 shrink-0 place-items-center text-[10px] text-muted">종일</div>
+          <div className="grid w-11 shrink-0 place-items-center text-[0.625rem] text-muted">종일</div>
           <div className="relative flex-1" style={{ height: spanBars.rows * 22 + 4 }}>
             {spanBars.bars.map(({ o, s, e, row, cutL, cutR }) => {
               const color = colorOf(o);
@@ -867,7 +867,7 @@ function TimeGrid({
                     openReminderSheet({ itemId: o.item.id, date: o.date, origin: o.origin, fromCalendar: true })
                   }
                   className={cx(
-                    "absolute truncate px-1.5 text-left text-[11px] leading-5 font-semibold",
+                    "absolute truncate px-1.5 text-left text-[0.6875rem] leading-5 font-semibold",
                     cutL ? "rounded-l-none" : "rounded-l-[4px]",
                     cutR ? "rounded-r-none" : "rounded-r-[4px]",
                     faded ? "text-muted line-through saturate-[.35]" : "text-white",
@@ -897,7 +897,7 @@ function TimeGrid({
           {/* Hour gutter */}
           <div className="relative w-11 shrink-0">
             {Array.from({ length: 24 - top0 / 60 }, (_, i) => i + top0 / 60).map((h) => (
-              <div key={h} className="absolute right-1.5 -translate-y-1/2 text-[10px] text-muted" style={{ top: px(h * 60) }}>
+              <div key={h} className="absolute right-1.5 -translate-y-1/2 text-[0.625rem] text-muted" style={{ top: px(h * 60) }}>
                 {(() => {
                   if (h * 60 === top0) return "";
                   const r = (h + DAY_START / 60) % 24; // real hour at this line
@@ -925,7 +925,7 @@ function TimeGrid({
               {/* Selection preview */}
               {selection?.day === day && (
                 <div
-                  className="pointer-events-none absolute inset-x-1 z-10 rounded-lg border-2 border-dashed border-accent bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent"
+                  className="pointer-events-none absolute inset-x-1 z-10 rounded-lg border-2 border-dashed border-accent bg-accent/10 px-1.5 py-0.5 text-[0.625rem] font-semibold text-accent"
                   style={{ top: px(selection.a), height: ((selection.b - selection.a) / 60) * HOUR }}
                 >
                   {tmTime(selection.a)} ~ {tmTime(selection.b)}
@@ -988,14 +988,14 @@ function TimeGrid({
                       <div className="min-w-0 flex-1">
                         <div
                           className={cx(
-                            "truncate text-[11.5px] leading-tight font-semibold",
+                            "truncate text-[0.7188rem] leading-tight font-semibold",
                             faded && "line-through",
                           )}
                         >
                           {p.occ.item.title}
                         </div>
                         {!compact && (
-                          <div className={cx("truncate text-[10px] leading-tight", faded ? "text-muted" : "text-white/85")}>
+                          <div className={cx("truncate text-[0.625rem] leading-tight", faded ? "text-muted" : "text-white/85")}>
                             {formatTimeRange(tmTime(realStart), end >= 24 * 60 ? tmTime(end - 1) : tmTime(end))}
                           </div>
                         )}
@@ -1031,7 +1031,7 @@ function TimeGrid({
           ))}
         </div>
       </div>
-      <p className="border-t border-line px-3 py-2 text-[11px] text-muted">
+      <p className="border-t border-line px-3 py-2 text-[0.6875rem] text-muted">
         빈 시간을 길게 누르면 일정을 만들 수 있어요 (PC는 누른 채로 끌어 범위 선택). 일정을 길게 누른 채로
         끌면 시간이나 날짜를 옮길 수 있어요.
       </p>
@@ -1068,7 +1068,7 @@ function MonthView({
           {weekdayOrder.map((d) => (
             <div
               key={d}
-              className={cx("py-2 text-center text-[11px] font-medium", d === 0 ? "text-red-500" : d === 6 ? "text-blue-500" : "text-muted")}
+              className={cx("py-2 text-center text-[0.6875rem] font-medium", d === 0 ? "text-red-500" : d === 6 ? "text-blue-500" : "text-muted")}
             >
               {WEEKDAYS_KO[d]}
             </div>
@@ -1114,7 +1114,7 @@ function MonthView({
                   {fromKey(d).getDate()}
                 </span>
                 {holidayName(d) && (
-                  <span className={cx("-mt-0.5 truncate px-0.5 text-center text-[9px] leading-3 text-red-500 md:text-left md:text-[10px]", !inMonth && "opacity-40")}>
+                  <span className={cx("-mt-0.5 truncate px-0.5 text-center text-[0.5625rem] leading-3 text-red-500 md:text-left md:text-[0.625rem]", !inMonth && "opacity-40")}>
                     {holidayName(d)}
                   </span>
                 )}
@@ -1129,7 +1129,7 @@ function MonthView({
                     <span
                       key={`${o.item.id}|${o.origin}`}
                       className={cx(
-                        "truncate px-1 py-px text-[10px] leading-tight font-medium md:text-[11px]",
+                        "truncate px-1 py-px text-[0.625rem] leading-tight font-medium md:text-[0.6875rem]",
                         sp ? cx(isStart ? "rounded-l" : "-ml-1 rounded-l-none", isEnd ? "rounded-r" : "-mr-1 rounded-r-none") : "rounded",
                         (o.done || o.failed) && "line-through saturate-[.35]",
                         sp && !isStart && i % 7 !== 0 && "text-transparent!",
@@ -1144,7 +1144,7 @@ function MonthView({
                     </span>
                   );
                 })}
-                {list.length > 3 && <span className="px-1 text-[10px] text-muted">+{list.length - 3}개</span>}
+                {list.length > 3 && <span className="px-1 text-[0.625rem] text-muted">+{list.length - 3}개</span>}
               </button>
             );
           })}

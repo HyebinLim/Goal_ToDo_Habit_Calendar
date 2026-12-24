@@ -46,7 +46,7 @@ export function MetricRows({ goal, today, onClick }: { goal: Goal; today: string
   const rows = metrics.map((m) => {
     const v = values.get(m.id) ?? null;
     return (
-      <div key={m.id} className="flex items-center gap-2 text-[11.5px]">
+      <div key={m.id} className="flex items-center gap-2 text-[0.7188rem]">
         <span className="w-[34%] min-w-0 shrink-0 truncate font-medium">{m.label}</span>
         <div className="min-w-0 flex-1">
           <ProgressBar value={metricProgress(m, v) ?? 0} color={goal.color} />
@@ -186,7 +186,7 @@ export function GoalReview({ goal, onClose, onCheckin }: { goal: Goal; onClose: 
     >
       <div className="space-y-4">
         <div>
-          <div className="flex items-baseline gap-2 text-[13px] font-semibold">
+          <div className="flex items-baseline gap-2 text-[0.8125rem] font-semibold">
             <span className="text-2xl font-bold" style={{ color: goal.color }}>
               {pct(overall.progress)}
             </span>
@@ -201,7 +201,7 @@ export function GoalReview({ goal, onClose, onCheckin }: { goal: Goal; onClose: 
         <MetricRows goal={goal} today={today} onClick={onCheckin} />
 
         <div>
-          <div className="mb-1.5 text-[13px] font-semibold text-muted">이번 주</div>
+          <div className="mb-1.5 text-[0.8125rem] font-semibold text-muted">이번 주</div>
           {week.length === 0 ? (
             <p className="text-xs text-muted">이번 주에 해야 했던 항목이 없어요.</p>
           ) : (
@@ -211,16 +211,16 @@ export function GoalReview({ goal, onClose, onCheckin }: { goal: Goal; onClose: 
                   <button
                     type="button"
                     onClick={() => openItem({ item: x.item })}
-                    className="flex w-full items-center gap-1.5 py-1.5 text-left text-[13px]"
+                    className="flex w-full items-center gap-1.5 py-1.5 text-left text-[0.8125rem]"
                   >
                     <span
-                      className="shrink-0 rounded-md px-1.5 py-px text-[10.5px] font-semibold"
+                      className="shrink-0 rounded-md px-1.5 py-px text-[0.6562rem] font-semibold"
                       style={{ background: `${KIND_COLOR[x.item.kind]}1a`, color: KIND_COLOR[x.item.kind] }}
                     >
                       {x.item.kind === "todo" ? "할일" : "습관"}
                     </span>
                     <span className="min-w-0 flex-1 truncate">{x.item.title}</span>
-                    <span className={cx("shrink-0 text-[11.5px] tabular-nums", x.rate >= 1 ? "font-semibold text-emerald-500" : "text-muted")}>
+                    <span className={cx("shrink-0 text-[0.7188rem] tabular-nums", x.rate >= 1 ? "font-semibold text-emerald-500" : "text-muted")}>
                       {x.item.recurrence === "none" ? (x.done ? "완료" : "미완료") : formatProgress(x.item, x.done, x.scheduled)}
                     </span>
                   </button>
@@ -232,7 +232,7 @@ export function GoalReview({ goal, onClose, onCheckin }: { goal: Goal; onClose: 
 
         {(goal.milestones ?? []).length > 0 && (
           <div>
-            <div className="mb-1 text-[13px] font-semibold text-muted">중간 목표</div>
+            <div className="mb-1 text-[0.8125rem] font-semibold text-muted">중간 목표</div>
             <MilestoneList goal={goal} today={today} onClick={onCheckin ?? (() => {})} collapsible />
           </div>
         )}

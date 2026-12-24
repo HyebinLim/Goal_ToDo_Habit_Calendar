@@ -140,7 +140,7 @@ export function ItemRow({
       <div
         aria-hidden="true"
         className={cx(
-          "absolute inset-0 flex items-center px-4 text-[13px] font-semibold text-white",
+          "absolute inset-0 flex items-center px-4 text-[0.8125rem] font-semibold text-white",
           radius,
           swipe.dx > 0 ? "justify-start bg-red-500" : "justify-end bg-accent",
           Math.abs(swipe.dx) < SWIPE_ACTION_PX && "opacity-60",
@@ -208,7 +208,7 @@ export function ItemRow({
               <IconCheck width={13} height={13} strokeWidth={3} className="text-white" />
             ) : (
               <span
-                className="grid h-[16px] w-[16px] place-items-center rounded-full bg-surface text-[9.5px] font-bold tracking-tighter"
+                className="grid h-[16px] w-[16px] place-items-center rounded-full bg-surface text-[0.5938rem] font-bold tracking-tighter"
                 style={{ color }}
               >
                 {timeTarget ? (item.target_unit === "hour" ? Math.round((count / 60) * 10) / 10 : count) : count}
@@ -241,7 +241,7 @@ export function ItemRow({
               <span className="shrink-0 text-xs text-muted">{item.kind === "todo" ? "할일" : "습관"}</span>
             ) : (
               <span
-                className="shrink-0 rounded-md px-1.5 py-px text-[11.5px] font-semibold"
+                className="shrink-0 rounded-md px-1.5 py-px text-[0.7188rem] font-semibold"
                 style={{ background: `${KIND_COLOR[item.kind]}1a`, color: KIND_COLOR[item.kind] }}
               >
                 {item.kind === "todo" ? "할일" : "습관"}
@@ -252,8 +252,8 @@ export function ItemRow({
               className={cx(
                 "shrink-0 leading-none",
                 goalEmoji(goals[0].title)
-                  ? "text-[13px]"
-                  : "max-w-[4.5rem] truncate rounded px-1 py-0.5 text-[10.5px] font-semibold",
+                  ? "text-[0.8125rem]"
+                  : "max-w-[4.5rem] truncate rounded px-1 py-0.5 text-[0.6562rem] font-semibold",
               )}
               style={goalEmoji(goals[0].title) ? undefined : { background: `${goals[0].color}1f`, color: goals[0].color }}
               title={goals.map((g) => g.title).join(", ")}
@@ -263,7 +263,7 @@ export function ItemRow({
           )}
           <div
             className={cx(
-              "min-w-0 truncate text-[15px] font-medium transition-colors",
+              "min-w-0 truncate text-[0.9375rem] font-medium transition-colors",
               handled && "text-muted line-through decoration-2",
             )}
             style={done ? { textDecorationColor: color } : failed ? { textDecorationColor: "#ef4444" } : undefined}
@@ -290,9 +290,9 @@ export function ItemRow({
               <IconLink width={14} height={14} />
             </span>
           )}
-          {span && <span className="shrink-0 text-[11.5px] font-medium text-muted tabular-nums">{span.day}/{span.days}일차</span>}
+          {span && <span className="shrink-0 text-[0.7188rem] font-medium text-muted tabular-nums">{span.day}/{span.days}일차</span>}
           {minimal && streak !== undefined && streak > 0 && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 text-[11.5px] font-semibold text-orange-500">
+            <span className="inline-flex shrink-0 items-center gap-0.5 text-[0.7188rem] font-semibold text-orange-500">
               <IconFlame width={12} height={12} />
               {streak}
               {periodTarget ? { week: "주", month: "개월", year: "년", day: "일" }[item.target_period!] : "일"} 연속
@@ -301,13 +301,13 @@ export function ItemRow({
         </div>
         {minimal ? (
           (showDate || failed) && (
-            <div className="mt-0.5 flex items-center gap-x-2.5 text-[11.5px] whitespace-nowrap text-muted">
+            <div className="mt-0.5 flex items-center gap-x-2.5 text-[0.7188rem] whitespace-nowrap text-muted">
               {showDate && <span className={cx(overdue && "font-semibold text-red-500")}>{dateLabel}</span>}
               {failed && <span className="font-semibold text-red-500">{failLabel}</span>}
             </div>
           )
         ) : (
-        <div className="mt-0.5 flex items-center gap-x-2.5 overflow-hidden text-[11.5px] whitespace-nowrap text-muted [&>*]:shrink-0">
+        <div className="mt-0.5 flex items-center gap-x-2.5 overflow-hidden text-[0.7188rem] whitespace-nowrap text-muted [&>*]:shrink-0">
           {parentItem && !nested && (
             <span className="inline-flex min-w-0 !shrink items-center gap-0.5">
               ↳ <span className="truncate">{parentItem.title}</span>
@@ -373,7 +373,7 @@ export function ItemRow({
           aria-label={`세부 할 일 ${subsDone}/${subs.length} ${(kids ? kids.open : subsOpen) ? "접기" : "펼치기"}`}
           onClick={() => (kids ? kids.onToggle() : setSubsOpen((o) => !o))}
           className={cx(
-            "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11.5px] font-semibold tabular-nums transition",
+            "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[0.7188rem] font-semibold tabular-nums transition",
             (kids ? !kids.open : subsOpen) ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2",
           )}
           style={subsDone === subs.length ? { color } : undefined}
@@ -407,10 +407,10 @@ export function ItemRow({
               <button
                 type="button"
                 onClick={() => openItem({ item: s, occurrence: { date: subDate(s), origin: subDate(s) } })}
-                className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-1 text-left text-[13.5px] hover:bg-surface-2"
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-1 text-left text-[0.8438rem] hover:bg-surface-2"
               >
                 <span className={cx("min-w-0 truncate", on && "text-muted line-through")}>{s.title}</span>
-                <span className="ml-auto shrink-0 text-[11px] text-muted">
+                <span className="ml-auto shrink-0 text-[0.6875rem] text-muted">
                   {s.no_date ? "" : s.recurrence !== "none" ? recurrenceText(s) : relativeLabel(s.date)}
                   {s.start_time ? ` · ${s.start_time}` : ""}
                 </span>

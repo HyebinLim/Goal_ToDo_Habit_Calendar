@@ -157,7 +157,7 @@ export function CalendarFeedCard() {
       ) : (
         <>
           <div className="flex gap-2">
-            <input readOnly value={url} className={cx(inputCls, "min-w-0 font-mono text-[11px]")} onFocus={(e) => e.target.select()} />
+            <input readOnly value={url} className={cx(inputCls, "min-w-0 font-mono text-[0.6875rem]")} onFocus={(e) => e.target.select()} />
             <button type="button" className={btn.outline} onClick={copy}>
               복사
             </button>
@@ -201,7 +201,7 @@ export function CalendarFeedCard() {
             <li>휴대폰 구글 캘린더 앱 → 설정 → 이 캘린더 <b>동기화</b> 켜기</li>
             <li>홈 화면에 구글 캘린더 <b>위젯</b> 추가 (선택)</li>
           </ol>
-          <p className="text-[11px] leading-relaxed text-muted">
+          <p className="text-[0.6875rem] leading-relaxed text-muted">
             반영까지 몇 시간 걸릴 수 있어요 · 주소는 공유하지 마세요
           </p>
         </>

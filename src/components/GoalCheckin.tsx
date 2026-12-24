@@ -139,7 +139,7 @@ export function GoalCheckin({ only, onClose }: { only?: string; onClose: () => v
                         {on && <IconCheck width={12} height={12} stroke="white" strokeWidth={3} />}
                       </span>
                       <span className={cx("min-w-0 flex-1 truncate", on && "text-muted line-through")}>{milestoneName(g, ms)}</span>
-                      <span className={cx("shrink-0 text-[11px]", ms.due < today ? "font-semibold text-red-500" : "text-muted")}>
+                      <span className={cx("shrink-0 text-[0.6875rem]", ms.due < today ? "font-semibold text-red-500" : "text-muted")}>
                         {formatKoreanDate(ms.due, false)}
                       </span>
                     </button>

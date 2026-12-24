@@ -95,7 +95,7 @@ export function SortToggle<T extends string>({
       aria-label="정렬 바꾸기"
       className={cx(
         "flex shrink-0 items-center gap-1 rounded-full bg-surface-2 font-medium whitespace-nowrap hover:text-accent",
-        size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-[13px]",
+        size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-[0.8125rem]",
       )}
       onClick={() => onChange(options[(i + 1) % options.length].value)}
     >
@@ -377,7 +377,7 @@ export function SectionHeader({
   const label = (
     <>
       {color && <GoalDot color={color} size={10} />}
-      <h3 className="text-[13px] font-semibold text-muted">{title}</h3>
+      <h3 className="text-[0.8125rem] font-semibold text-muted">{title}</h3>
       {count !== undefined && <span className="text-xs text-muted/70">{count}</span>}
       {onToggle && (
         <svg

@@ -130,7 +130,7 @@ export function TimeField({
         placeholder="--:--"
         className={cx(
           "w-full bg-transparent tabular-nums outline-none",
-          compact ? "py-1.5 pr-10 pl-2 text-[13px]" : "min-h-10 py-2 pr-9 pl-3 text-sm",
+          compact ? "py-1.5 pr-10 pl-2 text-[0.8125rem]" : "min-h-10 py-2 pr-9 pl-3 text-sm",
         )}
         value={shown}
         onFocus={(e) => {

@@ -44,9 +44,9 @@ function PeriodCards({ today }: { today: string }) {
         const now = average(b.start, b.end, r === "year");
         return (
           <div key={r} className="min-w-0 rounded-2xl bg-surface px-2 py-2.5 text-center ring-1 ring-line/70 md:px-3">
-            <div className="truncate text-[11.5px] font-semibold text-muted">{SHORT[r]}</div>
+            <div className="truncate text-[0.7188rem] font-semibold text-muted">{SHORT[r]}</div>
             <div className="mt-0.5 text-lg leading-tight font-bold text-accent tabular-nums">{pct(now)}</div>
-            <div className="h-4 truncate text-[10.5px] font-semibold">
+            <div className="h-4 truncate text-[0.6562rem] font-semibold">
               <Delta now={now} prev={average(p.start, p.end)} />
             </div>
             <div className="mt-1">
@@ -72,7 +72,7 @@ function GoalSummary({ today, onReview }: { today: string; onReview: (g: Goal) =
     .sort((a, b) => a.target_date!.localeCompare(b.target_date!))[0];
   if (!paced.length && !nearest) return null;
   return (
-    <div className="mb-4 space-y-1 rounded-2xl bg-surface px-4 py-2.5 text-[12.5px] ring-1 ring-line/70">
+    <div className="mb-4 space-y-1 rounded-2xl bg-surface px-4 py-2.5 text-[0.7812rem] ring-1 ring-line/70">
       {paced.length > 0 && (
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="shrink-0 font-semibold">🎯 순항 {paced.length - behind.length}</span>
@@ -141,7 +141,7 @@ function GoalCard({ goal, onReview }: { goal: Goal; onReview: () => void }) {
           <button
             type="button"
             onClick={onReview}
-            className={cx("line-clamp-2 min-w-0 flex-1 text-left text-[14px] leading-snug font-bold", finished && "text-muted line-through")}
+            className={cx("line-clamp-2 min-w-0 flex-1 text-left text-[0.875rem] leading-snug font-bold", finished && "text-muted line-through")}
           >
             {goal.title}
           </button>
@@ -157,7 +157,7 @@ function GoalCard({ goal, onReview }: { goal: Goal; onReview: () => void }) {
             </span>
             {dday !== null && (
               <span
-                className="shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-bold"
+                className="shrink-0 rounded-md px-1.5 py-0.5 text-[0.6562rem] font-bold"
                 style={{ background: `${goal.color}1f`, color: goal.color }}
               >
                 {ddayLabel(dday)}
@@ -277,7 +277,7 @@ function Quote({ today }: { today: string }) {
       type="button"
       aria-label="다른 문장 보기"
       onClick={() => setN((i) => (i + 1) % QUOTES.length)}
-      className="mb-3 block w-full px-1 text-left text-[15px] font-semibold italic text-fg/80"
+      className="mb-3 block w-full px-1 text-left text-[0.9375rem] font-semibold italic text-fg/80"
     >
       “{QUOTES[n]}”
     </button>

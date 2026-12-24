@@ -180,7 +180,7 @@ export default function TodosPage() {
       )}
 
       <div className="mt-8 flex items-center justify-between px-1">
-        <span className="text-[13px] font-semibold text-muted">완료한 할 일 보기</span>
+        <span className="text-[0.8125rem] font-semibold text-muted">완료한 할 일 보기</span>
         <Switch checked={showDone} onChange={setShowDone} label="완료한 할 일 보기" />
       </div>
       {showDone && (

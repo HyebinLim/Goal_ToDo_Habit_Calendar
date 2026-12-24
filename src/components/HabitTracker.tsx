@@ -120,7 +120,7 @@ export function HabitTracker({
         />
       )}
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.7188rem] text-muted">
         <div className="w-full min-w-0 basis-full">
           <div className="flex items-center gap-2.5">
             <div className="min-w-0 flex-1">
@@ -207,7 +207,7 @@ function WeekStrip({
         const dow = dayOfWeek(d);
         return (
           <div key={d} className="flex flex-col items-center gap-0.5">
-            <span className={cx("text-[10px] leading-none font-medium", d === today ? "font-bold text-fg" : dowColor(dow))}>
+            <span className={cx("text-[0.625rem] leading-none font-medium", d === today ? "font-bold text-fg" : dowColor(dow))}>
               {WEEKDAYS_KO[dow]}
             </span>
             <button
@@ -215,7 +215,7 @@ function WeekStrip({
               disabled={d > today}
               onClick={() => onToggle(d)}
               aria-label={`${fromKey(d).getMonth() + 1}월 ${fromKey(d).getDate()}일 ${STATE_LABEL[state]}`}
-              className="grid h-6 w-6 place-items-center rounded-full text-[10.5px] font-semibold transition active:scale-90 disabled:cursor-default"
+              className="grid h-6 w-6 place-items-center rounded-full text-[0.6562rem] font-semibold transition active:scale-90 disabled:cursor-default"
               style={cellStyle(state, color)}
             >
               {fromKey(d).getDate()}
@@ -245,7 +245,7 @@ function MonthGrid({
     <div className="mx-auto max-w-sm">
       <div className="mb-0.5 grid grid-cols-7 gap-1">
         {order.map((dow) => (
-          <span key={dow} className={cx("text-center text-[10px] leading-tight font-medium", dowColor(dow))}>
+          <span key={dow} className={cx("text-center text-[0.625rem] leading-tight font-medium", dowColor(dow))}>
             {WEEKDAYS_KO[dow]}
           </span>
         ))}
@@ -262,7 +262,7 @@ function MonthGrid({
               onClick={() => onToggle(d)}
               aria-label={`${fromKey(d).getDate()}일 ${STATE_LABEL[state]}`}
               className={cx(
-                "grid h-6 place-items-center rounded-md text-[10.5px] font-medium transition active:scale-90 disabled:cursor-default",
+                "grid h-6 place-items-center rounded-md text-[0.6562rem] font-medium transition active:scale-90 disabled:cursor-default",
                 d === today && state !== "done" && "font-bold",
                 state === "rest" && "text-muted",
               )}
@@ -313,7 +313,7 @@ function YearHeatmap({
     <div className="flex gap-1.5">
       <div className="shrink-0 pt-[16px]" style={{ display: "grid", gridTemplateRows: `repeat(7, ${CELL}px)`, rowGap: GAP }}>
         {order.map((dow, r) => (
-          <span key={dow} className={cx("text-[9px] leading-[11px]", dowColor(dow))}>
+          <span key={dow} className={cx("text-[0.5625rem] leading-[11px]", dowColor(dow))}>
             {r % 2 === 0 ? WEEKDAYS_KO[dow] : ""}
           </span>
         ))}
@@ -321,7 +321,7 @@ function YearHeatmap({
       <div ref={scroller} className="no-scrollbar min-w-0 overflow-x-auto">
         <div style={{ display: "grid", gridTemplateColumns: `repeat(${weeks.length}, ${CELL}px)`, columnGap: GAP }}>
           {monthLabels.map((m, i) => (
-            <span key={i} className="h-[14px] overflow-visible text-[9px] whitespace-nowrap text-muted">
+            <span key={i} className="h-[14px] overflow-visible text-[0.5625rem] whitespace-nowrap text-muted">
               {m}
             </span>
           ))}

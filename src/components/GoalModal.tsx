@@ -299,13 +299,13 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                     disabled={m.kind !== "manual"}
                   />
                   <label className="min-w-0 space-y-1">
-                    <span className="block text-[11px] text-muted">단위</span>
+                    <span className="block text-[0.6875rem] text-muted">단위</span>
                     <input className={cx(inputCls, "px-2 py-1.5 text-sm")} placeholder="%, 곳" value={m.unit} onChange={(e) => set({ unit: e.target.value })} />
                   </label>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="min-w-0 space-y-1">
-                    <span className="block text-[11px] text-muted">세기 시작</span>
+                    <span className="block text-[0.6875rem] text-muted">세기 시작</span>
                     <input
                       type="date"
                       className={cx(inputCls, "px-2 py-1.5 text-sm")}
@@ -332,7 +332,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                   />
                 </div>
                 {m.kind === "manual" ? null : linkedItems.length === 0 ? (
-                  <p className="text-[11.5px] text-muted">아래에서 할 일·습관을 연결하면 여기서 고를 수 있어요.</p>
+                  <p className="text-[0.7188rem] text-muted">아래에서 할 일·습관을 연결하면 여기서 고를 수 있어요.</p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {linkedItems.map((i) => {
@@ -407,7 +407,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                       aria-label="세부 목표"
                       className={cx(
                         inputCls,
-                        "truncate px-1.5 py-1 text-[13px]",
+                        "truncate px-1.5 py-1 text-[0.8125rem]",
                         ms.text ? "!w-auto shrink-0 text-muted" : "min-w-0 flex-1",
                         ms.done && "line-through",
                       )}
@@ -427,7 +427,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                   {ms.text ? (
                     <input
                       aria-label="중간 목표"
-                      className={cx(inputCls, "min-w-0 flex-1 px-2 py-1 text-[13px]", ms.done && "text-muted line-through")}
+                      className={cx(inputCls, "min-w-0 flex-1 px-2 py-1 text-[0.8125rem]", ms.done && "text-muted line-through")}
                       placeholder="예: 모임 기획 확정"
                       value={ms.title}
                       onChange={(e) => set({ title: e.target.value })}
@@ -437,7 +437,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                       <input
                         inputMode="decimal"
                         aria-label="세부 목표 값"
-                        className={cx(inputCls, "!w-[4.5rem] shrink-0 px-1.5 py-1 text-right text-[13px] tabular-nums")}
+                        className={cx(inputCls, "!w-[4.5rem] shrink-0 px-1.5 py-1 text-right text-[0.8125rem] tabular-nums")}
                         placeholder="값"
                         value={ms.value}
                         onChange={(e) => set({ value: groupDigits(e.target.value) })}
@@ -458,7 +458,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                   <input
                     type="date"
                     aria-label="기한"
-                    className={cx(inputCls, "px-1.5 py-1 text-[13px] tabular-nums")}
+                    className={cx(inputCls, "px-1.5 py-1 text-[0.8125rem] tabular-nums")}
                     value={ms.due}
                     onChange={(e) => set({ due: e.target.value })}
                   />
@@ -571,7 +571,7 @@ function ItemPicker({
           </span>
           <span className="min-w-0 flex-1">
             <span className={cx("block truncate text-sm", finished(i) && "text-muted line-through")}>{i.title}</span>
-            <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
+            <span className="flex flex-wrap items-center gap-x-2 text-[0.6875rem] text-muted">
               <span className="font-semibold" style={{ color: KIND_COLOR[i.kind] }}>
                 {i.kind === "todo" ? "할 일" : "습관"}
               </span>
@@ -629,7 +629,7 @@ function ItemPicker({
           </ul>
           {finishedList.length > 0 && (
             <div className="border-t border-line pt-2.5">
-              <div className="mb-1 px-1 text-[13px] font-medium text-muted">
+              <div className="mb-1 px-1 text-[0.8125rem] font-medium text-muted">
                 완료된 항목 <span className="font-normal">{finishedList.length}개</span>
               </div>
               <ul className="max-h-60 space-y-0.5 overflow-y-auto">{finishedList.map(row)}</ul>
@@ -669,7 +669,7 @@ function NumBox({
 }) {
   return (
     <label className="min-w-0 space-y-1">
-      <span className="block truncate text-[11px] text-muted">{label}</span>
+      <span className="block truncate text-[0.6875rem] text-muted">{label}</span>
       <input
         inputMode="decimal"
         disabled={disabled}

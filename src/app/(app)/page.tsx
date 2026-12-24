@@ -50,7 +50,7 @@ function BehindLine({ today, tight }: { today: string; tight: boolean }) {
   return (
     <Link
       href="/goals"
-      className={cx(tight && "-mt-3", "mb-5 flex min-h-8 items-center gap-1.5 rounded-xl px-1 text-[12.5px] text-amber-700 hover:bg-surface-2 dark:text-amber-400")}
+      className={cx(tight && "-mt-3", "mb-5 flex min-h-8 items-center gap-1.5 rounded-xl px-1 text-[0.7812rem] text-amber-700 hover:bg-surface-2 dark:text-amber-400")}
     >
       <span className="shrink-0">⚠️</span>
       <span className="min-w-0 truncate font-medium">{first}</span>
@@ -209,7 +209,7 @@ export default function TodayPage() {
             {!isToday && (
               <button
                 type="button"
-                className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium text-accent ring-1 ring-accent/40 hover:bg-accent-soft"
+                className="shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium text-accent ring-1 ring-accent/40 hover:bg-accent-soft"
                 onClick={() => setDay(today)}
               >
                 오늘로
@@ -325,7 +325,7 @@ export default function TodayPage() {
       {total > 0 && (
         <div className="mb-5 rounded-2xl bg-surface px-3.5 pt-2 pb-2.5 ring-1 ring-line/70">
           <div className="flex items-center gap-2 text-xs leading-[18px] whitespace-nowrap text-muted">
-            <span className="shrink-0 text-[12.5px] font-semibold text-fg tabular-nums">
+            <span className="shrink-0 text-[0.7812rem] font-semibold text-fg tabular-nums">
               {isToday ? "오늘" : dayLabel.replace(/ \(.\)$/, "")} {doneCount}/{total} 완료
             </span>
             <span className="min-w-0 truncate tabular-nums">
@@ -336,7 +336,7 @@ export default function TodayPage() {
             </span>
             <button
               type="button"
-              className="-my-1.5 -mr-1 ml-auto shrink-0 rounded-md px-1 py-1.5 text-[11.5px] font-medium text-accent"
+              className="-my-1.5 -mr-1 ml-auto shrink-0 rounded-md px-1 py-1.5 text-[0.7188rem] font-medium text-accent"
               onClick={() => update({ showCompleted: !settings.showCompleted })}
             >
               {settings.showCompleted ? "완료 숨기기" : "완료 보기"}
@@ -397,7 +397,7 @@ export default function TodayPage() {
                 onToggle={() => folded.toggle(g.key)}
                 right={
                   g.now ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent">
+                    <span className="inline-flex items-center gap-1 text-[0.6875rem] font-semibold text-accent">
                       <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
                       지금
                     </span>

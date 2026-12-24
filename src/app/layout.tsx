@@ -27,7 +27,7 @@ export const viewport: Viewport = {
 };
 
 // Applies the saved theme before first paint to avoid a flash.
-const themeScript = `(function(){try{var s=JSON.parse(localStorage.getItem('gthc:settings')||'{}');var t=s.theme||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark');}catch(e){}})();`;
+const themeScript = `(function(){try{var s=JSON.parse(localStorage.getItem('gthc:settings')||'{}');var t=s.theme||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark');var f={sm:14.5,lg:17.5}[s.fontSize];if(f)document.documentElement.style.setProperty('--app-font-size',f+'px');}catch(e){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

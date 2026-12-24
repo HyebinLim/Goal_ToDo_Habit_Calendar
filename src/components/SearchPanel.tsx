@@ -49,7 +49,7 @@ export function SearchResults({ query }: { query: string }) {
 
   return (
     <div>
-      <div className="mb-2 px-1 text-[13px] font-semibold text-muted">
+      <div className="mb-2 px-1 text-[0.8125rem] font-semibold text-muted">
         검색 결과 <span className="font-normal">{results.length}개</span>
       </div>
       <ul className="divide-y divide-line/70 overflow-hidden rounded-2xl bg-surface ring-1 ring-line/70">
@@ -64,12 +64,12 @@ export function SearchResults({ query }: { query: string }) {
               >
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span
-                    className="shrink-0 rounded-md px-1.5 py-px text-[11.5px] font-semibold"
+                    className="shrink-0 rounded-md px-1.5 py-px text-[0.7188rem] font-semibold"
                     style={{ background: `${KIND_COLOR[item.kind]}1a`, color: KIND_COLOR[item.kind] }}
                   >
                     {item.kind === "todo" ? "할일" : "습관"}
                   </span>
-                  <span className={cx("min-w-0 truncate text-[15px] font-medium", finished && "text-muted line-through")}>
+                  <span className={cx("min-w-0 truncate text-[0.9375rem] font-medium", finished && "text-muted line-through")}>
                     {highlight(item.title)}
                   </span>
                 </div>

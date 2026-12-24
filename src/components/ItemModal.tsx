@@ -396,7 +396,7 @@ export function ItemModal({
           <button
             type="button"
             onClick={() => openItem({ item: parent })}
-            className="flex w-full items-center gap-1.5 rounded-xl bg-surface-2 px-3 py-2 text-left text-[13px] text-muted"
+            className="flex w-full items-center gap-1.5 rounded-xl bg-surface-2 px-3 py-2 text-left text-[0.8125rem] text-muted"
           >
             <span className="shrink-0">상위 할 일</span>
             <span className="min-w-0 truncate font-semibold text-fg">{parent.title}</span>
@@ -444,7 +444,7 @@ export function ItemModal({
 
         <Field label="목표">
           {parent ? (
-            <p className="text-[13px] text-muted">
+            <p className="text-[0.8125rem] text-muted">
               {form.goal_ids.length
                 ? `${form.goal_ids.map((g) => data.goals.find((x) => x.id === g)?.title).filter(Boolean).join(", ")} · `
                 : ""}
@@ -475,7 +475,7 @@ export function ItemModal({
                   aria-checked={on}
                   onClick={() => set("priority", on ? null : p)}
                   className={cx(
-                    "flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[13px] font-semibold ring-1 transition",
+                    "flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[0.8125rem] font-semibold ring-1 transition",
                     on ? "text-white ring-transparent" : "bg-surface ring-line hover:ring-fg/30",
                   )}
                   style={on ? { background: meta.color } : undefined}
@@ -648,7 +648,7 @@ export function ItemModal({
                   {monthModeText(form.date, m)}
                 </button>
               ))}
-              <span className="self-center text-[11px] text-muted">시작일 기준</span>
+              <span className="self-center text-[0.6875rem] text-muted">시작일 기준</span>
             </div>
           )}
           {form.recurrence !== "none" && (
@@ -1094,8 +1094,8 @@ function ChildList({
                 >
                   {done && <IconCheck width={10} height={10} strokeWidth={3.5} className="text-white" />}
                 </span>
-                <span className={cx("min-w-0 truncate text-[14px]", done && "text-muted line-through")}>{c.title}</span>
-                <span className="ml-auto shrink-0 text-[11.5px] text-muted">
+                <span className={cx("min-w-0 truncate text-[0.875rem]", done && "text-muted line-through")}>{c.title}</span>
+                <span className="ml-auto shrink-0 text-[0.7188rem] text-muted">
                   {c.no_date ? "날짜 없음" : relativeLabel(c.date)}
                   {c.start_time ? ` · ${c.start_time}` : ""}
                 </span>
@@ -1172,7 +1172,7 @@ function TitleMatches({
   const shown = matches.slice(0, 4);
   return (
     <div className="-mt-3 overflow-hidden rounded-xl bg-surface-2">
-      <div className={cx("px-3 pt-2 text-[11.5px] font-semibold", matches[0].exact ? "text-orange-500" : "text-muted")}>
+      <div className={cx("px-3 pt-2 text-[0.7188rem] font-semibold", matches[0].exact ? "text-orange-500" : "text-muted")}>
         {matches[0].exact ? "같은 이름이 이미 있어요" : `비슷한 항목 ${matches.length}개`}
       </div>
       <ul className="py-1">
@@ -1181,16 +1181,16 @@ function TitleMatches({
             <button
               type="button"
               onClick={() => onOpen(item)}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13.5px] hover:bg-surface"
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[0.8438rem] hover:bg-surface"
             >
               <span
-                className="shrink-0 rounded-md px-1.5 py-px text-[11px] font-semibold"
+                className="shrink-0 rounded-md px-1.5 py-px text-[0.6875rem] font-semibold"
                 style={{ background: `${KIND_COLOR[item.kind]}1a`, color: KIND_COLOR[item.kind] }}
               >
                 {item.kind === "todo" ? "할일" : "습관"}
               </span>
               <span className={cx("min-w-0 truncate", finished && "text-muted line-through")}>{item.title}</span>
-              <span className="ml-auto shrink-0 text-[11px] text-muted">
+              <span className="ml-auto shrink-0 text-[0.6875rem] text-muted">
                 {finished
                   ? item.recurrence === "none" ? "완료" : "종료"
                   : item.no_date ? "날짜 없음" : item.recurrence !== "none" ? recurrenceText(item) : relativeLabel(item.date)}
@@ -1200,7 +1200,7 @@ function TitleMatches({
         ))}
       </ul>
       {matches.length > shown.length && (
-        <div className="px-3 pb-2 text-[11px] text-muted">외 {matches.length - shown.length}개</div>
+        <div className="px-3 pb-2 text-[0.6875rem] text-muted">외 {matches.length - shown.length}개</div>
       )}
     </div>
   );

@@ -25,6 +25,15 @@
   color-scheme: dark;
 }
 
+/* Spacing stays in px; only text follows the root font size (설정 → 글자 크기). */
+@theme {
+  --spacing: 4px;
+}
+
+html {
+  font-size: var(--app-font-size, 16px);
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
