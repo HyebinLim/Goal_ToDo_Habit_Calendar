@@ -1,55 +1,55 @@
 import type { AppData, Occurrence } from "./types";
-import { addDays } from "./date";
+import { addDays, formatKoreanDate } from "./date";
 import { buildIndex, habitStreak, occurrencesOn } from "./recurrence";
+import { PRIORITIES, PRIORITY_ORDER } from "./priority";
+import { QUOTES, quoteIndexFor } from "./quotes";
 
-/** Share of a day's scheduled items that were completed (null when nothing was scheduled). */
-function rate(occs: Occurrence[]): number | null {
-  return occs.length ? occs.filter((o) => o.done).length / occs.length : null;
+function list(names: string[], max = 3): string {
+  const shown = names.slice(0, max);
+  return names.length > max ? `${shown.join(", ")} 외 ${names.length - max}개` : shown.join(", ");
 }
-
-function list(names: string[]): string {
-  const shown = names.slice(0, 3);
-  return names.length > 3 ? `${shown.join(", ")} 외 ${names.length - 3}개` : shown.join(", ");
-}
-
-const signed = (p: number) => (p > 0 ? `+${p}%` : `${p}%`);
 
 /**
- * The evening "하루 요약" notification. Null when nothing was scheduled today.
- *   🌙 오늘 하루 요약 (어제보다 +12%)
- *   🔥 운동하기 7일 연속, 독서 3일 연속
- *   👍 잘했어요: 보고서 제출, 운동하기, 독서 외 2개
- *   🎯 조금만 더: 스트레칭, 영어 전화
+ * The evening notification. Null when nothing was scheduled today.
+ *   12월 24일 (목) · Do it scared.
+ *   🔥 운동 7일 · 독서 3일 연속
+ *   💪 분발: 스트레칭(5일 연속 끊김), 영어 전화
+ *   👍 보고서 제출(높음), 기획안(보통)
+ *   🎯 아직: 면접 준비(높음)
  */
 export function dailySummary(data: AppData, date: string): { title: string; body: string } | null {
   const idx = buildIndex(data);
   const today = occurrencesOn(data, idx, date);
   if (!today.length) return null;
-  const now = rate(today)!;
-  const yesterday = occurrencesOn(data, idx, addDays(date, -1));
-  const before = rate(yesterday);
-
-  let trend = `${Math.round(now * 100)}% 달성`;
-  if (before !== null) {
-    const diff = Math.round((now - before) * 100);
-    trend = diff === 0 ? "어제와 같아요" : `어제보다 ${signed(diff)}`;
-  }
-
+  const yesterday = addDays(date, -1);
   const lines: string[] = [];
-  const streaks = today
-    .filter((o) => o.item.kind === "habit")
+
+  // Habits: the two longest streaks kept today, and two not done today (the longest streak lost first).
+  const habits = today.filter((o) => o.item.kind === "habit");
+  const kept = habits
+    .filter((o) => o.done)
     .map((o) => ({ title: o.item.title, n: habitStreak(o.item, idx, date) }))
-    .filter((s) => s.n >= 3)
+    .filter((s) => s.n > 0)
     .sort((a, b) => b.n - a.n)
     .slice(0, 2);
-  if (streaks.length) lines.push(`🔥 ${streaks.map((s) => `${s.title} ${s.n}일 연속`).join(", ")}`);
+  if (kept.length) lines.push(`🔥 ${kept.map((s) => `${s.title} ${s.n}일`).join(" · ")} 연속`);
+  const slipped = habits
+    .filter((o) => !o.done)
+    .map((o) => ({ title: o.item.title, n: habitStreak(o.item, idx, yesterday) }))
+    .sort((a, b) => b.n - a.n || a.title.localeCompare(b.title, "ko"))
+    .slice(0, 2);
+  if (slipped.length) lines.push(`💪 분발: ${slipped.map((s) => (s.n > 1 ? `${s.title}(${s.n}일 연속 끊김)` : s.title)).join(", ")}`);
 
-  // Name the items: todos first, then habits.
-  const byKind = (a: Occurrence, b: Occurrence) => Number(a.item.kind === "habit") - Number(b.item.kind === "habit");
-  const done = today.filter((o) => o.done).sort(byKind).map((o) => o.item.title);
-  const missed = today.filter((o) => !o.done).sort(byKind).map((o) => o.item.title);
-  if (done.length) lines.push(`👍 잘했어요: ${list(done)}`);
-  if (missed.length) lines.push(`🎯 조금만 더: ${list(missed)}`);
+  // Todos with a priority: done, and not done, the most important first.
+  const ranked = today
+    .filter((o): o is Occurrence & { item: { priority: 1 | 2 | 3 } } => o.item.kind === "todo" && Boolean(o.item.priority))
+    .sort((a, b) => PRIORITY_ORDER.indexOf(a.item.priority) - PRIORITY_ORDER.indexOf(b.item.priority));
+  const name = (o: (typeof ranked)[number]) => `${o.item.title}(${PRIORITIES[o.item.priority].label})`;
+  const done = ranked.filter((o) => o.done).map(name);
+  const open = ranked.filter((o) => !o.done).map(name);
+  if (done.length) lines.push(`👍 ${list(done)}`);
+  if (open.length) lines.push(`🎯 아직: ${list(open)}`);
 
-  return { title: `🌙 오늘 하루 요약 (${trend})`, body: lines.join("\n") };
+  if (!lines.length) lines.push(`오늘 ${today.filter((o) => o.done).length}/${today.length} 완료`);
+  return { title: `${formatKoreanDate(date)} · ${QUOTES[quoteIndexFor(date)]}`, body: lines.join("\n") };
 }
