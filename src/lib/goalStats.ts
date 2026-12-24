@@ -28,12 +28,31 @@ export interface GoalPeriod {
  * already checked (or failed) today: the rest of the current period isn't due yet, so this week
  * compares fairly with last week.
  */
-export function goalPeriod(goalId: string, items: Item[], index: DataIndex, start: string, end: string, today: string): GoalPeriod {
-  return itemsPeriod(items.filter((i) => i.goal_ids.includes(goalId)), index, start, end, today);
+export function goalPeriod(
+  goalId: string,
+  items: Item[],
+  index: DataIndex,
+  start: string,
+  end: string,
+  today: string,
+  opts: { undated?: boolean } = {},
+): GoalPeriod {
+  return itemsPeriod(items.filter((i) => i.goal_ids.includes(goalId)), index, start, end, today, opts);
 }
 
 /** Same as goalPeriod, for any set of items (e.g. everything linked to an active goal). */
-export function itemsPeriod(items: Item[], index: DataIndex, start: string, end: string, today: string): GoalPeriod {
+/**
+ * Todos count when their date is in the period, done or not yet (future days included); todos
+ * without a date only with `undated` (올해). Habits count their days up to today.
+ */
+export function itemsPeriod(
+  items: Item[],
+  index: DataIndex,
+  start: string,
+  end: string,
+  today: string,
+  opts: { undated?: boolean } = {},
+): GoalPeriod {
   const yesterday = addDays(today, -1);
   const until = end < yesterday ? end : yesterday;
   const countToday = start <= today && today <= end;
@@ -47,9 +66,7 @@ export function itemsPeriod(items: Item[], index: DataIndex, start: string, end:
     let scale = 1;
     if (i.recurrence === "none") {
       const isDone = index.done.has(`${i.id}|${i.date}`);
-      if (i.no_date && !isDone) continue;
-      if (i.date < start || i.date > end) continue;
-      if (i.date >= today && !isDone) continue;
+      if (i.no_date ? !opts.undated : i.date < start || i.date > end) continue;
       s = 1;
       d = isDone ? 1 : 0;
     } else {

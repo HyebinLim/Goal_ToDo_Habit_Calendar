@@ -27,9 +27,9 @@ function PeriodCards({ today }: { today: string }) {
   const ws = settings.weekStart;
   // The average of each goal's own rate, so every goal weighs the same however many items it has.
   const active = data.goals.filter((g) => !isFinished(g));
-  const average = (start: string, end: string) => {
+  const average = (start: string, end: string, undated = false) => {
     const rates = active
-      .map((g) => goalPeriod(g.id, data.items, index, start, end, today).rate)
+      .map((g) => goalPeriod(g.id, data.items, index, start, end, today, { undated }).rate)
       .filter((r): r is number => r !== null);
     return rates.length ? rates.reduce((a, r) => a + r, 0) / rates.length : null;
   };
@@ -40,7 +40,8 @@ function PeriodCards({ today }: { today: string }) {
       {RANGES.map((r) => {
         const b = periodBounds(r, today, ws);
         const p = periodBounds(r, shiftPeriod(r, today, ws, -1), ws);
-        const now = average(b.start, b.end);
+        // 올해 also counts the todos without a date.
+        const now = average(b.start, b.end, r === "year");
         return (
           <div key={r} className="min-w-0 rounded-2xl bg-surface px-2 py-2.5 text-center ring-1 ring-line/70 md:px-3">
             <div className="truncate text-[11.5px] font-semibold text-muted">{SHORT[r]}</div>
