@@ -35,7 +35,8 @@ export function dueReminders(occurrences: Occurrence[], date: string, now: numbe
     const { item } = occ;
     if (occ.failed) continue;
     const times = reminderTimesOf(item);
-    if (occ.done && (times.length <= 1 || targetOf(item) > 1)) continue;
+    // Done for the day (all its check-ins made): the remaining reminders aren't needed.
+    if (occ.done) continue;
     times.forEach((time, i) => {
       const t = timeToMinutes(time);
       if (t === null || now < t || now - t > GRACE_MINUTES) return;

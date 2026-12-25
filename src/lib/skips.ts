@@ -1,5 +1,7 @@
 "use client";
 
+import { closeItemNotifications } from "./pwa";
+
 import { useSyncExternalStore } from "react";
 
 /**
@@ -34,6 +36,7 @@ export function addSkip(itemId: string, date: string, times: string[], time: str
   localStorage.setItem(KEY, JSON.stringify(all));
   cache = null;
   window.dispatchEvent(new Event(EVENT));
+  void closeItemNotifications(itemId);
   return round >= sorted.length - 1;
 }
 

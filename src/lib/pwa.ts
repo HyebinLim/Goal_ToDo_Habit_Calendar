@@ -124,3 +124,20 @@ export async function showSystemNotification(
     return false;
   }
 }
+
+/**
+ * Clears an item's reminders from the notification shade once it was dealt with in the app
+ * (checked, 실패, a round skipped, moved), as tapping a button on the notification does.
+ */
+export async function closeItemNotifications(itemId: string) {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (!reg) return;
+    for (const n of await reg.getNotifications()) {
+      const r = (n.data as { reminder?: { itemId?: string } } | null)?.reminder;
+      if (r?.itemId === itemId || (n.tag && n.tag.startsWith(`${itemId}|`))) n.close();
+    }
+  } catch {
+    /* not supported here */
+  }
+}

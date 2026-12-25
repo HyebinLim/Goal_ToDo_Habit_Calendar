@@ -18,6 +18,7 @@ import { buildIndex, dayCap, dayCountOf, defaultStep, isPeriodTarget, occurrence
 import { useToast } from "./ToastProvider";
 import { useSettings } from "./SettingsProvider";
 import { goalOverall } from "@/lib/goalStats";
+import { closeItemNotifications } from "@/lib/pwa";
 
 export interface AppUser {
   id: string;
@@ -383,6 +384,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   /** Raw completion write for one item (no parent bookkeeping). */
   const putStatus = useCallback(
     async (itemId: string, at: string, status: CompletionStatus | null, count?: number | null) => {
+      void closeItemNotifications(itemId);
       const date = await undatedDay(itemId, at, status);
       await run(
         (d) => {
@@ -530,6 +532,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       times?: { start_time: string | null; end_time: string | null },
     ) => {
       const { origin } = occ;
+      void closeItemNotifications(occ.item.id);
       const item = dataRef.current.items.find((i) => i.id === occ.item.id) ?? occ.item;
       if (item.recurrence === "none") {
         // Picking a date for an undated todo gives it one.
