@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 export const SWIPE_ACTION_PX = 90;
 
 /**
- * Touch swipe on a list row: the row follows the finger sideways; let go past
+ * Swipe on a list row (finger, or mouse drag on a PC): the row follows the finger sideways; let go past
  * SWIPE_ACTION_PX and onLeft / onRight runs. Vertical drags stay page scrolls.
  */
 export function useRowSwipe(onLeft: () => void, onRight: () => void) {
@@ -29,7 +29,8 @@ export function useRowSwipe(onLeft: () => void, onRight: () => void) {
     dx,
     handlers: {
       onPointerDown: (e: React.PointerEvent) => {
-        if (e.pointerType !== "touch") return;
+        // Touch, or on a PC the mouse: drag the row sideways with the left button held.
+        if (e.pointerType === "mouse" ? e.button !== 0 : e.pointerType !== "touch") return;
         moved.current = false;
         g.current = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false };
       },
@@ -43,6 +44,8 @@ export function useRowSwipe(onLeft: () => void, onRight: () => void) {
           if (Math.abs(x) < 12) return;
           s.on = true;
           moved.current = true;
+          // A mouse drag must not select the row's text.
+          window.getSelection()?.removeAllRanges();
           (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
         }
         setDx(Math.max(-160, Math.min(160, x)));

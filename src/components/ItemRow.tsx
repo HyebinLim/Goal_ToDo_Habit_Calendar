@@ -153,6 +153,7 @@ export function ItemRow({
       {...swipe.handlers}
       className={cx(
         "group relative touch-pan-y bg-surface px-3.5",
+        swipe.dx !== 0 && "select-none",
         !flat && "ring-1 ring-line/70 hover:ring-line",
         swipe.dx === 0 && "transition",
         radius,
