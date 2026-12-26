@@ -1,55 +1,54 @@
 import type { AppData, Occurrence } from "./types";
-import { addDays, formatKoreanDate } from "./date";
+import { WEEKDAYS_KO, addDays, fromKey } from "./date";
 import { buildIndex, habitStreak, occurrencesOn } from "./recurrence";
-import { PRIORITIES, PRIORITY_ORDER } from "./priority";
-import { QUOTES, quoteIndexFor } from "./quotes";
-
-function list(names: string[], max = 3): string {
-  const shown = names.slice(0, max);
-  return names.length > max ? `${shown.join(", ")} 외 ${names.length - max}개` : shown.join(", ");
-}
+import { PRIORITY_ORDER } from "./priority";
 
 /**
  * The evening notification. Null when nothing was scheduled today.
- *   12월 24일 (목) · Do it scared.
- *   🔥 운동 7일 · 독서 3일 연속
- *   💪 분발: 스트레칭(5일 연속 끊김), 영어 전화
- *   👍 보고서 제출(높음), 기획안(보통)
- *   🎯 아직: 면접 준비(높음)
+ *   12/26(토) · 82% (습관 8/10 · 할일 3/4)
+ *   🔥 연속: Moisturizing 15일 · Reading Books 7일
+ *   ⚠️ 주의: Phone Off 5일          ← a streak of 3+ days broken today (line left out if none)
+ *   ✅ 내일: 면접 준비 · 보고서 제출   ← tomorrow's todos with a priority, most important first
  */
 export function dailySummary(data: AppData, date: string): { title: string; body: string } | null {
   const idx = buildIndex(data);
   const today = occurrencesOn(data, idx, date);
   if (!today.length) return null;
   const yesterday = addDays(date, -1);
-  const lines: string[] = [];
-
-  // Habits: the two longest streaks kept today, and two not done today (the longest streak lost first).
   const habits = today.filter((o) => o.item.kind === "habit");
+  const todos = today.filter((o) => o.item.kind === "todo");
+  const doneOf = (l: Occurrence[]) => l.filter((o) => o.done).length;
+  const pct = Math.round((doneOf(today) / today.length) * 100);
+  const parts = [
+    habits.length ? `습관 ${doneOf(habits)}/${habits.length}` : null,
+    todos.length ? `할일 ${doneOf(todos)}/${todos.length}` : null,
+  ].filter(Boolean);
+  const [, m, d] = date.split("-").map(Number);
+  const title = `${m}/${d}(${WEEKDAYS_KO[fromKey(date).getDay()]}) · ${pct}% (${parts.join(" · ")})`;
+
+  const lines: string[] = [];
   const kept = habits
     .filter((o) => o.done)
     .map((o) => ({ title: o.item.title, n: habitStreak(o.item, idx, date) }))
     .filter((s) => s.n > 0)
     .sort((a, b) => b.n - a.n)
     .slice(0, 2);
-  if (kept.length) lines.push(`🔥 ${kept.map((s) => `${s.title} ${s.n}일`).join(" · ")} 연속`);
-  const slipped = habits
+  if (kept.length) lines.push(`🔥 연속: ${kept.map((s) => `${s.title} ${s.n}일`).join(" · ")}`);
+
+  // Only habits that were going for 3+ days and stopped today.
+  const broken = habits
     .filter((o) => !o.done)
     .map((o) => ({ title: o.item.title, n: habitStreak(o.item, idx, yesterday) }))
-    .sort((a, b) => b.n - a.n || a.title.localeCompare(b.title, "ko"))
+    .filter((s) => s.n >= 3)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 3);
+  if (broken.length) lines.push(`⚠️ 주의: ${broken.map((s) => `${s.title} ${s.n}일`).join(" · ")}`);
+
+  const tomorrow = occurrencesOn(data, idx, addDays(date, 1))
+    .filter((o) => o.item.kind === "todo" && o.item.priority && !o.done)
+    .sort((a, b) => PRIORITY_ORDER.indexOf(a.item.priority!) - PRIORITY_ORDER.indexOf(b.item.priority!))
     .slice(0, 2);
-  if (slipped.length) lines.push(`💪 분발: ${slipped.map((s) => (s.n > 1 ? `${s.title}(${s.n}일 연속 끊김)` : s.title)).join(", ")}`);
+  if (tomorrow.length) lines.push(`✅ 내일: ${tomorrow.map((o) => o.item.title).join(" · ")}`);
 
-  // Todos with a priority: done, and not done, the most important first.
-  const ranked = today
-    .filter((o): o is Occurrence & { item: { priority: 1 | 2 | 3 } } => o.item.kind === "todo" && Boolean(o.item.priority))
-    .sort((a, b) => PRIORITY_ORDER.indexOf(a.item.priority) - PRIORITY_ORDER.indexOf(b.item.priority));
-  const name = (o: (typeof ranked)[number]) => `${o.item.title}(${PRIORITIES[o.item.priority].label})`;
-  const done = ranked.filter((o) => o.done).map(name);
-  const open = ranked.filter((o) => !o.done).map(name);
-  if (done.length) lines.push(`👍 ${list(done)}`);
-  if (open.length) lines.push(`🎯 아직: ${list(open)}`);
-
-  if (!lines.length) lines.push(`오늘 ${today.filter((o) => o.done).length}/${today.length} 완료`);
-  return { title: `${formatKoreanDate(date)} · ${QUOTES[quoteIndexFor(date)]}`, body: lines.join("\n") };
+  return { title, body: lines.join("\n") };
 }
