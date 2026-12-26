@@ -367,12 +367,13 @@ export function occurrencesOn(data: AppData, idx: DataIndex, date: string): Occu
 }
 
 /** Next date (>= from) on which the item occurs, searching up to ~1 year ahead. */
-export function nextOccurrence(item: Item, idx: DataIndex, from: string): string | null {
+export function nextOccurrence(item: Item, _idx: DataIndex, from: string): string | null {
   if (item.recurrence === "none") return item.date;
   let d = from < item.date ? item.date : from;
   for (let i = 0; i < 400; i++) {
-    // A day whose occurrence only got its own time (moved onto the same day) is still that day.
-    if (ruleOccurs(item, d) && (!idx.movedFrom.has(`${item.id}|${d}`) || idx.movedTo.get(d)?.some((o) => o.item_id === item.id && o.from_date === d))) return d;
+    // The next day the rule falls on, even if that day's own occurrence was moved elsewhere
+    // (pulled earlier, given its own time): "다음 일정" means the next scheduled day.
+    if (ruleOccurs(item, d)) return d;
     d = addDays(d, 1);
   }
   return null;
