@@ -6,7 +6,7 @@ import { filterGoalIds } from "./GoalFilter";
 import { AutoFailHabits } from "./AutoFailHabits";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { initPwa } from "@/lib/pwa";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
@@ -51,6 +51,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // PC sidebar: full, or folded to an icon rail (kept on this device).
   const [side, setSide] = useStoredChoice<"open" | "folded">("sidebar", "open", ["open", "folded"]);
   const folded = side === "folded";
+  // The + button steps aside while scrolling down (so buttons under it can be tapped) and
+  // comes back on scrolling up or at the top.
+  const [fabHidden, setFabHidden] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - last) < 8) return;
+      setFabHidden(y > last && y > 80);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   const onSettings = path.startsWith("/settings");
   // The tabs chosen in 설정 (copies of a kind get their own name and goal filter).
   const nav = settings.tabs.map((t) => ({
@@ -158,7 +172,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-28 md:px-8 md:pt-8 md:pb-10">
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(152px+env(safe-area-inset-bottom))] md:px-8 md:pt-8 md:pb-10">
           <DesktopModeNotice />
           {/* A copy of a tab is a fresh page with its own filter. */}
           {ready ? <Fragment key={tab?.id ?? path}>{children}</Fragment> : <LoadingSkeleton />}
@@ -171,7 +185,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           type="button"
           onClick={fabAction}
           aria-label="새로 만들기"
-          className="fixed right-4 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 grid h-14 w-14 place-items-center rounded-2xl bg-accent text-white shadow-lg shadow-accent/30 transition active:scale-95 md:hidden"
+          className={`fixed right-4 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 grid h-14 w-14 place-items-center rounded-2xl bg-accent text-white shadow-lg shadow-accent/30 transition duration-200 active:scale-95 md:hidden ${
+            fabHidden ? "pointer-events-none translate-y-6 scale-75 opacity-0" : ""
+          }`}
         >
           <IconPlus width={26} height={26} />
         </button>

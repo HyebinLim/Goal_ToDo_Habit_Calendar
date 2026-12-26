@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { SwipeAway } from "../SwipeAway";
 
 type ToastKind = "info" | "error" | "reminder";
 interface Toast {
@@ -40,10 +41,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div className="pointer-events-none fixed inset-x-0 top-3 z-[100] flex flex-col items-center gap-2 px-3 md:top-auto md:bottom-6 md:right-6 md:left-auto md:items-end">
         {toasts.map((t) => (
+          <SwipeAway key={t.id} up onDismiss={() => dismiss(t.id)} className="pointer-events-auto w-full max-w-sm">
           <div
-            key={t.id}
             role="status"
-            className={`pop-in pointer-events-auto w-full max-w-sm rounded-2xl shadow-lg ring-1 backdrop-blur ${
+            className={`pop-in w-full rounded-2xl shadow-lg ring-1 backdrop-blur ${
               t.kind === "error"
                 ? "bg-red-50/95 text-red-800 ring-red-200 dark:bg-red-950/90 dark:text-red-100 dark:ring-red-900"
                 : t.kind === "reminder"
@@ -76,6 +77,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               </div>
             )}
           </div>
+          </SwipeAway>
         ))}
       </div>
     </ToastContext.Provider>

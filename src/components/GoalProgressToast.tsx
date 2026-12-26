@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { SwipeAway } from "./SwipeAway";
 
 interface GoalProgress {
   goalId: string;
@@ -42,14 +43,14 @@ export function GoalProgressToast() {
   const d = to - from;
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-[90] flex justify-start px-3 pr-[84px] md:bottom-6 md:justify-center md:pr-3">
+      <SwipeAway key={toast.key} onDismiss={() => setToast(null)} className="pointer-events-auto max-w-full min-w-0">
       <button
-        key={toast.key}
         type="button"
         onClick={() => {
           setToast(null);
           router.push(`/goals?goal=${encodeURIComponent(toast.goalId)}`);
         }}
-        className="pop-in pointer-events-auto flex max-w-full min-w-0 items-center gap-2 rounded-full bg-fg/90 px-4 py-2.5 text-[0.8125rem] font-semibold text-bg shadow-lg backdrop-blur"
+        className="pop-in flex max-w-full min-w-0 items-center gap-2 rounded-full bg-fg/90 px-4 py-2.5 text-[0.8125rem] font-semibold text-bg shadow-lg backdrop-blur"
       >
         <span className="min-w-0 truncate">
           {toast.title}
@@ -60,6 +61,7 @@ export function GoalProgressToast() {
           <span className={d > 0 ? "text-emerald-300 dark:text-emerald-600" : "opacity-70"}> ({d >= 0 ? "+" : "−"}{Math.abs(d)}%p)</span>
         </span>
       </button>
+      </SwipeAway>
     </div>
   );
 }
