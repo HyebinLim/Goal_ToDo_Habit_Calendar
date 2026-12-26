@@ -340,11 +340,23 @@ interface Placed {
   occ: Occurrence;
   start: number;
   end: number;
-  col: number;
-  cols: number;
+  /** Horizontal place in the day column, as fractions of its width. */
+  left: number;
+  width: number;
+  /** Stacking order: a later block lies on top of the ones it overlaps. */
+  z: number;
 }
 
-/** `shift` moves real minutes onto the column's timeline (see DAY_START). */
+/** Blocks starting this close together sit side by side; a later one overlaps, indented. */
+const SIDE_BY_SIDE_MIN = 30;
+const INDENT = 0.14;
+
+/**
+ * Google Calendar-like layout. `shift` moves real minutes onto the column's timeline (see
+ * DAY_START). Blocks that start within 30 minutes of each other share the width side by side;
+ * a block starting later is drawn over the earlier ones, indented one step per level, so their
+ * titles stay readable.
+ */
 function layoutDay(list: { occ: Occurrence; shift: number }[]): Placed[] {
   const evs = list
     .map(({ occ, shift }) => {
@@ -352,33 +364,27 @@ function layoutDay(list: { occ: Occurrence; shift: number }[]): Placed[] {
       const endRaw = timeToMinutes(occ.item.end_time);
       const start = real + shift;
       const end = Math.min(24 * 60, (endRaw !== null && endRaw > real ? endRaw : real + DEFAULT_DURATION) + shift);
-      return { occ, start, end, col: 0, cols: 1 };
+      return { occ, start, end, left: 0, width: 1, z: 0 };
     })
     .sort((a, b) => a.start - b.start || b.end - a.end);
 
-  const out: Placed[] = [];
-  let cluster: Placed[] = [];
-  let clusterEnd = -1;
-  const flush = () => {
-    const colsEnd: number[] = [];
-    for (const e of cluster) {
-      let c = colsEnd.findIndex((end) => end <= e.start);
-      if (c === -1) {
-        c = colsEnd.length;
-        colsEnd.push(e.end);
-      } else colsEnd[c] = e.end;
-      e.col = c;
+  const out: (Placed & { level: number })[] = [];
+  let i = 0;
+  while (i < evs.length) {
+    // A group: this block and the ones starting within 30 minutes of it.
+    const head = evs[i];
+    const group = [head];
+    while (i + group.length < evs.length && evs[i + group.length].start - head.start < SIDE_BY_SIDE_MIN) {
+      group.push(evs[i + group.length]);
     }
-    for (const e of cluster) e.cols = colsEnd.length;
-    out.push(...cluster);
-    cluster = [];
-  };
-  for (const e of evs) {
-    if (cluster.length && e.start >= clusterEnd) flush();
-    cluster.push(e);
-    clusterEnd = Math.max(clusterEnd, e.end);
+    // One level deeper than the deepest block still running when the group starts.
+    const under = out.filter((p) => p.end > head.start);
+    const level = under.length ? Math.max(...under.map((p) => p.level)) + 1 : 0;
+    const left = Math.min(level * INDENT, 0.6);
+    const share = (1 - left) / group.length;
+    group.forEach((e, k) => out.push({ ...e, left: left + k * share, width: share, z: out.length, level }));
+    i += group.length;
   }
-  flush();
   return out;
 }
 
@@ -940,7 +946,7 @@ function TimeGrid({
                   .filter((c) => c.day !== day)
                   .flatMap((c) => c.timed)
                   .filter((p) => drag?.day === day && drag.key === `${p.occ.item.id}|${p.occ.origin}`)
-                  .map((p) => ({ ...p, col: 0, cols: 1 })),
+                  .map((p) => ({ ...p, left: 0, width: 1, z: 99 })),
               ].map((p) => {
                 const key = `${p.occ.item.id}|${p.occ.origin}`;
                 const active = drag?.key === key ? drag : null;
@@ -966,8 +972,11 @@ function TimeGrid({
                     style={{
                       top: px(start) + 0.5,
                       height: height - 1,
-                      left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
-                      width: `calc(${100 / p.cols}% - 4px)`,
+                      left: `calc(${p.left * 100}% + 2px)`,
+                      width: `calc(${p.width * 100}% - 4px)`,
+                      zIndex: active ? 200 : 20 + p.z,
+                      // A thin edge in the page color keeps stacked blocks apart.
+                      boxShadow: p.left > 0 || p.z > 0 ? "0 0 0 1px var(--surface)" : undefined,
                       background: faded ? `color-mix(in srgb, ${color} 14%, var(--surface))` : color,
                       cursor: "pointer",
                       WebkitTouchCallout: "none",
