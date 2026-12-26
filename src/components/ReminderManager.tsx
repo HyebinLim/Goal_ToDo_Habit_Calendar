@@ -5,7 +5,9 @@ import { nowMinutes, todayKey } from "@/lib/date";
 import { dueReminders } from "@/lib/reminders";
 import { syncPush } from "@/lib/push";
 import { reminderButtons } from "@/lib/recurrence";
-import { clearReminders, showSystemNotification } from "@/lib/pwa";
+import { showSystemNotification, syncReminderNotifications } from "@/lib/pwa";
+import { readSkips } from "@/lib/skips";
+import { reminderTimesOf } from "@/lib/reminders";
 import { useData } from "./providers/DataProvider";
 import { useSettings } from "./providers/SettingsProvider";
 
@@ -50,13 +52,22 @@ export function ReminderManager() {
       const now = nowMinutes();
       const fired = loadFired();
       let changed = false;
-      for (const { key, occ, title, body } of dueReminders(occurrencesOn(today), today, now)) {
+      for (const { key, tag, occ, title, body } of dueReminders(occurrencesOn(today), today, now)) {
         if (fired[key]) continue;
+        // Right before showing it: is it still due? (done, failed, moved, deleted or this round
+        // skipped since → not sent)
+        const fresh = latest.current
+          .occurrencesOn(today)
+          .find((o) => o.item.id === occ.item.id && o.origin === occ.origin);
+        const time = key.split("|")[2];
+        const round = [...new Set(reminderTimesOf(occ.item).map((t) => t.slice(0, 5)))].sort().indexOf(time);
+        const skipped = (readSkips()[`${occ.item.id}|${today}`] ?? 0) > round;
+        if (!fresh || fresh.done || fresh.failed || skipped) continue;
         fired[key] = Date.now();
         changed = true;
         // The same tag as the server push, so the phone shows it only once.
         if (settings.notifications) {
-          void showSystemNotification(title, body, key, {
+          void showSystemNotification(title, body, tag, {
             itemId: occ.item.id,
             date: occ.date,
             origin: occ.origin,
@@ -76,11 +87,11 @@ export function ReminderManager() {
     // (handled on another device, or before this version): clear them.
     const tidy = () => {
       const today = todayKey();
-      const settled = latest.current
+      const open = latest.current
         .occurrencesOn(today)
-        .filter((o) => o.done || o.failed)
+        .filter((o) => !o.done && !o.failed)
         .map((o) => o.item.id);
-      void clearReminders(settled, today);
+      void syncReminderNotifications(open, today);
     };
     tick();
     tidy();

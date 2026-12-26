@@ -144,13 +144,27 @@ export async function GET(request: Request) {
 
     const due = dueReminders(occs, date, minutes);
     for (const r of due) {
+      // Right before sending: read the item again. Done, failed, moved or deleted since → not sent.
+      const [fresh, done] = await Promise.all([
+        sb.from("items").select("id,date,end_date").eq("id", r.occ.item.id).maybeSingle(),
+        sb.from("completions").select("status,count").eq("item_id", r.occ.item.id).eq("date", r.occ.date).maybeSingle(),
+      ]);
+      if (!fresh.data) continue;
+      if (done.data && (done.data.status === "failed" || (done.data.status === "done" && (done.data.count ?? r.occ.item.target_count ?? 1) >= (r.occ.item.target_count ?? 1) && !r.occ.item.target_period))) continue;
+      const { data: moved } = await sb
+        .from("overrides")
+        .select("to_date")
+        .eq("item_id", r.occ.item.id)
+        .eq("from_date", r.occ.origin)
+        .maybeSingle();
+      if (moved && moved.to_date !== r.occ.date) continue;
       // Claim the reminder first so overlapping runs never send it twice.
       const { error: dup } = await sb.from("reminder_pushes").insert({ key: r.key });
       if (dup) continue;
       const payload = JSON.stringify({
         title: r.title,
         body: r.body,
-        tag: r.key,
+        tag: r.tag,
         reminder: {
           itemId: r.occ.item.id,
           date: r.occ.date,

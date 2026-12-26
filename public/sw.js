@@ -1,5 +1,5 @@
 /* Service worker: offline app shell + notification clicks. */
-const CACHE = "gthc-v11";
+const CACHE = "gthc-v12";
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -60,28 +60,40 @@ self.addEventListener("fetch", (event) => {
 });
 
 /* ---------------------------------------------------------------------
- * Clearing reminders from the notification shade. Done here, in the worker, because
- * on Android a page's own getNotifications() / close() can miss them.
- *  itemIds: items handled (checked, 실패, moved); before: also clear any reminder for a
- *  date before this one (YYYY-MM-DD).
+ * Closing reminders in the OS notification shade. Done here, in the worker, as well as in
+ * the page, because on Android a page's own getNotifications() / close() can miss them.
+ * Reminder tags: `todo-<id>-<date>` / `habit-<id>-<date>` (older: `<id>|<date>|<HH:MM>`).
  * ------------------------------------------------------------------- */
-function clearReminders(itemIds, before) {
-  const ids = new Set(itemIds || []);
+function reminderOf(n) {
+  const r = n.data && n.data.reminder;
+  if (r && r.itemId) return { itemId: r.itemId, date: r.date || null };
+  const m = /^(?:todo|habit)-(.+)-(\d{4}-\d{2}-\d{2})$/.exec(n.tag || "");
+  if (m) return { itemId: m[1], date: m[2] };
+  const old = (n.tag || "").split("|");
+  return old.length === 3 ? { itemId: old[0], date: old[1] } : null;
+}
+
+/** close(r) decides for each reminder in the shade. */
+function closeReminders(close) {
   return self.registration.getNotifications().then((list) => {
     for (const n of list) {
-      const r = (n.data && n.data.reminder) || null;
-      const parts = (n.tag || "").split("|");
-      const itemId = (r && r.itemId) || (parts.length === 3 ? parts[0] : null);
-      const date = (r && r.date) || (parts.length === 3 ? parts[1] : null);
-      if (!itemId) continue;
-      if (ids.has(itemId) || (before && date && date < before)) n.close();
+      const r = reminderOf(n);
+      if (r && close(r)) n.close();
     }
   });
 }
 
 self.addEventListener("message", (event) => {
   const msg = event.data || {};
-  if (msg.type === "clear-reminders") event.waitUntil(clearReminders(msg.itemIds, msg.before || null));
+  // An item was handled in the app (완료 / 실패 / 스킵 / 미루기 / 삭제).
+  if (msg.type === "close-item") event.waitUntil(closeReminders((r) => r.itemId === msg.itemId));
+  // The app opened or came back: keep only today's reminders for items still to do.
+  if (msg.type === "sync-reminders") {
+    const open = new Set(msg.open || []);
+    event.waitUntil(
+      closeReminders((r) => !r.date || r.date < msg.today || (r.date === msg.today && !open.has(r.itemId))),
+    );
+  }
 });
 
 /* ---------------------------------------------------------------------
@@ -96,7 +108,7 @@ self.addEventListener("push", (event) => {
   }
   // The item was handled (on any device): clear its reminders, show nothing new.
   if (msg.dismiss) {
-    event.waitUntil(clearReminders([msg.dismiss.itemId], null));
+    event.waitUntil(closeReminders((r) => r.itemId === msg.dismiss.itemId));
     return;
   }
   const options = {
@@ -107,6 +119,8 @@ self.addEventListener("push", (event) => {
     data: { url: msg.url || "/", reminder: msg.reminder },
   };
   if (msg.reminder) {
+    // The day's later reminder replaces the earlier one (same tag) and still rings.
+    options.renotify = true;
     options.actions = msg.reminder.buttons || [
       { action: "done", title: "✅ 완료" },
       { action: "fail", title: "❌ 실패" },
@@ -178,7 +192,8 @@ self.addEventListener("notificationclick", (event) => {
   const data = event.notification.data || {};
   const r = data.reminder;
   if (r && (event.action === "done" || event.action === "fail" || event.action === "postpone")) {
-    event.waitUntil(record(r, event.action));
+    // Handled from the shade: this item's other reminders go too.
+    event.waitUntil(Promise.all([record(r, event.action), closeReminders((x) => x.itemId === r.itemId)]));
     return;
   }
   if (r) {

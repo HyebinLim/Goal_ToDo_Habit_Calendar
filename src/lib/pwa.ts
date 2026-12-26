@@ -1,5 +1,7 @@
 "use client";
 
+import { reminderTag } from "./reminders";
+
 import { useSyncExternalStore } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -102,6 +104,8 @@ export async function showSystemNotification(
     badge: "/icons/badge-96.png",
     data: { url: "/", reminder },
   };
+  // A later reminder of the same item and day replaces the earlier one, and still rings.
+  if (reminder) (options as { renotify?: boolean }).renotify = true;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
@@ -125,20 +129,59 @@ export async function showSystemNotification(
   }
 }
 
-/**
- * Clears an item's reminders from the notification shade once it was dealt with in the app
- * (checked, 실패, a round skipped, moved), as tapping a button on the notification does.
- */
-export async function closeItemNotifications(itemId: string) {
-  await clearReminders([itemId]);
+/** Whether an OS notification is one of an item's reminders (any day), and which day. */
+function reminderOf(n: Notification): { itemId: string; date: string | null } | null {
+  const r = (n.data as { reminder?: { itemId?: string; date?: string } } | null)?.reminder;
+  if (r?.itemId) return { itemId: r.itemId, date: r.date ?? null };
+  const m = /^(?:todo|habit)-(.+)-(\d{4}-\d{2}-\d{2})$/.exec(n.tag ?? "");
+  if (m) return { itemId: m[1], date: m[2] };
+  const old = (n.tag ?? "").split("|"); // before the tags were unified
+  return old.length === 3 ? { itemId: old[0], date: old[1] } : null;
 }
 
-/** Asks the service worker to clear these items' reminders (and any from before `before`). */
-export async function clearReminders(itemIds: string[], before?: string) {
+async function readyRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (!("serviceWorker" in navigator)) return null;
+  // ready never settles without a worker; don't wait forever for one.
+  return Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<null>((r) => setTimeout(() => r(null), 3000)),
+  ]);
+}
+
+/**
+ * Closes an item's reminders in the OS notification shade the moment it is handled in the
+ * app (완료, 실패, a round skipped, 미루기, 삭제). Done here and, as Android can miss a page's
+ * close(), again inside the service worker. `kind` and `date` add an exact tag lookup.
+ */
+export async function closeItemNotifications(itemId: string, kind?: string, date?: string) {
   try {
-    const reg = await navigator.serviceWorker?.getRegistration();
-    const worker = reg?.active ?? navigator.serviceWorker?.controller;
-    worker?.postMessage({ type: "clear-reminders", itemIds, before: before ?? null });
+    const reg = await readyRegistration();
+    if (!reg) return;
+    if (kind && date) {
+      for (const n of await reg.getNotifications({ tag: reminderTag(kind, itemId, date) })) n.close();
+    }
+    for (const n of await reg.getNotifications()) if (reminderOf(n)?.itemId === itemId) n.close();
+    (reg.active ?? navigator.serviceWorker.controller)?.postMessage({ type: "close-item", itemId });
+  } catch {
+    /* not supported here */
+  }
+}
+
+/**
+ * Opening the app / coming back to it: closes every reminder in the shade that is no longer
+ * pending — done, failed, moved, deleted, or from an earlier day. `open` = today's items still
+ * to do.
+ */
+export async function syncReminderNotifications(open: string[], today: string) {
+  try {
+    const reg = await readyRegistration();
+    if (!reg) return;
+    const keep = new Set(open);
+    for (const n of await reg.getNotifications()) {
+      const r = reminderOf(n);
+      if (r && (!r.date || r.date < today || (r.date === today && !keep.has(r.itemId)))) n.close();
+    }
+    (reg.active ?? navigator.serviceWorker.controller)?.postMessage({ type: "sync-reminders", open, today });
   } catch {
     /* not supported here */
   }

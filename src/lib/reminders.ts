@@ -5,8 +5,18 @@ import { formatProgress, isPeriodTarget, isTimeTarget, targetOf } from "./recurr
 /** Reminders missed by up to this many minutes (app closed, server run late) still fire. */
 export const GRACE_MINUTES = 15;
 
+/**
+ * The OS notification's tag: one per item and day (`todo-<id>-<date>` / `habit-<id>-<date>`),
+ * so the day's later reminder replaces the earlier one and it can be found to close it.
+ */
+export function reminderTag(kind: string, itemId: string, date: string): string {
+  return `${kind === "habit" ? "habit" : "todo"}-${itemId}-${date}`;
+}
+
 export interface DueReminder {
-  key: string; // `${item_id}|${date}|${HH:MM}`; also the notification tag
+  key: string; // `${item_id}|${date}|${HH:MM}`: marks this reminder as sent
+  /** The notification tag (reminderTag). */
+  tag: string;
   occ: Occurrence;
   title: string;
   body: string;
@@ -50,7 +60,7 @@ export function dueReminders(occurrences: Occurrence[], date: string, now: numbe
       const body = item.start_time
         ? `${label} · ${item.start_time.slice(0, 5)}${item.end_time ? `~${item.end_time.slice(0, 5)}` : ""}${count}`
         : `${label} 알림${count}`;
-      out.push({ key: `${item.id}|${date}|${time}`, occ, title: item.title, body, last: i === times.length - 1 });
+      out.push({ key: `${item.id}|${date}|${time}`, tag: reminderTag(item.kind, item.id, date), occ, title: item.title, body, last: i === times.length - 1 });
     });
   }
   return out;

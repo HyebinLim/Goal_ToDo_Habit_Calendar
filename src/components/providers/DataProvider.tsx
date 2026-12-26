@@ -353,8 +353,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   );
 
   const removeItem = useCallback(
-    (id: string) =>
-      run(
+    (id: string) => {
+      for (const i of dataRef.current.items) if (i.id === id || i.parent_id === id) void closeItemNotifications(i.id);
+      return run(
         (d) => {
           const gone = new Set([id, ...d.items.filter((i) => i.parent_id === id).map((i) => i.id)]);
           return {
@@ -365,7 +366,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           };
         },
         (r) => r.deleteItem(id),
-      ),
+      );
+    },
     [run],
   );
 
@@ -384,7 +386,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   /** Raw completion write for one item (no parent bookkeeping). */
   const putStatus = useCallback(
     async (itemId: string, at: string, status: CompletionStatus | null, count?: number | null) => {
-      void closeItemNotifications(itemId);
+      void closeItemNotifications(itemId, dataRef.current.items.find((i) => i.id === itemId)?.kind, at);
       const date = await undatedDay(itemId, at, status);
       await run(
         (d) => {
@@ -532,7 +534,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       times?: { start_time: string | null; end_time: string | null },
     ) => {
       const { origin } = occ;
-      void closeItemNotifications(occ.item.id);
+      void closeItemNotifications(occ.item.id, occ.item.kind, occ.date);
       const item = dataRef.current.items.find((i) => i.id === occ.item.id) ?? occ.item;
       if (item.recurrence === "none") {
         // Picking a date for an undated todo gives it one.
