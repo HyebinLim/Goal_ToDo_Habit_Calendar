@@ -268,7 +268,8 @@ function ReminderSheet({
         )}
       </div>
 
-      {!isHabit && (
+      {/* Habits move too (e.g. this Sunday's to next Sunday). */}
+      {(
       <div className="space-y-2.5 rounded-2xl bg-surface-2/60 p-3.5">
         <div className="text-sm font-medium">📅 미루기</div>
         <div className={cx("grid gap-1.5", sheet.date !== today ? "grid-cols-3" : "grid-cols-2")}>
