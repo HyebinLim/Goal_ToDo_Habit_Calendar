@@ -371,7 +371,8 @@ export function nextOccurrence(item: Item, idx: DataIndex, from: string): string
   if (item.recurrence === "none") return item.date;
   let d = from < item.date ? item.date : from;
   for (let i = 0; i < 400; i++) {
-    if (ruleOccurs(item, d) && !idx.movedFrom.has(`${item.id}|${d}`)) return d;
+    // A day whose occurrence only got its own time (moved onto the same day) is still that day.
+    if (ruleOccurs(item, d) && (!idx.movedFrom.has(`${item.id}|${d}`) || idx.movedTo.get(d)?.some((o) => o.item_id === item.id && o.from_date === d))) return d;
     d = addDays(d, 1);
   }
   return null;
