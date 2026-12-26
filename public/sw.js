@@ -1,5 +1,5 @@
 /* Service worker: offline app shell + notification clicks. */
-const CACHE = "gthc-v10";
+const CACHE = "gthc-v11";
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -60,6 +60,31 @@ self.addEventListener("fetch", (event) => {
 });
 
 /* ---------------------------------------------------------------------
+ * Clearing reminders from the notification shade. Done here, in the worker, because
+ * on Android a page's own getNotifications() / close() can miss them.
+ *  itemIds: items handled (checked, 실패, moved); before: also clear any reminder for a
+ *  date before this one (YYYY-MM-DD).
+ * ------------------------------------------------------------------- */
+function clearReminders(itemIds, before) {
+  const ids = new Set(itemIds || []);
+  return self.registration.getNotifications().then((list) => {
+    for (const n of list) {
+      const r = (n.data && n.data.reminder) || null;
+      const parts = (n.tag || "").split("|");
+      const itemId = (r && r.itemId) || (parts.length === 3 ? parts[0] : null);
+      const date = (r && r.date) || (parts.length === 3 ? parts[1] : null);
+      if (!itemId) continue;
+      if (ids.has(itemId) || (before && date && date < before)) n.close();
+    }
+  });
+}
+
+self.addEventListener("message", (event) => {
+  const msg = event.data || {};
+  if (msg.type === "clear-reminders") event.waitUntil(clearReminders(msg.itemIds, msg.before || null));
+});
+
+/* ---------------------------------------------------------------------
  * Push: reminders sent by the server, so they arrive with the app closed.
  * ------------------------------------------------------------------- */
 self.addEventListener("push", (event) => {
@@ -71,14 +96,7 @@ self.addEventListener("push", (event) => {
   }
   // The item was handled (on any device): clear its reminders, show nothing new.
   if (msg.dismiss) {
-    event.waitUntil(
-      self.registration.getNotifications().then((list) => {
-        for (const n of list) {
-          const r = n.data && n.data.reminder;
-          if ((r && r.itemId === msg.dismiss.itemId) || (n.tag && n.tag.startsWith(msg.dismiss.itemId + "|"))) n.close();
-        }
-      }),
-    );
+    event.waitUntil(clearReminders([msg.dismiss.itemId], null));
     return;
   }
   const options = {

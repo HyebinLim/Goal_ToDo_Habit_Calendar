@@ -130,13 +130,15 @@ export async function showSystemNotification(
  * (checked, 실패, a round skipped, moved), as tapping a button on the notification does.
  */
 export async function closeItemNotifications(itemId: string) {
+  await clearReminders([itemId]);
+}
+
+/** Asks the service worker to clear these items' reminders (and any from before `before`). */
+export async function clearReminders(itemIds: string[], before?: string) {
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (!reg) return;
-    for (const n of await reg.getNotifications()) {
-      const r = (n.data as { reminder?: { itemId?: string } } | null)?.reminder;
-      if (r?.itemId === itemId || (n.tag && n.tag.startsWith(`${itemId}|`))) n.close();
-    }
+    const worker = reg?.active ?? navigator.serviceWorker?.controller;
+    worker?.postMessage({ type: "clear-reminders", itemIds, before: before ?? null });
   } catch {
     /* not supported here */
   }

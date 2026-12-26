@@ -5,7 +5,7 @@ import { nowMinutes, todayKey } from "@/lib/date";
 import { dueReminders } from "@/lib/reminders";
 import { syncPush } from "@/lib/push";
 import { reminderButtons } from "@/lib/recurrence";
-import { showSystemNotification } from "@/lib/pwa";
+import { clearReminders, showSystemNotification } from "@/lib/pwa";
 import { useData } from "./providers/DataProvider";
 import { useSettings } from "./providers/SettingsProvider";
 
@@ -74,29 +74,29 @@ export function ReminderManager() {
     };
     // Reminders still in the notification shade for something already done or failed today
     // (handled on another device, or before this version): clear them.
-    const tidy = async () => {
-      try {
-        const reg = await navigator.serviceWorker?.getRegistration();
-        if (!reg) return;
-        const today = todayKey();
-        const settled = new Set(
-          latest.current.occurrencesOn(today).filter((o) => o.done || o.failed).map((o) => o.item.id),
-        );
-        for (const n of await reg.getNotifications()) {
-          const r = (n.data as { reminder?: { itemId?: string; date?: string } } | null)?.reminder;
-          if (r?.itemId && (settled.has(r.itemId) || (r.date && r.date < today))) n.close();
-        }
-      } catch {
-        /* not supported here */
-      }
+    const tidy = () => {
+      const today = todayKey();
+      const settled = latest.current
+        .occurrencesOn(today)
+        .filter((o) => o.done || o.failed)
+        .map((o) => o.item.id);
+      void clearReminders(settled, today);
     };
     tick();
-    void tidy();
+    tidy();
     const id = setInterval(() => {
       tick();
-      void tidy();
+      tidy();
     }, 20000);
-    return () => clearInterval(id);
+    // Coming back to the app: clear what was handled meanwhile.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") setTimeout(tidy, 1500);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [ready]);
 
   return null;
