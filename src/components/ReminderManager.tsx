@@ -72,8 +72,30 @@ export function ReminderManager() {
         localStorage.setItem(FIRED_KEY, JSON.stringify(fired));
       }
     };
+    // Reminders still in the notification shade for something already done or failed today
+    // (handled on another device, or before this version): clear them.
+    const tidy = async () => {
+      try {
+        const reg = await navigator.serviceWorker?.getRegistration();
+        if (!reg) return;
+        const today = todayKey();
+        const settled = new Set(
+          latest.current.occurrencesOn(today).filter((o) => o.done || o.failed).map((o) => o.item.id),
+        );
+        for (const n of await reg.getNotifications()) {
+          const r = (n.data as { reminder?: { itemId?: string; date?: string } } | null)?.reminder;
+          if (r?.itemId && (settled.has(r.itemId) || (r.date && r.date < today))) n.close();
+        }
+      } catch {
+        /* not supported here */
+      }
+    };
     tick();
-    const id = setInterval(tick, 20000);
+    void tidy();
+    const id = setInterval(() => {
+      tick();
+      void tidy();
+    }, 20000);
     return () => clearInterval(id);
   }, [ready]);
 

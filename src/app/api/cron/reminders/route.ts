@@ -125,7 +125,24 @@ export async function GET(request: Request) {
     const data: AppData = { ...all, items: all.items.filter((i) => reminderTimesOf(i).length > 0) };
     if (!data.items.length) continue;
     // Sundays-first matches the app's default; only "주에 N번" items depend on it.
-    const due = dueReminders(occurrencesOn(data, buildIndex(data), date), date, minutes);
+    const occs = occurrencesOn(data, buildIndex(data), date);
+
+    // Handled since its reminder went out (here or on another device): take it off every
+    // device's notification shade. Once per check-in count, and once when the day is done.
+    const handled = occs.filter((o) => o.done || o.failed || o.count > 0);
+    if (handled.length) {
+      const sentKeys = handled.flatMap((o) => reminderTimesOf(o.item).map((t) => `${o.item.id}|${date}|${t}`));
+      const { data: sentRows } = await sb.from("reminder_pushes").select("key").in("key", sentKeys);
+      const sentFor = new Set((sentRows ?? []).map((r) => (r as { key: string }).key.split("|")[0]));
+      for (const o of handled) {
+        if (!sentFor.has(o.item.id)) continue;
+        const state = o.done ? "done" : o.failed ? "failed" : `c${o.count}`;
+        const { error: dup } = await sb.from("reminder_pushes").insert({ key: `dismiss|${o.item.id}|${date}|${state}` });
+        if (!dup) await send(JSON.stringify({ dismiss: { itemId: o.item.id } }));
+      }
+    }
+
+    const due = dueReminders(occs, date, minutes);
     for (const r of due) {
       // Claim the reminder first so overlapping runs never send it twice.
       const { error: dup } = await sb.from("reminder_pushes").insert({ key: r.key });

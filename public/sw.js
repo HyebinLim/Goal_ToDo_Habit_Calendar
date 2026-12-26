@@ -1,5 +1,5 @@
 /* Service worker: offline app shell + notification clicks. */
-const CACHE = "gthc-v9";
+const CACHE = "gthc-v10";
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -68,6 +68,18 @@ self.addEventListener("push", (event) => {
     msg = event.data ? event.data.json() : {};
   } catch {
     msg = { title: event.data ? event.data.text() : "알림" };
+  }
+  // The item was handled (on any device): clear its reminders, show nothing new.
+  if (msg.dismiss) {
+    event.waitUntil(
+      self.registration.getNotifications().then((list) => {
+        for (const n of list) {
+          const r = n.data && n.data.reminder;
+          if ((r && r.itemId === msg.dismiss.itemId) || (n.tag && n.tag.startsWith(msg.dismiss.itemId + "|"))) n.close();
+        }
+      }),
+    );
+    return;
   }
   const options = {
     body: msg.body || "",
