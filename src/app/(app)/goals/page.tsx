@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
@@ -13,7 +15,6 @@ import { periodBounds, type TrackRange } from "@/components/HabitTracker";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { EmptyState, PageHeader, ProgressBar, StackedBar, btn, cx, CheckCircle } from "@/components/ui";
-import { IconPlus } from "@/components/icons";
 
 /** A goal is finished when its circle is ticked (stored in the archived flag). */
 const isFinished = (goal: Goal) => goal.archived;
@@ -216,9 +217,9 @@ export default function GoalsPage() {
                 달성 기록
               </button>
             )}
-            <button type="button" className={cx(btn.primary, "hidden md:inline-flex")} onClick={() => openGoal()}>
-              <IconPlus width={16} height={16} /> 새 목표
-            </button>
+            <Link href="/reviews" className={btn.primary}>
+              회고
+            </Link>
           </div>
         }
       />

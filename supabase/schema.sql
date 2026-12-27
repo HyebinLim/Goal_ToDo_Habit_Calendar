@@ -446,3 +446,23 @@ create policy "own prefs" on public.user_prefs for all to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 grant select, insert, update, delete on public.user_prefs to authenticated;
 grant all on public.user_prefs to service_role;
+
+-- ---------------------------------------------------------------------
+-- 회고 리포트 (주간·월간·분기·연간): rule-based snapshot + rendered insights, one row per period.
+-- ---------------------------------------------------------------------
+create table if not exists public.reviews (
+  user_id       uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  period_type   text not null check (period_type in ('weekly', 'monthly', 'quarterly', 'yearly')),
+  period_key    text not null,
+  auto_snapshot jsonb not null,
+  insights      jsonb not null,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  primary key (user_id, period_type, period_key)
+);
+alter table public.reviews enable row level security;
+drop policy if exists "own reviews" on public.reviews;
+create policy "own reviews" on public.reviews for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+grant select, insert, update, delete on public.reviews to authenticated;
+grant all on public.reviews to service_role;

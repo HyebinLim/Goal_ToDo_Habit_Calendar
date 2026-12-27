@@ -6,6 +6,11 @@ import { buildIndex, occurrencesOn, reminderButtons } from "@/lib/recurrence";
 import { dueReminders, nowInZone, reminderTimesOf } from "@/lib/reminders";
 import { checkinQuestions } from "@/lib/goalPlan";
 import { dailySummary } from "@/lib/summary";
+import { REVIEW_NAME, buildReviewSnapshot, periodKeyOf, renderReviewInsights, reviewLabel, reviewUrl, reviewsEndingOn } from "@/lib/review";
+import { saveReview } from "@/lib/reviewStore";
+
+/** When the period reviews go out (local time). */
+const REVIEW_AT = 21 * 60;
 import { addDays, timeToMinutes } from "@/lib/date";
 import { signAction } from "@/lib/action-token";
 import type { AppData, Completion, Override } from "@/lib/types";
@@ -119,6 +124,29 @@ export async function GET(request: Request) {
         }
       } catch (e) {
         console.error("goal check-in failed", e);
+      }
+    }
+
+    // 회고: weekly on Sundays, monthly / quarterly / yearly on the period's last day, at 21:00.
+    // The review is saved (upserted per period) and a push opens it.
+    if (minutes >= REVIEW_AT && minutes < REVIEW_AT + 15) {
+      for (const type of reviewsEndingOn(date)) {
+        try {
+          const key = periodKeyOf(type, date);
+          const claim = `review|${userId}|${type}|${key}`;
+          if ((await sb.from("reminder_pushes").insert({ key: claim })).error) continue;
+          const snapshot = buildReviewSnapshot(all, type, key, date);
+          if (!snapshot) continue;
+          const insights = renderReviewInsights(snapshot, date);
+          await saveReview(sb, userId, snapshot, insights); // a missing table just means no saved copy
+          if (snapshot.empty) continue;
+          const ok = await send(
+            JSON.stringify({ title: `🗓 ${REVIEW_NAME[type]} 회고 · ${reviewLabel(type, key)}`, body: insights.headline, tag: claim, url: reviewUrl(type, key) }),
+          );
+          if (!ok) await sb.from("reminder_pushes").delete().eq("key", claim);
+        } catch (e) {
+          console.error("review failed", e);
+        }
       }
     }
 
