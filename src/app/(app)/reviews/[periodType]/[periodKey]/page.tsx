@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { todayKey } from "@/lib/date";
 import { getSupabase } from "@/lib/supabase/client";
-import { saveReview } from "@/lib/reviewStore";
+import { loadReview, saveReview } from "@/lib/reviewStore";
 import {
   REVIEW_NAME,
   REVIEW_TYPES,
@@ -46,28 +46,49 @@ export default function ReviewPage() {
   const type = params.periodType as ReviewType;
   const key = decodeURIComponent(params.periodKey ?? "");
   const valid = REVIEW_TYPES.includes(type) && reviewBounds(type, key) !== null;
-  const { data, ready, user, postpone, removeItem } = useData();
+  const { data, index, ready, user, postpone, removeItem } = useData();
   const { openItem } = useEditor();
   const { settings } = useSettings();
   const today = todayKey();
   const [handled, setHandled] = useState<Record<string, string>>({});
 
-  const snapshot = useMemo(
-    () => (valid ? buildReviewSnapshot(data, type, key, today, settings.weekStart) : null),
-    [valid, data, type, key, today, settings.weekStart],
-  );
-  const insights = useMemo(() => (snapshot ? renderReviewInsights(snapshot, today) : null), [snapshot, today]);
+  const ended = valid && reviewBounds(type, key)!.end < today;
+  const sb = user && !user.demo ? getSupabase() : null;
 
-  // Keep the account's copy of this period's review up to date (once per visit).
+  // An ended period shows its saved copy (the record); a period still going is counted live.
+  const [stored, setStored] = useState<{ tag: string; value: Awaited<ReturnType<typeof loadReview>> } | null>(null);
+  const tag = `${type}|${key}`;
+  useEffect(() => {
+    if (!ready || !ended || !sb) return;
+    let off = false;
+    void loadReview(sb, type, key).then((value) => {
+      if (!off) setStored({ tag, value });
+    });
+    return () => {
+      off = true;
+    };
+  }, [ready, ended, sb, type, key, tag]);
+  const storedValue = stored?.tag === tag ? stored.value : undefined;
+  const waiting = ended && !!sb && stored?.tag !== tag;
+
+  const live = useMemo(
+    () => (valid && !waiting && !storedValue ? buildReviewSnapshot(data, type, key, today, settings.weekStart) : null),
+    [valid, waiting, storedValue, data, type, key, today, settings.weekStart],
+  );
+  const liveInsights = useMemo(() => (live ? renderReviewInsights(live, today) : null), [live, today]);
+  const snapshot = storedValue?.snapshot ?? live;
+  const insights = storedValue?.insights ?? liveInsights;
+
+  // Save the live count: replaced while the period goes on; once ended, kept if one is there.
   const saved = useRef("");
   useEffect(() => {
-    if (!ready || !snapshot || !insights || !user || user.demo || snapshot.start > today) return;
-    const tag = `${type}|${key}`;
+    if (!ready || !live || !liveInsights || !sb || !user || live.start > today) return;
     if (saved.current === tag) return;
     saved.current = tag;
-    const sb = getSupabase();
-    if (sb) void saveReview(sb, user.id, snapshot, insights);
-  }, [ready, snapshot, insights, user, type, key, today]);
+    void saveReview(sb, user.id, live, liveInsights, { ended });
+  }, [ready, live, liveInsights, sb, user, tag, today, ended]);
+
+  if (valid && waiting) return <div className="h-40" />;
 
   if (!valid || !snapshot || !insights) {
     return (
@@ -84,6 +105,15 @@ export default function ReviewPage() {
   const ups = snapshot.goals.filter((g) => g.change !== null && g.change > 0.005).sort((a, b) => b.change! - a.change!).slice(0, 2);
   const downs = snapshot.goals.filter((g) => g.change !== null && g.change < -0.005).sort((a, b) => a.change! - b.change!).slice(0, 2);
   const item = (id: string) => data.items.find((i) => i.id === id);
+  /** A todo suggestion still applies: the todo is still undone on the day it was waiting. */
+  const stillWaiting = (s: Suggestion) => {
+    if (s.kind !== "todo") return true;
+    const it = item(s.itemId);
+    if (!it || index.done.has(`${it.id}|${s.date}`)) return false;
+    return it.recurrence === "none"
+      ? it.date === s.date
+      : data.overrides.some((o) => o.item_id === it.id && o.from_date === s.origin && o.to_date === s.date);
+  };
 
   const act = async (s: Suggestion, what: "carry" | "archive") => {
     if (s.kind !== "todo") return;
@@ -198,8 +228,8 @@ export default function ReviewPage() {
                       )}
                       <div className="text-xs text-muted">{s.text}</div>
                     </div>
-                    {handled[id] ? (
-                      <div className="text-xs font-medium text-accent">✓ {handled[id]}</div>
+                    {handled[id] || !stillWaiting(s) ? (
+                      <div className="text-xs font-medium text-accent">✓ {handled[id] ?? "이미 처리했어요"}</div>
                     ) : (
                       <div className="flex gap-1.5">
                         {s.kind === "habit" && (

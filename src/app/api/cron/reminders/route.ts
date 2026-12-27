@@ -138,7 +138,7 @@ export async function GET(request: Request) {
           const snapshot = buildReviewSnapshot(all, type, key, date);
           if (!snapshot) continue;
           const insights = renderReviewInsights(snapshot, date);
-          await saveReview(sb, userId, snapshot, insights); // a missing table just means no saved copy
+          await saveReview(sb, userId, snapshot, insights, { ended: false }); // a missing table just means no saved copy
           if (snapshot.empty) continue;
           const ok = await send(
             JSON.stringify({ title: `🗓 ${REVIEW_NAME[type]} 회고 · ${reviewLabel(type, key)}`, body: insights.headline, tag: claim, url: reviewUrl(type, key) }),
@@ -146,6 +146,23 @@ export async function GET(request: Request) {
           if (!ok) await sb.from("reminder_pushes").delete().eq("key", claim);
         } catch (e) {
           console.error("review failed", e);
+        }
+      }
+    }
+
+    // Just after midnight: the periods that ended yesterday get their final saved copy, with the
+    // whole last day in it. From then on that copy is the record and isn't replaced.
+    if (minutes < 15) {
+      const yesterday = addDays(date, -1);
+      for (const type of reviewsEndingOn(yesterday)) {
+        try {
+          const key = periodKeyOf(type, yesterday);
+          const claim = `reviewfinal|${userId}|${type}|${key}`;
+          if ((await sb.from("reminder_pushes").insert({ key: claim })).error) continue;
+          const snapshot = buildReviewSnapshot(all, type, key, date);
+          if (snapshot) await saveReview(sb, userId, snapshot, renderReviewInsights(snapshot, date), { ended: true, finalize: true });
+        } catch (e) {
+          console.error("review finalize failed", e);
         }
       }
     }
