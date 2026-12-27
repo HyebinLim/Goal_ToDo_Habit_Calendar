@@ -445,7 +445,7 @@ export function renderReviewInsights(s: ReviewSnapshot, today: string): ReviewIn
   else if (streak && streak.bestStreak >= 3 && good.length) good[0] += ` · 최장 ${streak.bestStreak}일 연속`;
   if (s.topTodos.length) {
     const names = s.topTodos.slice(0, 2).map((t) => t.title).join(", ");
-    good.push(`우선순위 높은 할 일 ${s.topTodos.length}개 완료: ${names}${s.topTodos.length > 2 ? " 외" : ""}`);
+    good.push(`중요 할일 완료: ${names}${s.topTodos.length > 2 ? ` 외 ${s.topTodos.length - 2}개` : ""}`);
   }
 
   // 막힌 것 (최대 3)
