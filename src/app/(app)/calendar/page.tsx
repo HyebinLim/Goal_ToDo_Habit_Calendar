@@ -1122,9 +1122,14 @@ function MonthView({
                 >
                   {fromKey(d).getDate()}
                 </span>
-                {holidayName(d) && (
-                  <span className={cx("-mt-0.5 truncate px-0.5 text-center text-[0.5625rem] leading-3 text-red-500 md:text-left md:text-[0.625rem]", !inMonth && "opacity-40")}>
-                    {holidayName(d)}
+                {/* The holiday's name; the week's other days keep an empty line of the same height,
+                    so bars running across the week stay level. */}
+                {cells.slice(i - (i % 7), i - (i % 7) + 7).some((x) => holidayName(x)) && (
+                  <span
+                    aria-hidden={!holidayName(d)}
+                    className={cx("-mt-0.5 h-3 truncate px-0.5 text-center text-[0.5625rem] leading-3 text-red-500 md:text-left md:text-[0.625rem]", !inMonth && "opacity-40")}
+                  >
+                    {holidayName(d) ?? ""}
                   </span>
                 )}
                 {list.slice(0, 3).map((o) => {
