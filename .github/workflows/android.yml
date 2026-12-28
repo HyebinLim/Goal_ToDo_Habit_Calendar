@@ -1,0 +1,64 @@
+# Builds the Android app (the web app in a Trusted Web Activity + the home-screen widget) and
+# puts the APK on the "android-test" release, to install on a phone.
+name: Android test build
+
+on:
+  push:
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/app.jks"
+          else
+            # No key saved yet: a one-off key, so the build still works. The app then opens with
+            # an address bar, and updating needs the old one uninstalled first.
+            echo "::warning::ANDROID_KEYSTORE_B64 secret is not set; signing with a one-off key"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/app.jks" -alias app -keyalg RSA -keysize 2048 \
+              -validity 10000 -storepass gthc-test-key -keypass gthc-test-key -dname "CN=GoalTodoHabit"
+          fi
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/app.jks" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: gthc-test-key
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/goal-todo-habit.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goal-todo-habit-apk
+          path: ${{ runner.temp }}/goal-todo-habit.apk
+
+      - name: Publish to the android-test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android-test >/dev/null 2>&1 || \
+            gh release create android-test --prerelease --title "Android 테스트 빌드" --notes "휴대폰 설치용 테스트 빌드 (플레이스토어 아님)" --target "$GITHUB_SHA"
+          gh release upload android-test "$RUNNER_TEMP/goal-todo-habit.apk" --clobber

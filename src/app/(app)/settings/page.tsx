@@ -15,6 +15,7 @@ import {
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/AppShell";
 import { CalendarFeedCard } from "@/components/CalendarFeedCard";
+import { WidgetCard, useWidgetAvailable } from "@/components/WidgetCard";
 import { TabSettings } from "@/components/TabSettings";
 import { SummarySetting } from "@/components/SummarySetting";
 import { PageHeader, Segmented, Switch, btn, cx } from "@/components/ui";
@@ -277,6 +278,8 @@ export default function SettingsPage() {
         <CalendarFeedCard />
       </Card>
 
+      <AndroidWidget />
+
       <Card title="앱 설치">
         <Row
           label={standalone ? "앱으로 실행 중이에요 ✓" : "홈 화면에 설치"}
@@ -305,5 +308,15 @@ export default function SettingsPage() {
 
       <p className="px-1 pb-4 text-center text-[0.6875rem] text-muted">목표 · 할 일 · 습관 · v1.0</p>
     </div>
+  );
+}
+
+/** Shown only on Android, signed in. */
+function AndroidWidget() {
+  if (!useWidgetAvailable()) return null;
+  return (
+    <Card title="홈 화면 위젯">
+      <WidgetCard />
+    </Card>
   );
 }

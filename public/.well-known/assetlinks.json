@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.goaltodohabit.app",
+      "sha256_cert_fingerprints": ["7C:E7:80:8F:7E:64:C5:A2:2D:8C:02:91:B0:A8:36:70:FA:9B:17:68:E3:84:F7:A2:84:7A:43:78:74:1B:42:31"]
+    }
+  }
+]

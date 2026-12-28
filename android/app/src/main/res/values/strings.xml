@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">할일습관</string>
+    <string name="widget_name">오늘</string>
+    <string name="widget_desc">오늘의 할 일과 습관</string>
+    <string name="widget_not_connected">앱 설정에서 \'홈 화면 위젯 연결\'을 눌러 주세요</string>
+    <string name="widget_empty">오늘 할 일이 없어요</string>
+    <string name="widget_connected">위젯을 연결했어요</string>
+    <string name="asset_statements">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://goal-to-do-habit-calendar.vercel.app\"}}]</string>
+</resources>

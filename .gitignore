@@ -43,3 +43,12 @@ next-env.d.ts
 
 # one-off personal data imports
 habitnow-import.sql*
+
+# Android build output and signing keys (never commit a keystore)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.jks
+*.keystore
+android-keys-local/

@@ -1,0 +1,114 @@
+package com.goaltodohabit.app;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Today's list from /api/widget/<token>, with the last good copy kept for when offline. */
+final class WidgetData {
+    private static final String PREFS = "widget";
+
+    static final class Row {
+        String id, title, time, progress;
+        boolean done, failed, habit;
+        int color;
+    }
+
+    static final class Today {
+        String label = "";
+        int done, total;
+        List<Row> rows = new ArrayList<>();
+    }
+
+    private WidgetData() {}
+
+    static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    static void saveToken(Context c, String token) {
+        prefs(c).edit().putString("token", token).remove("cache").apply();
+    }
+
+    static String token(Context c) {
+        return prefs(c).getString("token", null);
+    }
+
+    /** Fetches today's list (network; not on the main thread). Falls back to the cached copy. */
+    static Today load(Context c) {
+        String token = token(c);
+        if (token == null) return null;
+        String body = null;
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(BuildConfig.APP_ORIGIN + "/api/widget/" + token).openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setUseCaches(false);
+            if (conn.getResponseCode() == 200) {
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line);
+                }
+                body = sb.toString();
+                prefs(c).edit().putString("cache", body).apply();
+            }
+        } catch (Exception ignored) {
+            // offline: the cached copy below
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+        if (body == null) body = prefs(c).getString("cache", null);
+        return body == null ? null : parse(body);
+    }
+
+    /** The last fetched copy, without the network. */
+    static Today cached(Context c) {
+        String body = prefs(c).getString("cache", null);
+        return body == null ? null : parse(body);
+    }
+
+    private static Today parse(String body) {
+        Today t = new Today();
+        try {
+            JSONObject o = new JSONObject(body);
+            t.label = o.optString("label");
+            t.done = o.optInt("done");
+            t.total = o.optInt("total");
+            JSONArray items = o.optJSONArray("items");
+            if (items != null) {
+                for (int i = 0; i < items.length(); i++) {
+                    JSONObject it = items.getJSONObject(i);
+                    Row r = new Row();
+                    r.id = it.optString("id");
+                    r.title = it.optString("title");
+                    r.time = it.optString("time");
+                    r.progress = it.optString("progress");
+                    r.done = it.optBoolean("done");
+                    r.failed = it.optBoolean("failed");
+                    r.habit = "habit".equals(it.optString("kind"));
+                    try {
+                        r.color = android.graphics.Color.parseColor(it.optString("color", "#6366f1"));
+                    } catch (IllegalArgumentException e) {
+                        r.color = 0xff6366f1;
+                    }
+                    t.rows.add(r);
+                }
+            }
+        } catch (Exception ignored) {
+            // a bad copy shows as empty
+        }
+        return t;
+    }
+}

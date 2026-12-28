@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The web app the Android app opens (Trusted Web Activity) and the widget reads.
+def appHost = 'goal-to-do-habit-calendar.vercel.app'
+
+android {
+    namespace 'com.goaltodohabit.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.goaltodohabit.app'
+        minSdk 24
+        targetSdk 34
+        versionCode (System.getenv('VERSION_CODE') ?: '1') as int
+        versionName '0.1.' + (System.getenv('VERSION_CODE') ?: '1')
+        manifestPlaceholders = [hostName: appHost, launchUrl: "https://${appHost}/"]
+        buildConfigField 'String', 'APP_ORIGIN', "\"https://${appHost}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            // Provided by the GitHub workflow (keystore from the repository secret).
+            storeFile file(System.getenv('KEYSTORE_PATH') ?: 'none.jks')
+            storePassword System.getenv('KEYSTORE_PASSWORD') ?: ''
+            keyAlias 'app'
+            keyPassword System.getenv('KEYSTORE_PASSWORD') ?: ''
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}
