@@ -40,6 +40,11 @@ final class WidgetData {
         prefs(c).edit().putString("token", token).remove("cache").apply();
     }
 
+    /** Why the last fetch failed (shown in the widget), or null. */
+    static String error(Context c) {
+        return prefs(c).getString("error", null);
+    }
+
     static String token(Context c) {
         return prefs(c).getString("token", null);
     }
@@ -55,7 +60,9 @@ final class WidgetData {
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(8000);
             conn.setUseCaches(false);
-            if (conn.getResponseCode() == 200) {
+            int code = conn.getResponseCode();
+            prefs(c).edit().putString("error", code == 200 ? null : "HTTP " + code).apply();
+            if (code == 200) {
                 StringBuilder sb = new StringBuilder();
                 try (BufferedReader r = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                     String line;
@@ -64,8 +71,9 @@ final class WidgetData {
                 body = sb.toString();
                 prefs(c).edit().putString("cache", body).apply();
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
             // offline: the cached copy below
+            prefs(c).edit().putString("error", e.getClass().getSimpleName()).apply();
         } finally {
             if (conn != null) conn.disconnect();
         }

@@ -70,6 +70,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Android 13+: asks for the notification permission when the web app asks for it. -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Lets the web app's notifications show as this app's. -->
         <service
             android:name="com.google.androidbrowserhelper.trusted.DelegationService"

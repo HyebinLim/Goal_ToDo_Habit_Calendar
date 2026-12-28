@@ -51,7 +51,11 @@ public class TodayWidgetProvider extends AppWidgetProvider {
         boolean connected = WidgetData.token(context) != null;
         v.setTextViewText(R.id.header_title, today != null && !today.label.isEmpty() ? "오늘 · " + today.label : context.getString(R.string.widget_name));
         v.setTextViewText(R.id.header_count, today != null && today.total > 0 ? today.done + "/" + today.total : "");
-        v.setTextViewText(R.id.empty, context.getString(connected ? R.string.widget_empty : R.string.widget_not_connected));
+        String error = WidgetData.error(context);
+        v.setTextViewText(R.id.empty,
+                !connected ? context.getString(R.string.widget_not_connected)
+                        : today == null && error != null ? context.getString(R.string.widget_failed) + " (" + error + ")"
+                        : context.getString(R.string.widget_empty));
     }
 
     private static RemoteViews build(Context context, int widgetId) {

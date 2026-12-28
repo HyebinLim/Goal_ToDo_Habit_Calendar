@@ -5,6 +5,7 @@
     <string name="widget_desc">오늘의 할 일과 습관</string>
     <string name="widget_not_connected">앱 설정에서 \'홈 화면 위젯 연결\'을 눌러 주세요</string>
     <string name="widget_empty">오늘 할 일이 없어요</string>
+    <string name="widget_failed">불러오지 못했어요 · ↻를 눌러 다시 시도</string>
     <string name="widget_connected">위젯을 연결했어요</string>
     <string name="asset_statements">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://goal-to-do-habit-calendar.vercel.app\"}}]</string>
 </resources>
