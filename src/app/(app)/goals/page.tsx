@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { GoalCheckin, checkinGoals } from "@/components/GoalCheckin";
 import type { Goal } from "@/lib/types";
-import { diffDays, todayKey } from "@/lib/date";
+import { addDays, diffDays, todayKey } from "@/lib/date";
 import { BEHIND, goalOverall, goalPeriod, goalSegments, shiftPeriod } from "@/lib/goalStats";
 import { QUOTES, quoteIndexFor } from "@/lib/quotes";
 import { Delta, GoalReview, ddayLabel, pct } from "@/components/GoalReview";
@@ -43,12 +43,17 @@ function PeriodCards({ today }: { today: string }) {
         const p = periodBounds(r, shiftPeriod(r, today, ws, -1), ws);
         // 올해 also counts the todos without a date.
         const now = average(b.start, b.end, r === "year");
+        // The change compares like with like: this period so far against the last one up to the
+        // same day (2 days into this week vs the first 2 days of last week), so a week that has
+        // just begun, with its todos still ahead, doesn't look like a drop.
+        const elapsed = diffDays(today, b.start);
+        const prevEnd = [addDays(p.start, elapsed), p.end].sort()[0];
         return (
           <div key={r} className="min-w-0 rounded-2xl bg-surface px-2 py-2.5 text-center ring-1 ring-line/70 md:px-3">
             <div className="truncate text-[0.7188rem] font-semibold text-muted">{SHORT[r]}</div>
             <div className="mt-0.5 text-lg leading-tight font-bold text-accent tabular-nums">{pct(now)}</div>
             <div className="h-4 truncate text-[0.6562rem] font-semibold">
-              <Delta now={now} prev={average(p.start, p.end)} />
+              <Delta now={average(b.start, today)} prev={average(p.start, prevEnd)} />
             </div>
             <div className="mt-1">
               <ProgressBar value={now ?? 0} />
