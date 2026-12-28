@@ -4,6 +4,8 @@ plugins {
 
 // The web app the Android app opens (Trusted Web Activity) and the widget reads.
 def appHost = 'goal-to-do-habit-calendar.vercel.app'
+// Each GitHub build gets a higher number, so a new APK installs over the last one.
+def buildNumber = (System.getenv('VERSION_CODE') ?: '1').toInteger()
 
 android {
     namespace 'com.goaltodohabit.app'
@@ -13,8 +15,8 @@ android {
         applicationId 'com.goaltodohabit.app'
         minSdk 24
         targetSdk 34
-        versionCode (System.getenv('VERSION_CODE') ?: '1') as int
-        versionName '0.1.' + (System.getenv('VERSION_CODE') ?: '1')
+        versionCode buildNumber
+        versionName "0.1.${buildNumber}"
         manifestPlaceholders = [hostName: appHost, launchUrl: "https://${appHost}/"]
         buildConfigField 'String', 'APP_ORIGIN', "\"https://${appHost}\""
     }
