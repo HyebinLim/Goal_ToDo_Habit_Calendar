@@ -30,7 +30,10 @@ export default function TodosPage() {
   const [group, setGroup] = useStoredChoice<"date" | "priority" | "custom">(`todos-sort:${tab?.id ?? "todos"}`, "date", ["date", "priority", "custom"]);
   const drag = useListDrag(({ ids, id, parent }) => void reorderItems(ids, { id, parent }));
   const [goalFilter, setGoalFilter] = useState(tab?.goal ?? "all");
-  const [showDone, setShowDone] = useState(false);
+  // Kept (per tab, and synced with the account) so coming back to the tab keeps it open.
+  const [doneChoice, setDoneChoice] = useStoredChoice<"on" | "off">(`todos-done:${tab?.id ?? "todos"}`, "off", ["on", "off"]);
+  const showDone = doneChoice === "on";
+  const setShowDone = (v: boolean) => setDoneChoice(v ? "on" : "off");
   // Folded sections and parent todos, per tab, kept on this device.
   const folded = useCollapsed(`todos-sections:${tab?.id ?? "todos"}`);
   const parents = useCollapsed("parents");
