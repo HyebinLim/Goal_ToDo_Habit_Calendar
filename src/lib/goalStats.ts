@@ -161,8 +161,12 @@ export const BEHIND = -0.05;
 function goalStart(goal: Goal, items: Item[]): string | null {
   const since = (goal.metrics ?? []).map((m) => m.since).filter((s): s is string => !!s).sort()[0];
   if (since) return since;
-  if (goal.created_at) return goal.created_at.slice(0, 10);
-  return items.filter((i) => !i.no_date).map((i) => i.date).sort()[0] ?? null;
+  // The plan starts when its first linked todo or habit does, but never before the goal was made:
+  // a goal whose work starts next month isn't behind yet.
+  const first = items.filter((i) => !i.no_date).map((i) => i.date).sort()[0] ?? null;
+  const created = goal.created_at ? goal.created_at.slice(0, 10) : null;
+  if (first && created) return first > created ? first : created;
+  return first ?? created;
 }
 
 /** Where the goal stands as a whole, and whether that is ahead of or behind its plan. */
