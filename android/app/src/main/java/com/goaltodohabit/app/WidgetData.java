@@ -36,8 +36,9 @@ final class WidgetData {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    static void saveToken(Context c, String token) {
-        prefs(c).edit().putString("token", token).remove("cache").apply();
+    static void saveToken(Context c, String token, int weekStart) {
+        prefs(c).edit().putString("token", token).putInt("week_start", weekStart)
+                .remove("cache").remove("cache_week").remove("cache_month").apply();
     }
 
     /** Why the last fetch failed (shown in the widget), or null. */
@@ -47,6 +48,47 @@ final class WidgetData {
 
     static String token(Context c) {
         return prefs(c).getString("token", null);
+    }
+
+    /** 0: weeks start on Sunday, 1: Monday (as set in the app when the widget was connected). */
+    static int weekStart(Context c) {
+        return prefs(c).getInt("week_start", 1);
+    }
+
+    /**
+     * GET /api/widget/<token><path> (network; not on the main thread). The body, or the last good
+     * copy under `cacheKey` when it fails; the failure is kept under "error_<cacheKey>".
+     */
+    static String fetch(Context c, String path, String cacheKey) {
+        String token = token(c);
+        if (token == null) return null;
+        HttpURLConnection conn = null;
+        String error = null;
+        try {
+            conn = (HttpURLConnection) new URL(BuildConfig.APP_ORIGIN + "/api/widget/" + token + path).openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setUseCaches(false);
+            int code = conn.getResponseCode();
+            String type = conn.getContentType();
+            if (code != 200) error = "HTTP " + code;
+            else if (type == null || !type.contains("json")) error = "응답 형식";
+            else {
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line);
+                }
+                prefs(c).edit().putString(cacheKey, sb.toString()).remove("error_" + cacheKey).apply();
+                return sb.toString();
+            }
+        } catch (Exception e) {
+            error = e.getClass().getSimpleName();
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+        prefs(c).edit().putString("error_" + cacheKey, error).apply();
+        return prefs(c).getString(cacheKey, null);
     }
 
     /** Fetches today's list (network; not on the main thread). Falls back to the cached copy. */

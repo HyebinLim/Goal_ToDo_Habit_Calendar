@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useData } from "./providers/DataProvider";
+import { useSettings } from "./providers/SettingsProvider";
 import { useToast } from "./providers/ToastProvider";
 import { btn, cx } from "./ui";
 
@@ -27,6 +28,7 @@ export function useWidgetAvailable() {
 /** Settings: hand the widget of the installed Android app its secret address (one tap). */
 export function WidgetCard() {
   const { user } = useData();
+  const { settings } = useSettings();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const sb = getSupabase();
@@ -54,7 +56,7 @@ export function WidgetCard() {
     setBusy(false);
     const origin = window.location.origin;
     window.location.href =
-      `intent://setup?token=${token}&origin=${encodeURIComponent(origin)}` +
+      `intent://setup?token=${token}&weekStart=${settings.weekStart}&origin=${encodeURIComponent(origin)}` +
       `#Intent;scheme=gthcwidget;package=${ANDROID_PACKAGE};end`;
   }
 

@@ -13,8 +13,8 @@ public class WidgetSetupActivity extends Activity {
         Uri uri = getIntent() != null ? getIntent().getData() : null;
         String token = uri != null ? uri.getQueryParameter("token") : null;
         if (token != null && token.matches("[a-fA-F0-9]{32,128}")) {
-            WidgetData.saveToken(this, token);
-            TodayWidgetProvider.refreshAll(this);
+            WidgetData.saveToken(this, token, "0".equals(uri.getQueryParameter("weekStart")) ? 0 : 1);
+            Widgets.refreshAll(this);
             Toast.makeText(this, R.string.widget_connected, Toast.LENGTH_SHORT).show();
         }
         finish();

@@ -1,0 +1,41 @@
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { NO_STORE, loadWidgetFeed } from "@/lib/widgetFeed";
+import { buildIndex, occurrencesOn } from "@/lib/recurrence";
+import { nowInZone } from "@/lib/reminders";
+import { addDays, startOfWeek } from "@/lib/date";
+import { holidayName } from "@/lib/holidays";
+
+/**
+ * The month calendar widget: /api/widget/<token>/month?month=YYYY-MM&weekStart=0|1
+ * Six weeks of days, each with how many todos and habits it has and how many are handled.
+ */
+export async function GET(request: Request, ctx: RouteContext<"/api/widget/[token]/month">) {
+  if (!isSupabaseConfigured) return Response.json({ error: "not configured" }, { status: 503 });
+  const { token } = await ctx.params;
+  const loaded = await loadWidgetFeed(token);
+  if (loaded instanceof Response) return loaded;
+  const { feed, app } = loaded;
+
+  const params = new URL(request.url).searchParams;
+  const { date: today } = nowInZone(feed.timezone || "Asia/Seoul");
+  const month = /^\d{4}-\d{2}$/.test(params.get("month") ?? "") ? params.get("month")! : today.slice(0, 7);
+  const weekStart = params.get("weekStart") === "0" ? 0 : 1;
+  const index = buildIndex(app, weekStart);
+
+  const first = startOfWeek(`${month}-01`, weekStart);
+  const days = Array.from({ length: 42 }, (_, n) => {
+    const date = addDays(first, n);
+    const occ = occurrencesOn(app, index, date).filter((o) => !o.item.parent_id);
+    return {
+      date,
+      day: Number(date.slice(8)),
+      inMonth: date.startsWith(month),
+      today: date === today,
+      holiday: holidayName(date) ?? "",
+      total: occ.length,
+      handled: occ.filter((o) => o.done || o.failed).length,
+    };
+  });
+  const [y, m] = month.split("-").map(Number);
+  return Response.json({ month, label: `${y}년 ${m}월`, today, weekStart, days }, NO_STORE);
+}

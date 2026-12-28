@@ -106,7 +106,11 @@ export default function CalendarPage() {
   const { settings, update } = useSettings();
   const { occurrencesOn, data } = useData();
   const today = todayKey();
-  const [cursor, setCursor] = useState(today);
+  // ?date=YYYY-MM-DD (from the calendar widgets): open on that day.
+  const [cursor, setCursor] = useState(() => {
+    const d = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("date");
+    return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : today;
+  });
   const view = settings.calendarView;
   const filter: CalendarFilter = "all";
   const sections = useSections();

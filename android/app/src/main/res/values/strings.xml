@@ -7,5 +7,10 @@
     <string name="widget_empty">오늘 할 일이 없어요</string>
     <string name="widget_failed">불러오지 못했어요 · ↻를 눌러 다시 시도</string>
     <string name="widget_connected">위젯을 연결했어요</string>
+    <string name="widget_week_name">이번 주</string>
+    <string name="widget_week_desc">오늘부터 7일 동안의 할 일과 습관</string>
+    <string name="widget_week_empty">이번 주 일정이 없어요</string>
+    <string name="widget_month_name">월간 달력</string>
+    <string name="widget_month_desc">한 달 달력과 날짜별 일정 수</string>
     <string name="asset_statements">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://goal-to-do-habit-calendar.vercel.app\"}}]</string>
 </resources>
