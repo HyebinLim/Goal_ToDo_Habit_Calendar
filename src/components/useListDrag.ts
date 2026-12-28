@@ -19,7 +19,16 @@ export interface ListDrop {
  * Rows carry data-drag-id and data-drag-group; `onDrop` gets the group's ids in the new order.
  */
 export function useListDrag(onDrop: (drop: ListDrop) => void) {
-  const [drag, setDrag] = useState<{ id: string; dy: number; dx: number; before: string | null; after: string | null; nest: boolean } | null>(null);
+  const [drag, setDrag] = useState<{
+    id: string;
+    dy: number;
+    dx: number;
+    before: string | null;
+    after: string | null;
+    nest: boolean;
+    /** The row it's held over, to become its 세부 할 일. */
+    host: string | null;
+  } | null>(null);
   const justDragged = useRef(false);
 
   function start(e: React.PointerEvent<HTMLElement>, id: string, group: string) {
@@ -32,7 +41,7 @@ export function useListDrag(onDrop: (drop: ListDrop) => void) {
     let lastY = y0;
     let lastX = x0;
     let all: string[] = [];
-    let others: { id: string; top: number; bottom: number; parent: string | null }[] = [];
+    let others: { id: string; top: number; bottom: number; parent: string | null; host: boolean }[] = [];
     let insertAt = -1;
     let target: { parent: string | null } = { parent: null };
     const me = e.currentTarget.dataset;
@@ -49,7 +58,13 @@ export function useListDrag(onDrop: (drop: ListDrop) => void) {
         .filter((n) => n.dataset.dragId !== id && n.dataset.dragParent !== id)
         .map((n) => {
           const r = n.getBoundingClientRect();
-          return { id: n.dataset.dragId!, top: r.top + window.scrollY, bottom: r.bottom + window.scrollY, parent: n.dataset.dragParent || null };
+          return {
+            id: n.dataset.dragId!,
+            top: r.top + window.scrollY,
+            bottom: r.bottom + window.scrollY,
+            parent: n.dataset.dragParent || null,
+            host: n.dataset.dragHost === "1",
+          };
         });
       place();
     }, LONG_PRESS_MS);
@@ -60,6 +75,23 @@ export function useListDrag(onDrop: (drop: ListDrop) => void) {
 
     const place = () => {
       const py = lastY + window.scrollY;
+      // Held over the middle of a todo (or of one of its 세부 할 일): it goes in as a 세부 할 일,
+      // after that todo's last one.
+      const over = nestable
+        ? others.findIndex((o) => {
+            const h = o.bottom - o.top;
+            return py > o.top + h * 0.25 && py < o.bottom - h * 0.25 && (o.parent ? true : o.host);
+          })
+        : -1;
+      if (over >= 0) {
+        const hostId = others[over].parent ?? others[over].id;
+        let j = over + 1;
+        while (others[j]?.parent === hostId) j++;
+        insertAt = j;
+        target = { parent: hostId };
+        setDrag({ id, dy: lastY - y0 + (window.scrollY - sy0), dx: 0, before: null, after: null, nest: true, host: hostId });
+        return;
+      }
       insertAt = others.findIndex((o) => py < (o.top + o.bottom) / 2);
       if (insertAt === -1) insertAt = others.length;
       // Between two 세부 할 일 of a todo: one of them. Otherwise a todo of its own, unless dragged
@@ -76,6 +108,7 @@ export function useListDrag(onDrop: (drop: ListDrop) => void) {
         before: below?.id ?? null,
         after: insertAt === others.length ? (above?.id ?? null) : null,
         nest: Boolean(target.parent),
+        host: null,
       });
     };
     let raf = 0;
@@ -131,11 +164,13 @@ export function useListDrag(onDrop: (drop: ListDrop) => void) {
   const line = "var(--accent)";
   /** Props for a draggable row wrapper. */
   /** `parent`: its todo when the row is a 세부 할 일; `nest`: it may become one (or move between todos). */
-  const props = (id: string, group: string, opts: { parent?: string | null; nest?: boolean } = {}) => ({
+  /** `host`: other todos may be dropped onto it as its 세부 할 일. */
+  const props = (id: string, group: string, opts: { parent?: string | null; nest?: boolean; host?: boolean } = {}) => ({
     "data-drag-id": id,
     "data-drag-group": group,
     "data-drag-parent": opts.parent ?? "",
     "data-drag-nest": opts.nest ? "1" : "0",
+    "data-drag-host": opts.host ? "1" : "0",
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => start(e, id, group),
     onClickCapture: (e: React.MouseEvent) => {
       if (!justDragged.current) return;
@@ -150,6 +185,8 @@ export function useListDrag(onDrop: (drop: ListDrop) => void) {
       // The landing line; indented when the row lands as a 세부 할 일.
       ...(drag && drag.id !== id && drag.before === id ? { boxShadow: `${drag.nest ? 24 : 0}px -5px 0 -3px ${line}` } : {}),
       ...(drag && drag.id !== id && drag.after === id ? { boxShadow: `${drag.nest ? 24 : 0}px 5px 0 -3px ${line}` } : {}),
+      // The todo it will go under.
+      ...(drag && drag.host === id ? { boxShadow: `0 0 0 2px ${line}` } : {}),
       borderRadius: 16,
     } as React.CSSProperties,
   });

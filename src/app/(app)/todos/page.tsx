@@ -87,7 +87,9 @@ export default function TodosPage() {
       const end = spanEnd(e.item);
       return end && e.date < today ? (end < today ? end : today) : e.date;
     };
-    if (group === "date" || group === "custom") {
+    // 사용자 정의: one list in the order set by hand, across dates (each row still shows its date).
+    if (group === "custom") return active.length ? [{ key: "all", title: "할 일", color: undefined as string | undefined, list: active }] : [];
+    if (group === "date") {
       const week = addDays(today, 7);
       const s = [
         { key: "overdue", title: "밀린 할 일", color: "#ef4444", list: where((e) => !e.item.no_date && day(e) < today && e.item.recurrence === "none") },
@@ -172,7 +174,11 @@ export default function TodosPage() {
                   return group === "custom" ? (
                     <div
                       key={`${e.item.id}|${e.origin}`}
-                      {...drag.props(e.item.id, s.key, { parent: nested ? e.item.parent_id : null, nest: !hasKids })}
+                      {...drag.props(e.item.id, s.key, {
+                        parent: nested ? e.item.parent_id : null,
+                        nest: !hasKids,
+                        host: !nested && e.item.recurrence === "none",
+                      })}
                     >
                       {row}
                     </div>
