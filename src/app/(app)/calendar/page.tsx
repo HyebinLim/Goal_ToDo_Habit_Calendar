@@ -436,6 +436,9 @@ function TimeGrid({
   const [now, setNow] = useState(nowMinutes());
   const [selection, setSelection] = useState<{ day: string; a: number; b: number } | null>(null);
   const [drag, setDrag] = useState<{ key: string; day: string; start: number; end: number } | null>(null);
+  // The block last pointed at or touched comes to the front, so a block partly under another
+  // (overlapping times) can show its bottom bar and be resized or moved.
+  const [front, setFront] = useState<string | null>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNow(nowMinutes()), 60000);
@@ -974,14 +977,18 @@ function TimeGrid({
                       height: height - 1,
                       left: `calc(${p.left * 100}% + 2px)`,
                       width: `calc(${p.width * 100}% - 4px)`,
-                      zIndex: active ? 200 : 20 + p.z,
+                      zIndex: active ? 200 : front === key ? 150 : 20 + p.z,
                       // A thin edge in the page color keeps stacked blocks apart.
                       boxShadow: p.left > 0 || p.z > 0 ? "0 0 0 1px var(--surface)" : undefined,
                       background: faded ? `color-mix(in srgb, ${color} 14%, var(--surface))` : color,
                       cursor: "pointer",
                       WebkitTouchCallout: "none",
                     }}
-                    onPointerDown={(e) => startBlockDrag(e, p, day)}
+                    onPointerEnter={(e) => e.pointerType === "mouse" && setFront(key)}
+                    onPointerDown={(e) => {
+                      setFront(key);
+                      startBlockDrag(e, p, day);
+                    }}
                     onClick={(e) => e.stopPropagation()}
                     onContextMenu={(e) => e.preventDefault()}
                   >
