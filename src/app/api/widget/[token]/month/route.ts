@@ -34,6 +34,15 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
       holiday: holidayName(date) ?? "",
       total: occ.length,
       handled: occ.filter((o) => o.done || o.failed).length,
+      // Titles for the cell, open ones first, each by time.
+      items: occ
+        .map((o) => ({
+          title: o.item.title,
+          done: o.done || o.failed,
+          sort: o.item.start_time ?? o.item.reminder_times[0] ?? "99:99",
+        }))
+        .sort((a, b) => Number(a.done) - Number(b.done) || a.sort.localeCompare(b.sort))
+        .map(({ title, done }) => ({ title, done })),
     };
   });
   const [y, m] = month.split("-").map(Number);

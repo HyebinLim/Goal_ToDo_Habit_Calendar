@@ -26,6 +26,12 @@ public class MonthWidgetProvider extends AppWidgetProvider {
     }
 
     @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, android.os.Bundle options) {
+        manager.updateAppWidget(id, build(context, id));
+        manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.grid);
+    }
+
+    @Override
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         if (ACTION_REFRESH.equals(intent.getAction())) refreshAll(context);

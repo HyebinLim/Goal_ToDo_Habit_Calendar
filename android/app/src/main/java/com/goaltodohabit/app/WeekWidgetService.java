@@ -2,9 +2,6 @@ package com.goaltodohabit.app;
 
 import android.content.Context;
 import android.content.Intent;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.StrikethroughSpan;
 import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
 
@@ -101,15 +98,7 @@ public class WeekWidgetService extends RemoteViewsService {
             v.setTextViewText(R.id.dot, r.done ? "●" : r.failed ? "✕" : "○");
             v.setTextColor(R.id.dot, r.color);
             v.setTextViewText(R.id.time, r.time);
-            if (handled) {
-                SpannableString title = new SpannableString(r.title);
-                title.setSpan(new StrikethroughSpan(), 0, title.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                v.setTextViewText(R.id.title, title);
-                v.setTextColor(R.id.title, context.getColor(R.color.widget_muted));
-            } else {
-                v.setTextViewText(R.id.title, r.title);
-                v.setTextColor(R.id.title, context.getColor(R.color.widget_fg));
-            }
+            Widgets.bindTitle(context, v, r.title, handled);
             v.setTextViewText(R.id.progress, "");
             v.setOnClickFillInIntent(R.id.item, Widgets.openDay(r.date));
             return v;

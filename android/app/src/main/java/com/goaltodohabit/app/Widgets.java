@@ -36,6 +36,13 @@ final class Widgets {
         return PendingIntent.getActivity(c, request, open, PendingIntent.FLAG_UPDATE_CURRENT | immutable());
     }
 
+    /** A list row's title: handled ones muted, with a thick line through them. */
+    static void bindTitle(Context c, android.widget.RemoteViews v, String title, boolean handled) {
+        v.setTextViewText(R.id.title, title);
+        v.setTextColor(R.id.title, c.getColor(handled ? R.color.widget_muted : R.color.widget_fg));
+        v.setViewVisibility(R.id.strike, handled ? android.view.View.VISIBLE : android.view.View.GONE);
+    }
+
     /** The fill-in for a day: the app's calendar on that day. */
     static Intent openDay(String date) {
         return new Intent().setData(Uri.parse(BuildConfig.APP_ORIGIN + "/calendar?date=" + date));
