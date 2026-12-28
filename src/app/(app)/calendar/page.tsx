@@ -1038,7 +1038,7 @@ function TimeGrid({
 
               {/* Now line */}
               {day === nowCol && nowTm >= top0 && (
-                <div className="pointer-events-none absolute inset-x-0 z-20" style={{ top: px(nowTm) }}>
+                <div className="pointer-events-none absolute inset-x-0" style={{ top: px(nowTm), zIndex: 160 }}>
                   <div className="relative h-0.5 bg-red-500">
                     <span className="absolute -top-[4px] -left-[5px] h-2.5 w-2.5 rounded-full bg-red-500" />
                   </div>
