@@ -249,9 +249,14 @@ export interface DataIndex {
 }
 
 /** A day recorded (완료 / 실패) on its original date stays there, even if it had been moved away. */
-export function activeOverrides(data: Pick<AppData, "completions" | "overrides">): Override[] {
+export function activeOverrides(data: Pick<AppData, "completions" | "overrides"> & Partial<Pick<AppData, "items">>): Override[] {
   const recorded = new Set(data.completions.map((c) => `${c.item_id}|${c.date}`));
-  return data.overrides.filter((o) => o.to_date === o.from_date || !recorded.has(`${o.item_id}|${o.from_date}`));
+  // Only a repeating item's occurrences move: rows left over from when a todo used to repeat
+  // would otherwise pin its old time or day and undo every later change to it.
+  const once = new Set((data.items ?? []).filter((i) => i.recurrence === "none").map((i) => i.id));
+  return data.overrides.filter(
+    (o) => !once.has(o.item_id) && (o.to_date === o.from_date || !recorded.has(`${o.item_id}|${o.from_date}`)),
+  );
 }
 
 export function buildIndex(data: AppData, weekStart: 0 | 1 = 0): DataIndex {

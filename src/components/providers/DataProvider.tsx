@@ -314,12 +314,19 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       }
       const all = [item, ...kids];
       const ids = new Set(all.map((i) => i.id));
+      // A todo that no longer repeats drops the moved-occurrence rows it had while it did.
+      const stale =
+        item.recurrence === "none" ? dataRef.current.overrides.filter((o) => o.item_id === item.id) : [];
       return run(
         (d) => ({
           ...d,
           items: [...d.items.filter((i) => !ids.has(i.id)), ...all],
+          overrides: stale.length ? d.overrides.filter((o) => o.item_id !== item.id) : d.overrides,
         }),
-        (r) => (kids.length ? r.upsertItems(all) : r.upsertItem(item)),
+        async (r) => {
+          await (kids.length ? r.upsertItems(all) : r.upsertItem(item));
+          for (const o of stale) await r.deleteOverride(item.id, o.from_date);
+        },
       );
     },
     [run],
