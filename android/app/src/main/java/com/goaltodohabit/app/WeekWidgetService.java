@@ -15,7 +15,7 @@ import java.util.List;
 public class WeekWidgetService extends RemoteViewsService {
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
-        return new Factory(getApplicationContext());
+        return new Factory(getApplicationContext(), intent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0));
     }
 
     static final class Row {
@@ -27,10 +27,12 @@ public class WeekWidgetService extends RemoteViewsService {
 
     static final class Factory implements RemoteViewsFactory {
         private final Context context;
+        private final int widgetId;
         private List<Row> rows = new ArrayList<>();
 
-        Factory(Context context) {
+        Factory(Context context, int widgetId) {
             this.context = context;
+            this.widgetId = widgetId;
         }
 
         @Override public void onCreate() {}
@@ -91,6 +93,7 @@ public class WeekWidgetService extends RemoteViewsService {
                 v.setTextViewText(R.id.day_label, r.label);
                 v.setTextColor(R.id.day_label, r.red ? 0xffef4444 : context.getColor(R.color.widget_accent));
                 v.setOnClickFillInIntent(R.id.day_label, Widgets.openDay(r.date));
+                Widgets.size(v, R.id.day_label, 14, Widgets.scale(context, widgetId));
                 return v;
             }
             RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_item);
@@ -99,6 +102,7 @@ public class WeekWidgetService extends RemoteViewsService {
             v.setTextColor(R.id.dot, r.color);
             v.setTextViewText(R.id.time, r.time);
             Widgets.bindTitle(context, v, r.title, handled);
+            Widgets.sizeRow(v, Widgets.scale(context, widgetId));
             v.setTextViewText(R.id.progress, "");
             v.setOnClickFillInIntent(R.id.item, Widgets.openDay(r.date));
             return v;

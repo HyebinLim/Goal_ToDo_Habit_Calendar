@@ -1,5 +1,5 @@
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { NO_STORE, loadWidgetFeed } from "@/lib/widgetFeed";
+import { NO_STORE, loadWidgetFeed, widgetColor } from "@/lib/widgetFeed";
 import { buildIndex, occurrencesOn } from "@/lib/recurrence";
 import { nowInZone } from "@/lib/reminders";
 import { addDays, startOfWeek } from "@/lib/date";
@@ -21,6 +21,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
   const month = /^\d{4}-\d{2}$/.test(params.get("month") ?? "") ? params.get("month")! : today.slice(0, 7);
   const weekStart = params.get("weekStart") === "0" ? 0 : 1;
   const index = buildIndex(app, weekStart);
+  const colorOf = widgetColor(feed);
 
   const first = startOfWeek(`${month}-01`, weekStart);
   const days = Array.from({ length: 42 }, (_, n) => {
@@ -39,10 +40,11 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
         .map((o) => ({
           title: o.item.title,
           done: o.done || o.failed,
+          color: colorOf(o),
           sort: o.item.start_time ?? o.item.reminder_times[0] ?? "99:99",
         }))
         .sort((a, b) => Number(a.done) - Number(b.done) || a.sort.localeCompare(b.sort))
-        .map(({ title, done }) => ({ title, done })),
+        .map(({ title, done, color }) => ({ title, done, color })),
     };
   });
   const [y, m] = month.split("-").map(Number);

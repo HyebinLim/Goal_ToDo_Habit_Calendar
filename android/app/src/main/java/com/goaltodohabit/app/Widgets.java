@@ -40,7 +40,39 @@ final class Widgets {
     static void bindTitle(Context c, android.widget.RemoteViews v, String title, boolean handled) {
         v.setTextViewText(R.id.title, title);
         v.setTextColor(R.id.title, c.getColor(handled ? R.color.widget_muted : R.color.widget_fg));
-        v.setViewVisibility(R.id.strike, handled ? android.view.View.VISIBLE : android.view.View.GONE);
+        v.setInt(R.id.title, "setBackgroundResource", handled ? R.drawable.widget_strike : 0);
+    }
+
+    /** Text size steps the 가 button cycles through, per widget. */
+    static final float[] SCALES = {0.85f, 1f, 1.15f, 1.3f, 1.5f};
+    static final String ACTION_FONT = "com.goaltodohabit.app.WIDGET_FONT";
+
+    static float scale(Context c, int widgetId) {
+        int k = WidgetData.prefs(c).getInt("font_" + widgetId, 1);
+        return SCALES[Math.max(0, Math.min(SCALES.length - 1, k))];
+    }
+
+    /** The next text size for this widget (back to the smallest after the largest). */
+    static void nextScale(Context c, int widgetId) {
+        int k = WidgetData.prefs(c).getInt("font_" + widgetId, 1);
+        WidgetData.prefs(c).edit().putInt("font_" + widgetId, (k + 1) % SCALES.length).apply();
+    }
+
+    static PendingIntent fontButton(Context c, Class<?> provider, int widgetId) {
+        Intent i = new Intent(c, provider).setAction(ACTION_FONT).putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+        return PendingIntent.getBroadcast(c, 1000 + widgetId, i, PendingIntent.FLAG_UPDATE_CURRENT | immutable());
+    }
+
+    static void size(android.widget.RemoteViews v, int id, float sp, float scale) {
+        v.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_SP, sp * scale);
+    }
+
+    /** A list row's text sizes. */
+    static void sizeRow(android.widget.RemoteViews v, float scale) {
+        size(v, R.id.dot, 17, scale);
+        size(v, R.id.time, 14, scale);
+        size(v, R.id.progress, 14, scale);
+        size(v, R.id.title, 16, scale);
     }
 
     /** The fill-in for a day: the app's calendar on that day. */

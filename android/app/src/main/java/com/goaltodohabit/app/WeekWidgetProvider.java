@@ -23,6 +23,14 @@ public class WeekWidgetProvider extends AppWidgetProvider {
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         if (ACTION_REFRESH.equals(intent.getAction())) refreshAll(context);
+        if (Widgets.ACTION_FONT.equals(intent.getAction())) {
+            int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
+            if (id < 0) return;
+            Widgets.nextScale(context, id);
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            manager.updateAppWidget(id, build(context, id));
+            manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.list);
+        }
     }
 
     static void refreshAll(Context context) {
@@ -67,6 +75,10 @@ public class WeekWidgetProvider extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.btn_refresh,
                 PendingIntent.getBroadcast(context, 11, refresh, PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable()));
         v.setOnClickPendingIntent(R.id.header_title, Widgets.openApp(context, 12));
+        v.setOnClickPendingIntent(R.id.btn_font, Widgets.fontButton(context, WeekWidgetProvider.class, widgetId));
+        float scale = Widgets.scale(context, widgetId);
+        Widgets.size(v, R.id.header_title, 15, scale);
+        Widgets.size(v, R.id.empty, 13, scale);
         v.setOnClickPendingIntent(R.id.empty, Widgets.openApp(context, 12));
         v.setPendingIntentTemplate(R.id.list, Widgets.openTemplate(context, 13));
         return v;

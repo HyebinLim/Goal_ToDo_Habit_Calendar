@@ -32,26 +32,12 @@
         android:textColor="@color/widget_muted"
         android:textSize="14sp" />
 
-    <!-- The strike line spans the title's own width, like the app's. -->
-    <FrameLayout
+    <TextView
+        android:id="@+id/title"
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content">
-
-        <TextView
-            android:id="@+id/title"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/widget_fg"
-            android:textSize="16sp" />
-
-        <ImageView
-            android:id="@+id/strike"
-            android:layout_width="match_parent"
-            android:layout_height="2dp"
-            android:layout_gravity="center_vertical"
-            android:background="@color/widget_muted"
-            android:visibility="gone" />
-    </FrameLayout>
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/widget_fg"
+        android:textSize="16sp" />
 </LinearLayout>

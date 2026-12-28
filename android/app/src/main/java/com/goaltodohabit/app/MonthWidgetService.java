@@ -23,6 +23,7 @@ public class MonthWidgetService extends RemoteViewsService {
     static final class Cell {
         final List<String> titles = new ArrayList<>();
         final List<Boolean> dones = new ArrayList<>();
+        final List<Integer> colors = new ArrayList<>();
         String date;
         int day, total, handled;
         boolean inMonth, today, holiday;
@@ -88,6 +89,13 @@ public class MonthWidgetService extends RemoteViewsService {
                             JSONObject it = items.getJSONObject(k);
                             c.titles.add(it.optString("title"));
                             c.dones.add(it.optBoolean("done"));
+                            int color;
+                            try {
+                                color = android.graphics.Color.parseColor(it.optString("color", "#6366f1"));
+                            } catch (IllegalArgumentException e) {
+                                color = 0xff6366f1;
+                            }
+                            c.colors.add(color);
                         }
                         out.add(c);
                     }
@@ -118,8 +126,11 @@ public class MonthWidgetService extends RemoteViewsService {
             v.setTextColor(R.id.day, c.inMonth ? color : (color & 0x00ffffff) | 0x55000000);
             v.setInt(R.id.day, "setBackgroundResource", c.today ? R.drawable.widget_today_bg : 0);
             if (c.today) v.setTextColor(R.id.day, 0xffffffff);
-            // As many titles as fit the cell (about 11dp a line), then how many more.
-            int fit = Math.max(1, (cellHeight - 24) / 11);
+            // As many titles as fit the cell, then how many more. Each open title sits on a
+            // light wash of its goal's colour, like the app's calendar; done ones are struck and grey.
+            float scale = Widgets.scale(context, widgetId);
+            float lineDp = 9 * scale * 1.3f;
+            int fit = Math.max(1, (int) ((cellHeight - 24) / lineDp));
             android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
             int n = c.titles.size();
             int shown = n > fit ? fit - 1 : n;
@@ -127,19 +138,26 @@ public class MonthWidgetService extends RemoteViewsService {
                 if (sb.length() > 0) sb.append("\n");
                 int start = sb.length();
                 sb.append(c.titles.get(k));
+                int end = sb.length();
+                int color = c.colors.get(k);
                 if (c.dones.get(k)) {
-                    sb.setSpan(new android.text.style.StrikethroughSpan(), start, sb.length(), 0);
-                    sb.setSpan(new android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_muted)), start, sb.length(), 0);
+                    sb.setSpan(new android.text.style.StrikethroughSpan(), start, end, 0);
+                    sb.setSpan(new android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_muted)), start, end, 0);
+                } else {
+                    sb.setSpan(new android.text.style.BackgroundColorSpan((color & 0x00ffffff) | 0x40000000), start, end, 0);
+                    sb.setSpan(new android.text.style.ForegroundColorSpan(color), start, end, 0);
                 }
             }
             if (n > shown) {
                 if (sb.length() > 0) sb.append("\n");
                 int start = sb.length();
                 sb.append("+").append(String.valueOf(n - shown));
-                sb.setSpan(new android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_accent)), start, sb.length(), 0);
+                sb.setSpan(new android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_muted)), start, sb.length(), 0);
             }
             v.setTextViewText(R.id.titles, sb);
             v.setInt(R.id.titles, "setMaxLines", fit);
+            Widgets.size(v, R.id.titles, 9, scale);
+            Widgets.size(v, R.id.day, 12, scale);
             if (!c.inMonth) v.setTextColor(R.id.titles, context.getColor(R.color.widget_muted));
             v.setOnClickFillInIntent(R.id.cell, Widgets.openDay(c.date));
             return v;

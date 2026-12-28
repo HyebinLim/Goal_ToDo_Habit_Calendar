@@ -24,6 +24,14 @@ public class TodayWidgetProvider extends AppWidgetProvider {
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         if (ACTION_REFRESH.equals(intent.getAction())) refreshAll(context);
+        if (Widgets.ACTION_FONT.equals(intent.getAction())) {
+            int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
+            if (id < 0) return;
+            Widgets.nextScale(context, id);
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            manager.updateAppWidget(id, build(context, id));
+            manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.list);
+        }
     }
 
     /** Redraws every widget and has the list fetched again. */
@@ -74,6 +82,11 @@ public class TodayWidgetProvider extends AppWidgetProvider {
         Intent refresh = new Intent(context, TodayWidgetProvider.class).setAction(ACTION_REFRESH);
         v.setOnClickPendingIntent(R.id.btn_refresh,
                 PendingIntent.getBroadcast(context, 1, refresh, PendingIntent.FLAG_UPDATE_CURRENT | immutable));
+        v.setOnClickPendingIntent(R.id.btn_font, Widgets.fontButton(context, TodayWidgetProvider.class, widgetId));
+        float scale = Widgets.scale(context, widgetId);
+        Widgets.size(v, R.id.header_title, 15, scale);
+        Widgets.size(v, R.id.header_count, 13, scale);
+        Widgets.size(v, R.id.empty, 13, scale);
 
         // The header and empty text open the app; a row opens it too (filled in per row).
         Intent open = new Intent(context, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

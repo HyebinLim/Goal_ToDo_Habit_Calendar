@@ -23,6 +23,16 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/btn_font"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:gravity="center"
+            android:text="가"
+            android:textColor="@color/widget_muted"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/btn_refresh"
             android:layout_width="32dp"
             android:layout_height="32dp"

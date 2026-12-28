@@ -12,15 +12,17 @@ import java.util.List;
 public class TodayWidgetService extends RemoteViewsService {
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
-        return new Factory(getApplicationContext());
+        return new Factory(getApplicationContext(), intent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0));
     }
 
     static final class Factory implements RemoteViewsFactory {
         private final Context context;
+        private final int widgetId;
         private List<WidgetData.Row> rows = new ArrayList<>();
 
-        Factory(Context context) {
+        Factory(Context context, int widgetId) {
             this.context = context;
+            this.widgetId = widgetId;
         }
 
         @Override public void onCreate() {}
@@ -47,6 +49,7 @@ public class TodayWidgetService extends RemoteViewsService {
             v.setTextColor(R.id.dot, r.color);
             v.setTextViewText(R.id.time, r.time);
             Widgets.bindTitle(context, v, r.title, handled);
+            Widgets.sizeRow(v, Widgets.scale(context, widgetId));
             v.setTextViewText(R.id.progress, r.progress);
             v.setOnClickFillInIntent(R.id.item, new Intent());
             return v;
