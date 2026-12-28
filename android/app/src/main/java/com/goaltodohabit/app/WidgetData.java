@@ -19,7 +19,7 @@ final class WidgetData {
     private static final String PREFS = "widget";
 
     static final class Row {
-        String id, title, time, progress;
+        String id, title, time, progress, section;
         boolean done, failed, habit;
         int color;
     }
@@ -151,6 +151,7 @@ final class WidgetData {
                     r.title = it.optString("title");
                     r.time = it.optString("time");
                     r.progress = it.optString("progress");
+                    r.section = it.optString("section", "allday");
                     r.done = it.optBoolean("done");
                     r.failed = it.optBoolean("failed");
                     r.habit = "habit".equals(it.optString("kind"));

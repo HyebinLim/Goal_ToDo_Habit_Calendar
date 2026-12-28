@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/cell"
     android:layout_width="match_parent"
-    android:layout_height="150dp"
+    android:layout_height="140dp"
     android:orientation="vertical"
     android:paddingStart="1dp"
     android:paddingEnd="1dp"
@@ -21,8 +21,8 @@
         android:id="@+id/titles"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
         android:includeFontPadding="false"
+        android:singleLine="false"
         android:textColor="@color/widget_fg"
         android:textSize="9sp" />
 </LinearLayout>

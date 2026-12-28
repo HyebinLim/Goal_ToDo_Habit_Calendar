@@ -42,12 +42,61 @@ public class MonthWidgetService extends RemoteViewsService {
             this.widgetId = widgetId;
         }
 
-        /** Cell layouts by height (dp); the tallest that fits is used. */
-        private static final int[] HEIGHTS = {40, 52, 64, 80, 100, 124, 150};
+        /** Cell layouts by height (dp), every 4dp; the tallest that fits is used. */
+        private static final int[] HEIGHTS = {36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84, 88, 92, 96, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 148, 152, 156, 160, 164, 168, 172, 176, 180, 184, 188, 192, 196, 200, 204, 208, 212, 216, 220, 224, 228, 232, 236, 240};
         private static final int[] LAYOUTS = {
-            R.layout.widget_month_cell_40, R.layout.widget_month_cell_52, R.layout.widget_month_cell_64,
-            R.layout.widget_month_cell_80, R.layout.widget_month_cell_100, R.layout.widget_month_cell_124,
-            R.layout.widget_month_cell_150,
+            R.layout.widget_month_cell_36,
+            R.layout.widget_month_cell_40,
+            R.layout.widget_month_cell_44,
+            R.layout.widget_month_cell_48,
+            R.layout.widget_month_cell_52,
+            R.layout.widget_month_cell_56,
+            R.layout.widget_month_cell_60,
+            R.layout.widget_month_cell_64,
+            R.layout.widget_month_cell_68,
+            R.layout.widget_month_cell_72,
+            R.layout.widget_month_cell_76,
+            R.layout.widget_month_cell_80,
+            R.layout.widget_month_cell_84,
+            R.layout.widget_month_cell_88,
+            R.layout.widget_month_cell_92,
+            R.layout.widget_month_cell_96,
+            R.layout.widget_month_cell_100,
+            R.layout.widget_month_cell_104,
+            R.layout.widget_month_cell_108,
+            R.layout.widget_month_cell_112,
+            R.layout.widget_month_cell_116,
+            R.layout.widget_month_cell_120,
+            R.layout.widget_month_cell_124,
+            R.layout.widget_month_cell_128,
+            R.layout.widget_month_cell_132,
+            R.layout.widget_month_cell_136,
+            R.layout.widget_month_cell_140,
+            R.layout.widget_month_cell_144,
+            R.layout.widget_month_cell_148,
+            R.layout.widget_month_cell_152,
+            R.layout.widget_month_cell_156,
+            R.layout.widget_month_cell_160,
+            R.layout.widget_month_cell_164,
+            R.layout.widget_month_cell_168,
+            R.layout.widget_month_cell_172,
+            R.layout.widget_month_cell_176,
+            R.layout.widget_month_cell_180,
+            R.layout.widget_month_cell_184,
+            R.layout.widget_month_cell_188,
+            R.layout.widget_month_cell_192,
+            R.layout.widget_month_cell_196,
+            R.layout.widget_month_cell_200,
+            R.layout.widget_month_cell_204,
+            R.layout.widget_month_cell_208,
+            R.layout.widget_month_cell_212,
+            R.layout.widget_month_cell_216,
+            R.layout.widget_month_cell_220,
+            R.layout.widget_month_cell_224,
+            R.layout.widget_month_cell_228,
+            R.layout.widget_month_cell_232,
+            R.layout.widget_month_cell_236,
+            R.layout.widget_month_cell_240,
         };
 
         private int layout() {
@@ -56,12 +105,21 @@ public class MonthWidgetService extends RemoteViewsService {
             return LAYOUTS[pick];
         }
 
+        /** A cell's width in px: the widget's width (portrait) over 7 columns. */
+        private int cellWidthPx() {
+            android.os.Bundle o = android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId);
+            int w = o == null ? 0 : o.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+            if (w <= 0) w = 300;
+            float d = context.getResources().getDisplayMetrics().density;
+            return (int) (((w - 20) / 7f - 3) * d);
+        }
+
         /** Six rows share the widget's height under the month and weekday lines. */
         private int cellHeightDp() {
             android.os.Bundle o = android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId);
             int h = o == null ? 0 : o.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
             if (h <= 0) return 40;
-            return Math.max(34, (h - 70) / 6);
+            return Math.max(36, (h - 66) / 6);
         }
 
         @Override public void onCreate() {}
@@ -129,15 +187,20 @@ public class MonthWidgetService extends RemoteViewsService {
             // As many titles as fit the cell, then how many more. Each open title sits on a
             // light wash of its goal's colour, like the app's calendar; done ones are struck and grey.
             float scale = Widgets.scale(context, widgetId);
-            float lineDp = 9 * scale * 1.3f;
-            int fit = Math.max(1, (int) ((cellHeight - 24) / lineDp));
+            // One line per title, cut to the cell's width, as many lines as the cell's height holds.
+            android.text.TextPaint paint = new android.text.TextPaint();
+            paint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 9 * scale,
+                    context.getResources().getDisplayMetrics()));
+            float d = context.getResources().getDisplayMetrics().density;
+            int fit = Math.max(1, (int) (((cellHeight - 24) * d) / paint.getFontSpacing()));
+            int width = cellWidthPx();
             android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
             int n = c.titles.size();
             int shown = n > fit ? fit - 1 : n;
             for (int k = 0; k < shown; k++) {
                 if (sb.length() > 0) sb.append("\n");
                 int start = sb.length();
-                sb.append(c.titles.get(k));
+                sb.append(android.text.TextUtils.ellipsize(c.titles.get(k), paint, width, android.text.TextUtils.TruncateAt.END));
                 int end = sb.length();
                 int tint = c.colors.get(k);
                 if (c.dones.get(k)) {

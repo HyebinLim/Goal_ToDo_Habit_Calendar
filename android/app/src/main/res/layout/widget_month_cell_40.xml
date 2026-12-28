@@ -21,8 +21,8 @@
         android:id="@+id/titles"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
         android:includeFontPadding="false"
+        android:singleLine="false"
         android:textColor="@color/widget_fg"
         android:textSize="9sp" />
 </LinearLayout>

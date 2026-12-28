@@ -44,18 +44,18 @@ final class Widgets {
     }
 
     /** Text size steps the 가 button cycles through, per widget. */
-    static final float[] SCALES = {0.85f, 1f, 1.15f, 1.3f, 1.5f};
+    static final float[] SCALES = {1.15f, 1.3f};
     static final String ACTION_FONT = "com.goaltodohabit.app.WIDGET_FONT";
 
     static float scale(Context c, int widgetId) {
-        int k = WidgetData.prefs(c).getInt("font_" + widgetId, 1);
+        int k = WidgetData.prefs(c).getInt("fsize_" + widgetId, 0);
         return SCALES[Math.max(0, Math.min(SCALES.length - 1, k))];
     }
 
     /** The next text size for this widget (back to the smallest after the largest). */
     static void nextScale(Context c, int widgetId) {
-        int k = WidgetData.prefs(c).getInt("font_" + widgetId, 1);
-        WidgetData.prefs(c).edit().putInt("font_" + widgetId, (k + 1) % SCALES.length).apply();
+        int k = WidgetData.prefs(c).getInt("fsize_" + widgetId, 0);
+        WidgetData.prefs(c).edit().putInt("fsize_" + widgetId, (k + 1) % SCALES.length).apply();
     }
 
     static PendingIntent fontButton(Context c, Class<?> provider, int widgetId) {
