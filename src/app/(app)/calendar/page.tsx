@@ -823,7 +823,7 @@ function TimeGrid({
   const single = days.length === 1;
 
   return (
-    <div className="overflow-hidden border-y border-line bg-surface md:rounded-2xl md:border md:ring-0">
+    <div className="isolate overflow-hidden border-y border-line bg-surface md:rounded-2xl md:border md:ring-0">
       {/* Day headers (a 공휴일 shows in red, with its name) */}
       <div className="flex border-b border-line">
         <div className="w-11 shrink-0" />
@@ -1080,7 +1080,7 @@ function MonthView({
   const weekdayOrder = Array.from({ length: 7 }, (_, i) => (i + weekStart) % 7);
   return (
     <div>
-      <div className="overflow-hidden border-y border-line bg-surface md:rounded-2xl md:border">
+      <div className="isolate overflow-hidden border-y border-line bg-surface md:rounded-2xl md:border">
         <div className="grid grid-cols-7 border-b border-line">
           {weekdayOrder.map((d) => (
             <div
