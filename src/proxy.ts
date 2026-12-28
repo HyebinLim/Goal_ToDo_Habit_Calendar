@@ -1,9 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// /api/calendar (Google Calendar) and /api/ai (another AI) are read without a login, protected by their secret token.
+// /api/calendar (Google Calendar), /api/widget (the Android widget) and /api/ai (another AI) are read
+// without a login, protected by their secret token.
 // /api/reminder-action checks the signed token or the session itself.
-const PUBLIC_PATHS = ["/login", "/auth", "/api/calendar", "/api/ai", "/api/cron", "/api/reminder-action"];
+const PUBLIC_PATHS = ["/login", "/auth", "/api/calendar", "/api/widget", "/api/ai", "/api/cron", "/api/reminder-action"];
 
 export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

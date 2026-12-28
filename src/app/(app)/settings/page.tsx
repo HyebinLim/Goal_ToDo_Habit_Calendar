@@ -84,6 +84,9 @@ export default function SettingsPage() {
     if (p === "granted") {
       update({ notifications: true });
       toast({ kind: "info", title: "알림이 허용됐어요" });
+    } else if (/Android/i.test(navigator.userAgent)) {
+      // In the installed Android app the page can't always show the question itself.
+      toast({ kind: "info", title: "휴대폰 설정 → 애플리케이션 → 이 앱 → 알림에서 허용해 주세요" });
     }
   }
 

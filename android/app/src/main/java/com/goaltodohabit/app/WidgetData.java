@@ -62,6 +62,12 @@ final class WidgetData {
             conn.setUseCaches(false);
             int code = conn.getResponseCode();
             prefs(c).edit().putString("error", code == 200 ? null : "HTTP " + code).apply();
+            String type = conn.getContentType();
+            if (code == 200 && (type == null || !type.contains("json"))) {
+                // Not the list (e.g. a login page): say so instead of showing an empty day.
+                prefs(c).edit().putString("error", "응답 형식").apply();
+                code = -1;
+            }
             if (code == 200) {
                 StringBuilder sb = new StringBuilder();
                 try (BufferedReader r = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
