@@ -8,6 +8,7 @@ import { checkinQuestions } from "@/lib/goalPlan";
 import { dailySummary } from "@/lib/summary";
 import { REVIEW_NAME, buildReviewSnapshot, periodKeyOf, renderReviewInsights, reviewLabel, reviewUrl, reviewsEndingOn } from "@/lib/review";
 import { saveReview } from "@/lib/reviewStore";
+import { autoFailOf, habitsToFail } from "@/lib/autoFail";
 
 /** When the period reviews go out (local time). */
 const REVIEW_AT = 21 * 60;
@@ -47,16 +48,32 @@ export async function GET(request: Request) {
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
   // 하루 요약 times (a missing table just means nobody has one yet).
-  const prefs = await sb.from("user_prefs").select("user_id,summary_time").not("summary_time", "is", null);
+  const prefs = await sb.from("user_prefs").select("user_id,summary_time,ui");
   const summaryAt = new Map<string, string>();
-  for (const p of (prefs.data ?? []) as { user_id: string; summary_time: string }[]) summaryAt.set(p.user_id, p.summary_time);
+  const autoFail = new Map<string, NonNullable<ReturnType<typeof autoFailOf>>>();
+  for (const p of (prefs.data ?? []) as { user_id: string; summary_time: string | null; ui: unknown }[]) {
+    if (p.summary_time) summaryAt.set(p.user_id, p.summary_time);
+    const af = autoFailOf(p.ui);
+    if (af) autoFail.set(p.user_id, af);
+  }
 
   const byUser = new Map<string, Sub[]>();
   for (const s of (subs ?? []) as Sub[]) byUser.set(s.user_id, [...(byUser.get(s.user_id) ?? []), s]);
+  // Auto-fail runs for people without notifications too (their time zone from the calendar feed).
+  const zoneOf = new Map<string, string>();
+  const missing = [...autoFail.keys()].filter((u) => !byUser.has(u));
+  if (missing.length) {
+    const feeds = await sb.from("calendar_feeds").select("user_id,timezone").in("user_id", missing);
+    for (const f of (feeds.data ?? []) as { user_id: string; timezone: string | null }[]) if (f.timezone) zoneOf.set(f.user_id, f.timezone);
+  }
 
   let sent = 0;
-  for (const [userId, list] of byUser) {
-    const { date, minutes } = nowInZone(list[0].timezone);
+  const users: [string, Sub[]][] = [...byUser, ...missing.map((u) => [u, []] as [string, Sub[]])];
+  for (const [userId, list] of users) {
+    const zone = list[0]?.timezone ?? zoneOf.get(userId) ?? "Asia/Seoul";
+    const { date, minutes } = nowInZone(zone);
+    // Only someone with notifications needs the rest of the run; others only for auto-fail just after midnight.
+    if (!list.length && !(minutes >= 5 && minutes < 60)) continue;
     const [items, completions, overrides, goals] = await Promise.all([
       sb.from("items").select("*").eq("user_id", userId).limit(5000),
       // A year back covers "연에 N번" targets.
@@ -149,6 +166,26 @@ export async function GET(request: Request) {
         }
       }
     }
+
+    // 00:05 onward: habits left undone on a finished day become 실패, with the app closed too.
+    // Once a day per person; the app does the same whenever it's open.
+    const af = autoFail.get(userId);
+    if (af && minutes >= 5 && minutes < 60) {
+      const claim = `autofail|${userId}|${date}`;
+      if (!(await sb.from("reminder_pushes").insert({ key: claim })).error) {
+        const rows = habitsToFail(all, af.since, date, af.weekStart).map((r) => ({ ...r, user_id: userId, status: "failed" }));
+        for (let k = 0; k < rows.length; k += 500) {
+          const { error: e } = await sb.from("completions").upsert(rows.slice(k, k + 500), { onConflict: "item_id,date" });
+          if (e) {
+            console.error("auto-fail failed", e.message);
+            await sb.from("reminder_pushes").delete().eq("key", claim);
+            break;
+          }
+        }
+        for (const r of rows) all.completions.push({ item_id: r.item_id, date: r.date, status: "failed", count: r.count } as Completion);
+      }
+    }
+    if (!list.length) continue;
 
     // Just after midnight: the periods that ended yesterday get their final saved copy, with the
     // whole last day in it. From then on that copy is the record and isn't replaced.
