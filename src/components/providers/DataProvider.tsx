@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import type { AppData, CompletionStatus, Goal, Item, Occurrence } from "@/lib/types";
+import type { AppData, CompletionStatus, Goal, Item, Occurrence, Override } from "@/lib/types";
 import { LocalRepo, SupabaseRepo, withGoals, type Repo } from "@/lib/repo";
 import { addDays, diffDays, todayKey } from "@/lib/date";
 import { getSupabase } from "@/lib/supabase/client";
@@ -603,7 +603,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         );
         return;
       }
-      const o = { item_id: item.id, from_date: origin, to_date: toDate, ...(own ?? {}) };
+      // The time is always written (null: the series' time), so an old one can't linger.
+      const o: Override = {
+        item_id: item.id,
+        from_date: origin,
+        to_date: toDate,
+        start_time: own?.start_time ?? null,
+        end_time: own?.start_time ? (own.end_time ?? null) : null,
+      };
       // Occurrences moved earlier onto this day merged with it (e.g. 다음 일정 twice in a row):
       // they go along, or they would stay behind here once this one leaves.
       const merged =
@@ -611,7 +618,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           ? []
           : dataRef.current.overrides
               .filter((x) => x.item_id === item.id && x.to_date === occ.date && x.from_date !== origin)
-              .map((x) => ({ item_id: x.item_id, from_date: x.from_date, to_date: toDate }));
+              .map((x) => ({ ...x, to_date: toDate }));
       const moved = [o, ...merged];
       await run(
         (d) => ({

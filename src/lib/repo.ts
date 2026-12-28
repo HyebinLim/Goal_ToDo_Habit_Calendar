@@ -240,15 +240,19 @@ export class SupabaseRepo implements Repo {
   }
 
   async upsertOverride(o: Override) {
-    const row = {
-      item_id: o.item_id,
-      from_date: o.from_date,
-      to_date: o.to_date,
-      user_id: this.userId,
-      // Only sent when set, so a database without the time columns still takes plain moves.
-      ...(o.start_time ? { start_time: o.start_time, end_time: o.end_time ?? null } : {}),
-    };
-    const { error } = await this.sb.from("overrides").upsert(row);
+    const base = { item_id: o.item_id, from_date: o.from_date, to_date: o.to_date, user_id: this.userId };
+    // The time is always written, null included: an upsert leaves out columns it isn't sent, so a
+    // move without a time would otherwise keep the time the row had before (and the block would
+    // jump back to it on the next load).
+    const { error } = await this.sb
+      .from("overrides")
+      .upsert({ ...base, start_time: o.start_time ?? null, end_time: o.start_time ? (o.end_time ?? null) : null });
+    // A database without the time columns still takes plain moves.
+    if (error && !o.start_time && /start_time|end_time/.test(error.message)) {
+      const retry = await this.sb.from("overrides").upsert(base);
+      this.check(retry.error);
+      return;
+    }
     this.check(error);
   }
 
@@ -377,13 +381,18 @@ export class LocalRepo implements Repo {
   }
 
   async upsertOverride(o: Override) {
-    this.mutate((d) => ({
-      ...d,
-      overrides: [
-        ...d.overrides.filter((x) => !(x.item_id === o.item_id && x.from_date === o.from_date)),
-        o,
-      ],
-    }));
+    // Like the database's upsert: fields not sent keep what the row had.
+    const sent = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Override;
+    this.mutate((d) => {
+      const had = d.overrides.find((x) => x.item_id === o.item_id && x.from_date === o.from_date);
+      return {
+        ...d,
+        overrides: [
+          ...d.overrides.filter((x) => !(x.item_id === o.item_id && x.from_date === o.from_date)),
+          { ...had, ...sent },
+        ],
+      };
+    });
   }
 
   async deleteOverride(itemId: string, fromDate: string) {
