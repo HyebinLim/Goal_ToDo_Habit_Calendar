@@ -49,7 +49,9 @@ const BLOCK_HOLD_MS = 320;
 /** Finger jitter allowed while holding a block (touch is less steady than a mouse). */
 const BLOCK_HOLD_TOLERANCE = 16;
 /** Holding the bottom bar before the end time follows the finger (touch only). */
-const RESIZE_HOLD_MS = 220;
+const RESIZE_HOLD_MS = 280;
+/** Blocks shorter than this (px) have no bottom bar for a finger: a touch anywhere moves them. */
+const SHORT_BLOCK_PX = 44;
 /** While dragging a block this close (px) to the timeline's top / bottom edge, it scrolls. */
 const EDGE_PX = 48;
 /** A horizontal flick at least this long and this quick changes the period. */
@@ -646,9 +648,13 @@ function TimeGrid({
       navigator.vibrate?.(15);
       setDrag({ key, ...cur });
     }, BLOCK_HOLD_MS);
-    // While a held block is being dragged, the page must not scroll.
+    // While a held block is being dragged, the page must not scroll. Before the hold completes,
+    // small finger jitter must not start a scroll either: once the browser scrolls, it cancels the
+    // pointer and the block would drop out of the finger. A real scroll (past the jitter) goes on.
     const noScroll = (ev: TouchEvent) => {
-      if (held) ev.preventDefault();
+      const t = ev.touches[0];
+      const still = t && Math.hypot(t.clientX - x0, t.clientY - y0) <= BLOCK_HOLD_TOLERANCE;
+      if ((held || still) && ev.cancelable) ev.preventDefault();
     };
     window.addEventListener("touchmove", noScroll, { passive: false });
 
@@ -721,10 +727,13 @@ function TimeGrid({
   }
 
   /* The bar at a block's bottom: drag it up or down to change when the block ends. */
-  function startBlockResize(e: React.PointerEvent, p: Placed, day: string) {
+  function startBlockResize(e: React.PointerEvent, p: Placed, day: string, blockPx: number) {
     if (e.button !== 0) return;
-    e.stopPropagation();
     const touch = e.pointerType !== "mouse";
+    // On a short block a finger covers the bar too: there, a touch always holds and moves the
+    // block (the press goes on to the block); its length is changed on a mouse or in the editor.
+    if (touch && blockPx < SHORT_BLOCK_PX) return;
+    e.stopPropagation();
     if (!touch) e.preventDefault();
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
@@ -767,7 +776,9 @@ function TimeGrid({
       raf = requestAnimationFrame(autoScroll);
     };
     const noScroll = (ev: TouchEvent) => {
-      if (armed) ev.preventDefault();
+      const t = ev.touches[0];
+      const still = t && Math.hypot(t.clientX - x0, t.clientY - y0) <= BLOCK_HOLD_TOLERANCE;
+      if ((armed || still) && ev.cancelable) ev.preventDefault();
     };
     window.addEventListener("touchmove", noScroll, { passive: false });
     const onMove = (ev: PointerEvent) => {
@@ -1030,7 +1041,7 @@ function TimeGrid({
                         "absolute inset-x-0 bottom-0 flex cursor-ns-resize items-end justify-center",
                         compact ? "h-[5px] pb-px" : "h-2 pb-[2px]",
                       )}
-                      onPointerDown={(e) => startBlockResize(e, p, day)}
+                      onPointerDown={(e) => startBlockResize(e, p, day, height)}
                       onClick={(e) => e.stopPropagation()}
                     >
                       <span className={cx("w-5 rounded-full", compact ? "h-[2px]" : "h-[3px]", faded ? "bg-fg/25" : "bg-white/70")} />
