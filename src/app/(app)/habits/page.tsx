@@ -24,6 +24,7 @@ import {
   SectionHeader,
   Segmented,
   SortToggle,
+  Switch,
   btn,
   cx,
 } from "@/components/ui";
@@ -67,7 +68,11 @@ export default function HabitsPage() {
   const habits = data.items.filter((i) => i.kind === "habit" && matchesGoal(i.goal_ids, goalFilter));
   const ended = (h: Item) => Boolean(h.end_date && h.end_date < today);
   const active = habits.filter((h) => !ended(h));
-  const finished = habits.filter(ended);
+  // Most recently ended first; kept open or closed per tab (synced with the account).
+  const finished = habits.filter(ended).sort((a, b) => (b.end_date ?? "").localeCompare(a.end_date ?? ""));
+  const [endedChoice, setEndedChoice] = useStoredChoice<"on" | "off">(`habits-ended:${tab?.id ?? "habits"}`, "off", ["on", "off"]);
+  const showEnded = endedChoice === "on";
+  const [endedShown, setEndedShown] = useState(20);
 
   const sections = (() => {
     const isDoneToday = (h: Item) => {
@@ -217,8 +222,20 @@ export default function HabitsPage() {
 
       {finished.length > 0 && (
         <section className="mt-8">
-          <SectionHeader title="종료된 습관" count={finished.length} />
-          <div className="space-y-2 opacity-70">{finished.map(row)}</div>
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[0.8125rem] font-semibold text-muted">종료된 습관 보기 ({finished.length})</span>
+            <Switch checked={showEnded} onChange={(v) => setEndedChoice(v ? "on" : "off")} label="종료된 습관 보기" />
+          </div>
+          {showEnded && (
+            <div className="mt-3 space-y-2 opacity-70">
+              {finished.slice(0, endedShown).map(row)}
+              {finished.length > endedShown && (
+                <button type="button" className={`${btn.ghost} w-full text-xs`} onClick={() => setEndedShown((n) => n + 20)}>
+                  더 보기 ({finished.length - endedShown}개 더)
+                </button>
+              )}
+            </div>
+          )}
         </section>
       )}
     </div>

@@ -23,6 +23,9 @@ interface Entry {
   failed: boolean;
 }
 
+/** Finished entries shown at a time. */
+const PAGE = 20;
+
 export default function TodosPage() {
   const { data, index, reorderItems } = useData();
   const { openItem } = useEditor();
@@ -58,7 +61,9 @@ export default function TodosPage() {
 
   const handled = (e: Entry) => e.done || e.failed;
   const open = entries.filter((e) => !handled(e));
-  const done = entries.filter((e) => handled(e) && e.item.recurrence === "none").reverse().slice(0, 50);
+  // Newest first, shown 20 at a time ("더 보기" adds 20 more).
+  const done = entries.filter((e) => handled(e) && e.item.recurrence === "none").reverse();
+  const [doneShown, setDoneShown] = useState(PAGE);
   const doneRecurringToday = entries.filter((e) => handled(e) && e.item.recurrence !== "none");
 
   const sections = useMemo(() => {
@@ -191,7 +196,14 @@ export default function TodosPage() {
           {done.length === 0 ? (
             <p className="px-1 text-xs text-muted">아직 완료한 할 일이 없어요.</p>
           ) : (
-            done.map((e) => <ItemRow key={e.item.id} item={e.item} date={e.date} done showDate dense />)
+            <>
+              {done.slice(0, doneShown).map((e) => <ItemRow key={e.item.id} item={e.item} date={e.date} done showDate dense />)}
+              {done.length > doneShown && (
+                <button type="button" className={`${btn.ghost} w-full text-xs`} onClick={() => setDoneShown((n) => n + PAGE)}>
+                  더 보기 ({done.length - doneShown}개 더)
+                </button>
+              )}
+            </>
           )}
         </div>
       )}
