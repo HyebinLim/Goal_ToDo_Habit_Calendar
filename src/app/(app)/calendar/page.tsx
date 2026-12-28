@@ -1010,18 +1010,19 @@ function TimeGrid({
                         )}
                       </div>
                     </div>
-                    {/* Bottom bar: drag to make the block longer or shorter. */}
-                    {!compact && (
+                    {/* Bottom bar: drag to make the block longer or shorter (a thinner one on short blocks,
+                        so most of a short block is still there to hold and move). */}
+                    {(
                     <div
                       aria-label="끝 시간 조절"
                       className={cx(
-                        "absolute inset-x-0 bottom-0 flex cursor-ns-resize items-end justify-center pb-[2px]",
-                        "h-2",
+                        "absolute inset-x-0 bottom-0 flex cursor-ns-resize items-end justify-center",
+                        compact ? "h-[5px] pb-px" : "h-2 pb-[2px]",
                       )}
                       onPointerDown={(e) => startBlockResize(e, p, day)}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <span className={cx("h-[3px] w-5 rounded-full", faded ? "bg-fg/25" : "bg-white/70")} />
+                      <span className={cx("w-5 rounded-full", compact ? "h-[2px]" : "h-[3px]", faded ? "bg-fg/25" : "bg-white/70")} />
                     </div>
                     )}
                   </div>
