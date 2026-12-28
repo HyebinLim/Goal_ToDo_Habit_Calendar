@@ -139,13 +139,13 @@ public class MonthWidgetService extends RemoteViewsService {
                 int start = sb.length();
                 sb.append(c.titles.get(k));
                 int end = sb.length();
-                int color = c.colors.get(k);
+                int tint = c.colors.get(k);
                 if (c.dones.get(k)) {
                     sb.setSpan(new android.text.style.StrikethroughSpan(), start, end, 0);
                     sb.setSpan(new android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_muted)), start, end, 0);
                 } else {
-                    sb.setSpan(new android.text.style.BackgroundColorSpan((color & 0x00ffffff) | 0x40000000), start, end, 0);
-                    sb.setSpan(new android.text.style.ForegroundColorSpan(color), start, end, 0);
+                    sb.setSpan(new android.text.style.BackgroundColorSpan((tint & 0x00ffffff) | 0x40000000), start, end, 0);
+                    sb.setSpan(new android.text.style.ForegroundColorSpan(tint), start, end, 0);
                 }
             }
             if (n > shown) {
