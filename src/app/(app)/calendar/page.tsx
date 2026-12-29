@@ -1093,6 +1093,28 @@ function MonthView({
   const gridStart = startOfWeek(first, weekStart);
   const cells = rangeKeys(gridStart, 42);
   const weekdayOrder = Array.from({ length: 7 }, (_, i) => (i + weekStart) % 7);
+  const occByDay = new Map(cells.map((d) => [d, getOcc(d)]));
+  const spanKey = (o: Occurrence) => `${o.item.id}|${o.span!.start}`;
+  // Multi-day todos get a lane (row) per week, the same on every day of it, so each bar stays on
+  // one line; a day the bar doesn't cover keeps its lane empty only while a later lane is in use.
+  const laneOf = new Map<string, number>();
+  for (let w = 0; w < 6; w++) {
+    const days = cells.slice(w * 7, w * 7 + 7);
+    const spans = new Map<string, Occurrence>();
+    for (const d of days) for (const o of occByDay.get(d)!) if (o.span && !spans.has(spanKey(o))) spans.set(spanKey(o), o);
+    const sorted = [...spans.values()].sort(
+      (a, b) => a.span!.start.localeCompare(b.span!.start) || b.span!.end.localeCompare(a.span!.end) || a.item.id.localeCompare(b.item.id),
+    );
+    const laneEnds: string[] = [];
+    for (const o of sorted) {
+      const from = o.span!.start > days[0] ? o.span!.start : days[0];
+      const to = o.span!.end < days[6] ? o.span!.end : days[6];
+      let lane = laneEnds.findIndex((end) => end < from);
+      if (lane < 0) lane = laneEnds.length;
+      laneEnds[lane] = to;
+      laneOf.set(`${w}|${spanKey(o)}`, lane);
+    }
+  }
   return (
     <div>
       <div className="isolate overflow-hidden border-y border-line bg-surface md:rounded-2xl md:border">
@@ -1109,13 +1131,23 @@ function MonthView({
         <div className="grid grid-cols-7">
           {cells.map((d, i) => {
             const inMonth = fromKey(d).getMonth() === c.getMonth();
-            // Multi-day todos first (oldest start first) so their bars line up from day to day.
-            const list = getOcc(d).sort(
-              (a, b) =>
-                Number(!a.span) - Number(!b.span) ||
-                (a.span && b.span ? a.span.start.localeCompare(b.span.start) || a.item.id.localeCompare(b.item.id) : 0) ||
-                (timeToMinutes(a.item.start_time) ?? 9999) - (timeToMinutes(b.item.start_time) ?? 9999),
-            );
+            const w = Math.floor(i / 7);
+            const occ = occByDay.get(d)!;
+            // Rows: the week's bar lanes, the same on every day so bars stay level; the day's own items by time.
+            const lanes: (Occurrence | null)[] = [];
+            for (const o of occ) if (o.span) lanes[laneOf.get(`${w}|${spanKey(o)}`) ?? 0] = o;
+            const singles = occ
+              .filter((o) => !o.span)
+              .sort((a, b) => (timeToMinutes(a.item.start_time) ?? 9999) - (timeToMinutes(b.item.start_time) ?? 9999));
+            // The day's own items take this day's empty lanes first, then go below.
+            const rows: (Occurrence | null)[] = Array.from({ length: lanes.length }, (_, k) => lanes[k] ?? null);
+            for (const o of singles) {
+              const free = rows.indexOf(null);
+              if (free >= 0) rows[free] = o;
+              else rows.push(o);
+            }
+            const shown = rows.slice(0, 3);
+            const hidden = occ.length - shown.filter(Boolean).length;
             const dow = dayOfWeek(d);
             return (
               <button
@@ -1155,7 +1187,8 @@ function MonthView({
                     {holidayName(d) ?? ""}
                   </span>
                 )}
-                {list.slice(0, 3).map((o) => {
+                {shown.map((o, k) => {
+                  if (!o) return <span key={`lane-${k}`} aria-hidden className="px-1 py-px text-[0.625rem] leading-tight md:text-[0.6875rem]">&nbsp;</span>;
                   const color = colorOf(o);
                   // A multi-day todo: one bar running through the cells; its name on the first day
                   // and at the start of each week row.
@@ -1181,7 +1214,7 @@ function MonthView({
                     </span>
                   );
                 })}
-                {list.length > 3 && <span className="px-1 text-[0.625rem] text-muted">+{list.length - 3}개</span>}
+                {hidden > 0 && <span className="px-1 text-[0.625rem] text-muted">+{hidden}개</span>}
               </button>
             );
           })}
