@@ -341,26 +341,12 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                 {m.kind === "manual" ? null : linkedItems.length === 0 ? (
                   <p className="text-[0.7188rem] text-muted">아래에서 할 일·습관을 연결하면 여기서 고를 수 있어요.</p>
                 ) : (
-                  <div className="flex flex-wrap gap-1.5">
-                    {linkedItems.map((i) => {
-                      const on = m.item_ids.includes(i.id);
-                      return (
-                        <button
-                          key={i.id}
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() => set({ item_ids: on ? m.item_ids.filter((x) => x !== i.id) : [...m.item_ids, i.id] })}
-                          className={cx(
-                            "max-w-full truncate rounded-full px-2.5 py-1 text-xs ring-1 transition-colors",
-                            on ? "font-semibold text-white ring-transparent" : "text-muted ring-line",
-                          )}
-                          style={on ? { background: form.color } : undefined}
-                        >
-                          {i.title}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <ItemChips
+                    items={linkedItems}
+                    on={m.item_ids}
+                    color={form.color}
+                    onToggle={(id) => set({ item_ids: m.item_ids.includes(id) ? m.item_ids.filter((x) => x !== id) : [...m.item_ids, id] })}
+                  />
                 )}
                 <Checkpoints
                   list={milestones.filter((ms) => !ms.text && ms.metric_id === m.id)}
@@ -378,45 +364,6 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
               </div>
             );
           })}
-          {/* Older checkpoints written as words, not tied to a 세부 목표. */}
-          {open.metrics && milestones.some((ms) => ms.text) && (
-            <div className="space-y-1.5 rounded-xl bg-surface p-2.5">
-              <div className="text-[0.75rem] font-semibold text-muted">기타 체크포인트</div>
-              <ul className="space-y-1.5">
-                {milestones
-                  .filter((ms) => ms.text)
-                  .map((ms) => {
-                    const set = (patch: Partial<typeof ms>) => setMilestones((l) => l.map((x) => (x.id === ms.id ? { ...x, ...patch } : x)));
-                    return (
-                      <li key={ms.id} className="flex items-center gap-1.5">
-                        <Tick done={ms.done} color={form.color} label={ms.title} onToggle={() => set({ done: !ms.done })} />
-                        <input
-                          type="date"
-                          aria-label="기한"
-                          className={cx(inputCls, "!w-[8.5rem] shrink-0 px-1.5 py-1 text-[0.8125rem] tabular-nums")}
-                          value={ms.due}
-                          onChange={(e) => set({ due: e.target.value })}
-                        />
-                        <input
-                          aria-label="체크포인트"
-                          className={cx(inputCls, "min-w-0 flex-1 px-2 py-1 text-[0.8125rem]", ms.done && "text-muted line-through")}
-                          value={ms.title}
-                          onChange={(e) => set({ title: e.target.value })}
-                        />
-                        <button
-                          type="button"
-                          aria-label="체크포인트 삭제"
-                          className="grid h-7 w-6 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2"
-                          onClick={() => setMilestones((l) => l.filter((x) => x.id !== ms.id))}
-                        >
-                          <IconX width={14} height={14} />
-                        </button>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </div>
-          )}
         </div>
 
         <ItemPicker
@@ -665,6 +612,11 @@ function Checkpoints({
   onRemove: (id: string) => void;
   onAdd: () => void;
 }) {
+  const [all, setAll] = useState(false);
+  const sorted = [...list].sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"));
+  // Folded: the next few still to reach (and any just added, without a date yet).
+  const ahead = sorted.filter((ms) => !ms.done || !ms.due);
+  const shown = all || sorted.length <= FOLD_CHECKPOINTS ? sorted : ahead.slice(0, FOLD_CHECKPOINTS);
   return (
     <div className="space-y-1.5 border-t border-line pt-2">
       <div className="flex items-center justify-between">
@@ -675,9 +627,7 @@ function Checkpoints({
       </div>
       {list.length > 0 && (
         <ul className="space-y-1.5">
-          {[...list]
-            .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"))
-            .map((ms) => (
+          {shown.map((ms) => (
               <li key={ms.id} className="flex items-center gap-1">
                 <Tick done={ms.done} color={color} label={`${ms.value}${unit}`} onToggle={() => onChange(ms.id, { done: !ms.done })} />
                 <input
@@ -707,6 +657,50 @@ function Checkpoints({
               </li>
             ))}
         </ul>
+      )}
+      {sorted.length > FOLD_CHECKPOINTS && (
+        <button type="button" className="w-full py-1 text-center text-[0.75rem] font-medium text-muted" onClick={() => setAll((v) => !v)}>
+          {all ? "접기" : `전체 체크포인트 보기 (${sorted.length})`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+const FOLD_CHECKPOINTS = 3;
+const FOLD_CHIPS = 6;
+
+/** The goal's linked todos and habits to pick from; folded to the picked ones when the list is long. */
+function ItemChips({ items, on, color, onToggle }: { items: Item[]; on: string[]; color: string; onToggle: (id: string) => void }) {
+  const [all, setAll] = useState(false);
+  const long = items.length > FOLD_CHIPS;
+  const shown = all || !long ? items : items.filter((i) => on.includes(i.id));
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap gap-1.5">
+        {shown.map((i) => {
+          const picked = on.includes(i.id);
+          return (
+            <button
+              key={i.id}
+              type="button"
+              aria-pressed={picked}
+              onClick={() => onToggle(i.id)}
+              className={cx(
+                "max-w-full truncate rounded-full px-2.5 py-1 text-xs ring-1 transition-colors",
+                picked ? "font-semibold text-white ring-transparent" : "text-muted ring-line",
+              )}
+              style={picked ? { background: color } : undefined}
+            >
+              {i.title}
+            </button>
+          );
+        })}
+      </div>
+      {long && (
+        <button type="button" className="w-full py-1 text-center text-[0.75rem] font-medium text-muted" onClick={() => setAll((v) => !v)}>
+          {all ? "접기" : `${shown.length ? "" : "고른 항목 없음 · "}전체 할 일·습관 보기 (${items.length})`}
+        </button>
       )}
     </div>
   );
