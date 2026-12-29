@@ -86,7 +86,7 @@ export function MetricRows({
   );
 }
 
-/** All of the goal's 중간 목표 by date: reached ones ticked, missed ones red, the next one bold. */
+/** All of the goal's checkpoints (milestones) by date: reached ones ticked, missed ones red, the next one bold. */
 export function MilestoneList({
   goal,
   today,
@@ -114,7 +114,7 @@ export function MilestoneList({
   return (
     <>
     <ul className="space-y-0.5">
-      {collapsible && !all && shown.length === 0 && <li className="py-1 text-xs text-muted">남은 중간 목표가 없어요 🎉</li>}
+      {collapsible && !all && shown.length === 0 && <li className="py-1 text-xs text-muted">남은 체크포인트가 없어요 🎉</li>}
       {shown.map((ms) => {
         const done = milestoneDone(goal, ms, values);
         const late = !done && ms.due < today;
@@ -152,7 +152,7 @@ export function MilestoneList({
         onClick={() => setAll((v) => !v)}
         className="mt-1 inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-xs font-medium text-accent hover:bg-accent-soft"
       >
-        {all ? "접기" : `전체 중간 목표 보기 (${doneCount}/${list.length})`}
+        {all ? "접기" : `전체 체크포인트 보기 (${doneCount}/${list.length})`}
       </button>
     )}
     </>
@@ -252,7 +252,7 @@ export function GoalReview({ goal, onClose, onCheckin }: { goal: Goal; onClose: 
 
         {(goal.milestones ?? []).length > 0 && (
           <div>
-            <div className="mb-1 text-[0.8125rem] font-semibold text-muted">중간 목표</div>
+            <div className="mb-1 text-[0.8125rem] font-semibold text-muted">체크포인트</div>
             <MilestoneList goal={goal} today={today} onClick={onCheckin ?? (() => {})} collapsible />
           </div>
         )}

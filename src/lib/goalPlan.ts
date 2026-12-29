@@ -115,7 +115,7 @@ function milestoneMetric(goal: Goal, ms: Milestone): GoalMetric | undefined {
 export function milestoneName(goal: Goal, ms: Milestone): string {
   const m = milestoneMetric(goal, ms);
   if (m && ms.value != null) return `${m.label} ${withUnit(ms.value, m.unit)}`;
-  return ms.title || "중간 목표";
+  return ms.title || "체크포인트";
 }
 
 /** Reached by its own tick, or by its metric passing its value. */

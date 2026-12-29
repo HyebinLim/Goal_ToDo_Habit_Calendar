@@ -34,7 +34,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
       current: m.current != null ? groupDigits(String(m.current)) : "",
     })),
   );
-  // A 중간 목표 is a metric reaching a value by a date, or (직접 적기) a few words by a date.
+  // Checkpoints (stored as milestones): a 세부 목표 reaching a value by a date; older ones may be words by a date.
   const [milestones, setMilestones] = useState<(Omit<Milestone, "value"> & { value: string; text: boolean })[]>(() =>
     (form.milestones ?? []).map((ms) => {
       const only = (form.metrics ?? []).length === 1 ? form.metrics![0].id : null;
@@ -50,7 +50,7 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
   );
   const linked = initialIds.length;
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initialIds));
-  const [open, setOpen] = useState({ metrics: false, milestones: false, items: false });
+  const [open, setOpen] = useState({ metrics: false, items: false });
   const toggle = (k: keyof typeof open) => setOpen((o) => ({ ...o, [k]: !o[k] }));
   const draftMetric = (ms: (typeof milestones)[number]) => (ms.text ? undefined : metrics.find((m) => m.id === ms.metric_id));
   const draftName = (ms: (typeof milestones)[number]) => {
@@ -225,7 +225,11 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
               onClick={() => toggle("metrics")}
               title="세부 목표"
               count={metrics.length}
-              summary={metrics.map((m) => m.label.trim()).filter(Boolean).join(", ")}
+              summary={
+                nextMilestone
+                  ? `다음: ${nextMilestone.due ? `${Number(nextMilestone.due.slice(5, 7))}/${Number(nextMilestone.due.slice(8))} ` : ""}${draftName(nextMilestone)}`
+                  : metrics.map((m) => m.label.trim()).filter(Boolean).join(", ")
+              }
             />
             <button
               type="button"
@@ -268,7 +272,10 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                     type="button"
                     aria-label="세부 목표 삭제"
                     className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2"
-                    onClick={() => setMetrics((l) => l.filter((_, i) => i !== n))}
+                    onClick={() => {
+                      setMetrics((l) => l.filter((_, i) => i !== n));
+                      setMilestones((l) => l.filter((x) => x.text || x.metric_id !== m.id));
+                    }}
                   >
                     <IconX width={14} height={14} />
                   </button>
@@ -355,118 +362,60 @@ export function GoalModal({ goal, onClose }: { goal?: Goal; onClose: () => void 
                     })}
                   </div>
                 )}
+                <Checkpoints
+                  list={milestones.filter((ms) => !ms.text && ms.metric_id === m.id)}
+                  unit={m.unit.trim()}
+                  color={form.color}
+                  onChange={(id, patch) => setMilestones((l) => l.map((x) => (x.id === id ? { ...x, ...patch } : x)))}
+                  onRemove={(id) => setMilestones((l) => l.filter((x) => x.id !== id))}
+                  onAdd={() =>
+                    setMilestones((l) => [
+                      ...l,
+                      { id: crypto.randomUUID(), title: "", due: "", value: "", done: false, metric_id: m.id, text: false },
+                    ])
+                  }
+                />
               </div>
             );
           })}
-        </div>
-
-        <div className="space-y-2.5 rounded-2xl bg-surface-2/60 px-3.5 py-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <SectionHead
-              open={open.milestones}
-              onClick={() => toggle("milestones")}
-              title="중간 목표"
-              count={milestones.length}
-              summary={nextMilestone ? `다음: ${nextMilestone.due ? `${Number(nextMilestone.due.slice(5, 7))}/${Number(nextMilestone.due.slice(8))} ` : ""}${draftName(nextMilestone)}` : ""}
-            />
-            <button
-              type="button"
-              className={cx(btn.ghost, "shrink-0 px-2 py-1 text-xs")}
-              onClick={() => {
-                setOpen((o) => ({ ...o, milestones: true }));
-                setMilestones((l) => [
-                  ...l,
-                  { id: crypto.randomUUID(), title: "", due: "", value: "", done: false, metric_id: metrics[0]?.id ?? null, text: metrics.length === 0 },
-                ]);
-              }}
-            >
-              <IconPlus width={14} height={14} /> 추가
-            </button>
-          </div>
-          {open.milestones && milestones.length > 0 && (
-          <ul className="divide-y divide-line rounded-xl bg-surface px-2">
-          {milestones.map((ms, n) => {
-            const set = (patch: Partial<typeof ms>) => setMilestones((l) => l.map((x, i) => (i === n ? { ...x, ...patch } : x)));
-            return (
-              <li key={ms.id} className="space-y-1 py-1.5">
-                {/* Line 1: tick · metric · value (or 직접 적기 · words) · ✕   Line 2: date */}
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={ms.done}
-                    aria-label={`${draftName(ms) || "중간 목표"} 달성`}
-                    onClick={() => set({ done: !ms.done })}
-                    className={cx("grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md border-2", !ms.done && "border-line")}
-                    style={ms.done ? { background: form.color, borderColor: form.color } : undefined}
-                  >
-                    {ms.done && <IconCheck width={11} height={11} stroke="white" strokeWidth={3} />}
-                  </button>
-                  {metrics.length > 0 && (
-                    <select
-                      aria-label="세부 목표"
-                      className={cx(
-                        inputCls,
-                        "truncate px-1.5 py-1 text-[0.8125rem]",
-                        ms.text ? "!w-auto shrink-0 text-muted" : "min-w-0 flex-1",
-                        ms.done && "line-through",
-                      )}
-                      value={ms.text ? "__text" : (ms.metric_id ?? "")}
-                      onChange={(e) =>
-                        e.target.value === "__text" ? set({ text: true }) : set({ text: false, metric_id: e.target.value })
-                      }
-                    >
-                      {metrics.map((mm) => (
-                        <option key={mm.id} value={mm.id}>
-                          {mm.label || "세부 목표"}
-                        </option>
-                      ))}
-                      <option value="__text">직접 적기</option>
-                    </select>
-                  )}
-                  {ms.text ? (
-                    <input
-                      aria-label="중간 목표"
-                      className={cx(inputCls, "min-w-0 flex-1 px-2 py-1 text-[0.8125rem]", ms.done && "text-muted line-through")}
-                      placeholder="예: 모임 기획 확정"
-                      value={ms.title}
-                      onChange={(e) => set({ title: e.target.value })}
-                    />
-                  ) : (
-                    <>
-                      <input
-                        inputMode="decimal"
-                        aria-label="세부 목표 값"
-                        className={cx(inputCls, "!w-[4.5rem] shrink-0 px-1.5 py-1 text-right text-[0.8125rem] tabular-nums")}
-                        placeholder="값"
-                        value={ms.value}
-                        onChange={(e) => set({ value: groupDigits(e.target.value) })}
-                      />
-                      {draftMetric(ms)?.unit && <span className="shrink-0 text-xs text-muted">{draftMetric(ms)?.unit}</span>}
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    aria-label="중간 목표 삭제"
-                    className="grid h-7 w-6 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2"
-                    onClick={() => setMilestones((l) => l.filter((_, i) => i !== n))}
-                  >
-                    <IconX width={14} height={14} />
-                  </button>
-                </div>
-                <div className="pl-6">
-                  <input
-                    type="date"
-                    aria-label="기한"
-                    className={cx(inputCls, "px-1.5 py-1 text-[0.8125rem] tabular-nums")}
-                    value={ms.due}
-                    onChange={(e) => set({ due: e.target.value })}
-                  />
-                </div>
-              </li>
-            );
-          })}
-          </ul>
+          {/* Older checkpoints written as words, not tied to a 세부 목표. */}
+          {open.metrics && milestones.some((ms) => ms.text) && (
+            <div className="space-y-1.5 rounded-xl bg-surface p-2.5">
+              <div className="text-[0.75rem] font-semibold text-muted">기타 체크포인트</div>
+              <ul className="space-y-1.5">
+                {milestones
+                  .filter((ms) => ms.text)
+                  .map((ms) => {
+                    const set = (patch: Partial<typeof ms>) => setMilestones((l) => l.map((x) => (x.id === ms.id ? { ...x, ...patch } : x)));
+                    return (
+                      <li key={ms.id} className="flex items-center gap-1.5">
+                        <Tick done={ms.done} color={form.color} label={ms.title} onToggle={() => set({ done: !ms.done })} />
+                        <input
+                          type="date"
+                          aria-label="기한"
+                          className={cx(inputCls, "!w-[8.5rem] shrink-0 px-1.5 py-1 text-[0.8125rem] tabular-nums")}
+                          value={ms.due}
+                          onChange={(e) => set({ due: e.target.value })}
+                        />
+                        <input
+                          aria-label="체크포인트"
+                          className={cx(inputCls, "min-w-0 flex-1 px-2 py-1 text-[0.8125rem]", ms.done && "text-muted line-through")}
+                          value={ms.title}
+                          onChange={(e) => set({ title: e.target.value })}
+                        />
+                        <button
+                          type="button"
+                          aria-label="체크포인트 삭제"
+                          className="grid h-7 w-6 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2"
+                          onClick={() => setMilestones((l) => l.filter((x) => x.id !== ms.id))}
+                        >
+                          <IconX width={14} height={14} />
+                        </button>
+                      </li>
+                    );
+                  })}
+              </ul>
+            </div>
           )}
         </div>
 
@@ -679,5 +628,86 @@ function NumBox({
         onChange={(e) => onChange(groupDigits(e.target.value))}
       />
     </label>
+  );
+}
+
+function Tick({ done, color, label, onToggle }: { done: boolean; color: string; label: string; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={done}
+      aria-label={`${label || "체크포인트"} 달성`}
+      onClick={onToggle}
+      className={cx("grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md border-2", !done && "border-line")}
+      style={done ? { background: color, borderColor: color } : undefined}
+    >
+      {done && <IconCheck width={11} height={11} stroke="white" strokeWidth={3} />}
+    </button>
+  );
+}
+
+type CheckpointDraft = Omit<Milestone, "value"> & { value: string; text: boolean };
+
+/** A 세부 목표's checkpoints: "by this date, this value" (ticked by itself once reached). */
+function Checkpoints({
+  list,
+  unit,
+  color,
+  onChange,
+  onRemove,
+  onAdd,
+}: {
+  list: CheckpointDraft[];
+  unit: string;
+  color: string;
+  onChange: (id: string, patch: Partial<CheckpointDraft>) => void;
+  onRemove: (id: string) => void;
+  onAdd: () => void;
+}) {
+  return (
+    <div className="space-y-1.5 border-t border-line pt-2">
+      <div className="flex items-center justify-between">
+        <span className="text-[0.6875rem] text-muted">체크포인트 {list.length > 0 && list.length}</span>
+        <button type="button" className={cx(btn.ghost, "px-1.5 py-0.5 text-[0.75rem]")} onClick={onAdd}>
+          <IconPlus width={12} height={12} /> 체크포인트
+        </button>
+      </div>
+      {list.length > 0 && (
+        <ul className="space-y-1.5">
+          {[...list]
+            .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"))
+            .map((ms) => (
+              <li key={ms.id} className="flex items-center gap-1">
+                <Tick done={ms.done} color={color} label={`${ms.value}${unit}`} onToggle={() => onChange(ms.id, { done: !ms.done })} />
+                <input
+                  type="date"
+                  aria-label="기한"
+                  className={cx(inputCls, "min-w-0 flex-1 px-1 py-1 text-[0.75rem] tabular-nums", ms.done && "text-muted")}
+                  value={ms.due}
+                  onChange={(e) => onChange(ms.id, { due: e.target.value })}
+                />
+                <input
+                  inputMode="decimal"
+                  aria-label="이 날까지의 값"
+                  className={cx(inputCls, "!w-[3.5rem] shrink-0 px-1.5 py-1 text-right text-[0.8125rem] tabular-nums", ms.done && "text-muted line-through")}
+                  placeholder="값"
+                  value={ms.value}
+                  onChange={(e) => onChange(ms.id, { value: groupDigits(e.target.value) })}
+                />
+                {unit && <span className="max-w-5 shrink-0 truncate text-[0.6875rem] text-muted">{unit}</span>}
+                <button
+                  type="button"
+                  aria-label="체크포인트 삭제"
+                  className="grid h-7 w-5 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2"
+                  onClick={() => onRemove(ms.id)}
+                >
+                  <IconX width={14} height={14} />
+                </button>
+              </li>
+            ))}
+        </ul>
+      )}
+    </div>
   );
 }
