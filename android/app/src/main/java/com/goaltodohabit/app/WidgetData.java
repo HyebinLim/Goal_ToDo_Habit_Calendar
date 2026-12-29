@@ -26,6 +26,7 @@ final class WidgetData {
 
     static final class Today {
         String label = "";
+        String date = "";
         int done, total;
         List<Row> rows = new ArrayList<>();
     }
@@ -126,7 +127,9 @@ final class WidgetData {
             if (conn != null) conn.disconnect();
         }
         if (body == null) body = prefs(c).getString("cache", null);
-        return body == null ? null : parse(body);
+        Today today = body == null ? null : parse(body);
+        NotificationSweep.run(c, today);
+        return today;
     }
 
     /** The last fetched copy, without the network. */
@@ -140,6 +143,7 @@ final class WidgetData {
         try {
             JSONObject o = new JSONObject(body);
             t.label = o.optString("label");
+            t.date = o.optString("date");
             t.done = o.optInt("done");
             t.total = o.optInt("total");
             JSONArray items = o.optJSONArray("items");

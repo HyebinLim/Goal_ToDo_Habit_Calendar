@@ -13,6 +13,7 @@ public class MainActivity extends LauncherActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Widgets.refreshAll(this);
+        NotificationSweep.runAsync(this);
         // Android 13+: the app itself asks once for the notification permission, so the web app's
         // reminders can show (the web page's own request doesn't always reach Android).
         if (Build.VERSION.SDK_INT >= 33
@@ -34,6 +35,7 @@ public class MainActivity extends LauncherActivity {
     @Override
     protected void onRestart() {
         Widgets.refreshAll(this);
+        NotificationSweep.runAsync(this);
         super.onRestart();
     }
 }
