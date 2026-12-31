@@ -36,6 +36,7 @@ public class MainActivity extends LauncherActivity {
     @Override
     protected void onRestart() {
         Widgets.refreshAll(this);
+        Updates.checkAsync(this);
         NotificationSweep.runAsync(this);
         super.onRestart();
     }

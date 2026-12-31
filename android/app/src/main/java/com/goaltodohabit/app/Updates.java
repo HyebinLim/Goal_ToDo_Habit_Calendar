@@ -24,15 +24,12 @@ final class Updates {
 
     private Updates() {}
 
-    /** At most every 3 hours (network; runs on its own thread). */
+    /** Each time the app is opened or comes back (network; runs on its own thread). */
     static void checkAsync(Context context) {
         final Context app = context.getApplicationContext();
-        long last = WidgetData.prefs(app).getLong("update_checked", 0);
-        if (System.currentTimeMillis() - last < 3 * 3600_000L) return;
         new Thread(() -> {
             int latest = latestVersion();
             if (latest <= 0) return;
-            WidgetData.prefs(app).edit().putLong("update_checked", System.currentTimeMillis()).apply();
             if (latest > BuildConfig.VERSION_CODE) notifyUpdate(app);
             else ((NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(NOTE_ID);
         }).start();
@@ -42,7 +39,7 @@ final class Updates {
     static int latestVersion() {
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL(BASE + "version.json").openConnection();
+            conn = (HttpURLConnection) new URL(BASE + "version.json?t=" + System.currentTimeMillis()).openConnection();
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(8000);
             conn.setUseCaches(false);

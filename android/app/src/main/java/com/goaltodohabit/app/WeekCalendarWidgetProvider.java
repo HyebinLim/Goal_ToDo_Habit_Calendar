@@ -256,7 +256,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         float gutter = c.getResources().getDimension(R.dimen.timeline_gutter) * k;
         float colW = (W - gutter) / 7f;
         TextPaint small = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        small.setTextSize(9 * scale * sd * k);
+        small.setTextSize(10 * scale * sd * k);
         TextPaint dateP = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         dateP.setTextSize(13 * scale * sd * k);
         dateP.setFakeBoldText(true);
@@ -326,7 +326,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
 
         // Each day's blocks; overlapping ones share the column side by side.
         TextPaint bt = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        bt.setTextSize(9 * scale * sd * k);
+        bt.setTextSize(11 * scale * sd * k);
         bt.setFakeBoldText(true);
         for (int i = 0; i < 7; i++) {
             List<Block> list = days.get(i);
@@ -350,10 +350,12 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
                 if (tw < 4 * d || th < bt.getTextSize() * 0.8f) continue;
                 bt.setColor(b.done ? muted : Color.WHITE);
                 bt.setStrikeThruText(b.done);
-                int lines = Math.max(1, (int) (th / bt.getFontSpacing()));
+                // As many lines as the block holds (a little tighter than usual).
+                int lines = Math.max(1, (int) (th / (bt.getFontSpacing() * 0.92f)));
                 StaticLayout sl = StaticLayout.Builder.obtain(b.title, 0, b.title.length(), bt, (int) tw)
                         .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                         .setIncludePad(false)
+                        .setLineSpacing(0, 0.92f)
                         .setMaxLines(lines)
                         .setEllipsize(TextUtils.TruncateAt.END)
                         .build();
