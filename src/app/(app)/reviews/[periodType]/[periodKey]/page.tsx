@@ -46,11 +46,10 @@ export default function ReviewPage() {
   const type = params.periodType as ReviewType;
   const key = decodeURIComponent(params.periodKey ?? "");
   const valid = REVIEW_TYPES.includes(type) && reviewBounds(type, key) !== null;
-  const { data, index, ready, user, postpone, removeItem } = useData();
+  const { data, index, ready, user } = useData();
   const { openItem } = useEditor();
   const { settings } = useSettings();
   const today = todayKey();
-  const [handled, setHandled] = useState<Record<string, string>>({});
 
   const ended = valid && reviewBounds(type, key)!.end < today;
   const sb = user && !user.demo ? getSupabase() : null;
@@ -77,7 +76,11 @@ export default function ReviewPage() {
   );
   const liveInsights = useMemo(() => (live ? renderReviewInsights(live, today) : null), [live, today]);
   const snapshot = storedValue?.snapshot ?? live;
-  const insights = storedValue?.insights ?? liveInsights;
+  // Always written from the snapshot, so earlier reviews show in the current layout too.
+  const insights = useMemo(
+    () => (storedValue?.snapshot ? renderReviewInsights(storedValue.snapshot, today) : liveInsights),
+    [storedValue, today, liveInsights],
+  );
 
   // Save the live count: replaced while the period goes on; once ended, kept if one is there.
   const saved = useRef("");
@@ -113,20 +116,6 @@ export default function ReviewPage() {
     return it.recurrence === "none"
       ? it.date === s.date
       : data.overrides.some((o) => o.item_id === it.id && o.from_date === s.origin && o.to_date === s.date);
-  };
-
-  const act = async (s: Suggestion, what: "carry" | "archive") => {
-    if (s.kind !== "todo") return;
-    const it = item(s.itemId);
-    if (!it) return;
-    if (what === "carry") {
-      await postpone({ item: it, date: s.date, origin: s.origin }, s.carryTo);
-      setHandled((h) => ({ ...h, [s.itemId]: "다음 기간으로 옮겼어요" }));
-    } else {
-      if (!confirm(`'${s.title}'을(를) 삭제할까요?`)) return;
-      await removeItem(s.itemId);
-      setHandled((h) => ({ ...h, [s.itemId]: "삭제했어요" }));
-    }
   };
 
   return (
@@ -193,13 +182,39 @@ export default function ReviewPage() {
               {insights.good.length > 0 && (
                 <div>
                   <div className="mb-1 text-xs font-semibold text-emerald-600">👍 잘한 것</div>
-                  <ul className="space-y-0.5">{insights.good.map((t) => <li key={t}>{t}</li>)}</ul>
+                  <ul className="space-y-0.5">{(insights.goodHabits ?? insights.good).map((t) => <li key={t}>{t}</li>)}</ul>
+                  {(insights.goodTodos?.length ?? 0) > 0 && (
+                    <>
+                      <div className="mt-2 mb-0.5 text-xs text-muted">중요 할일 완료</div>
+                      <ul className="space-y-0.5">
+                        {insights.goodTodos!.map((t) => <li key={t}>{t}</li>)}
+                        {(insights.goodTodosMore ?? 0) > 0 && <li className="text-muted">외 {insights.goodTodosMore}개</li>}
+                      </ul>
+                    </>
+                  )}
                 </div>
               )}
               {insights.stuck.length > 0 && (
                 <div>
                   <div className="mb-1 text-xs font-semibold text-red-500">🧱 막힌 것</div>
-                  <ul className="space-y-0.5">{insights.stuck.map((t) => <li key={t}>{t}</li>)}</ul>
+                  {insights.stuckHabits || insights.stuckTodos ? (
+                    <>
+                      {(insights.stuckHabits?.length ?? 0) > 0 && (
+                        <>
+                          <div className="mb-0.5 text-xs text-muted">습관</div>
+                          <ul className="space-y-0.5">{insights.stuckHabits!.map((t) => <li key={t}>{t}</li>)}</ul>
+                        </>
+                      )}
+                      {(insights.stuckTodos?.length ?? 0) > 0 && (
+                        <>
+                          <div className={cx("mb-0.5 text-xs text-muted", (insights.stuckHabits?.length ?? 0) > 0 && "mt-2")}>할일</div>
+                          <ul className="space-y-0.5">{insights.stuckTodos!.map((t) => <li key={t}>{t}</li>)}</ul>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <ul className="space-y-0.5">{insights.stuck.map((t) => <li key={t}>{t}</li>)}</ul>
+                  )}
                 </div>
               )}
               {insights.patterns.length > 0 && (
@@ -213,51 +228,51 @@ export default function ReviewPage() {
 
           {/* ③ 다음 기간 방향성 */}
           {insights.suggestions.length > 0 && (
-            <section className={cx(card, "space-y-3")}>
-              <div className="text-xs font-semibold text-muted">🧭 다음 {REVIEW_NAME[type] === "연간" ? "해" : "기간"}엔</div>
+            <section className={cx(card, "space-y-2.5")}>
+              <div>
+                <div className="text-xs font-semibold text-muted">🧭 다음 {REVIEW_NAME[type] === "연간" ? "해" : "기간"}엔</div>
+                {insights.suggestions.some((s) => s.kind !== "goal") && (
+                  <div className="mt-0.5 text-sm">횟수나 요일·시간을 조정해 보세요.</div>
+                )}
+              </div>
               {insights.suggestions.map((s) => {
                 const id = s.kind === "goal" ? s.goalId : s.itemId;
-                return (
-                  <div key={`${s.kind}-${id}`} className="space-y-2">
-                    <div className="text-sm">
-                      <span className="font-medium">{s.title}</span>
-                      {s.kind === "goal" && (
+                if (s.kind === "goal") {
+                  return (
+                    <div key={`goal-${id}`} className="space-y-2">
+                      <div className="text-sm">
+                        <span className="font-medium">{s.title}</span>
                         <span className={cx("ml-1.5 rounded-full px-1.5 py-0.5 text-[0.6875rem] font-semibold", s.verdict === "유지" ? "bg-emerald-500/15 text-emerald-600" : s.verdict === "축소" ? "bg-amber-500/15 text-amber-600" : "bg-red-500/15 text-red-500")}>
                           {s.verdict}
                         </span>
-                      )}
-                      <div className="text-xs text-muted">{s.text}</div>
-                    </div>
-                    {handled[id] || !stillWaiting(s) ? (
-                      <div className="text-xs font-medium text-accent">✓ {handled[id] ?? "이미 처리했어요"}</div>
-                    ) : (
-                      <div className="flex gap-1.5">
-                        {s.kind === "habit" && (
-                          <>
-                            <button type="button" className={cx(btn.outline, "flex-1 py-1.5 text-xs")} onClick={() => { const it = item(s.itemId); if (it) openItem({ item: it }); }}>
-                              시행 횟수 줄이기
-                            </button>
-                            <button type="button" className={cx(btn.outline, "flex-1 py-1.5 text-xs")} onClick={() => { const it = item(s.itemId); if (it) openItem({ item: it }); }}>
-                              시간·요일 조정
-                            </button>
-                          </>
-                        )}
-                        {s.kind === "todo" && (
-                          <>
-                            <button type="button" className={cx(btn.outline, "flex-1 py-1.5 text-xs")} onClick={() => void act(s, "carry")}>
-                              다음 기간으로 이월
-                            </button>
-                            <button type="button" className={cx(btn.outline, "flex-1 py-1.5 text-xs text-red-500")} onClick={() => void act(s, "archive")}>
-                              보관(삭제)
-                            </button>
-                          </>
-                        )}
-                        {s.kind === "goal" && (
-                          <Link href={`/goals?goal=${encodeURIComponent(s.goalId)}`} className={cx(btn.outline, "flex-1 py-1.5 text-center text-xs")}>
-                            목표 보기
-                          </Link>
-                        )}
+                        <div className="text-xs text-muted">{s.text}</div>
                       </div>
+                      <Link href={`/goals?goal=${encodeURIComponent(s.goalId)}`} className={cx(btn.outline, "block py-1.5 text-center text-xs")}>
+                        목표 보기
+                      </Link>
+                    </div>
+                  );
+                }
+                const done = s.kind === "todo" && !stillWaiting(s);
+                return (
+                  <div key={`${s.kind}-${id}`} className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1 text-sm">
+                      <span className="font-medium">{s.title}</span>
+                      <span className="ml-1 text-muted">({s.text})</span>
+                    </div>
+                    {done ? (
+                      <span className="shrink-0 text-xs font-medium text-accent">✓ 처리했어요</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className={cx(btn.outline, "shrink-0 px-3 py-1.5 text-xs")}
+                        onClick={() => {
+                          const it = item(s.itemId);
+                          if (it) openItem({ item: it });
+                        }}
+                      >
+                        조정하기
+                      </button>
                     )}
                   </div>
                 );

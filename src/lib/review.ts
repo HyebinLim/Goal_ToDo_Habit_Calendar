@@ -415,6 +415,13 @@ export interface ReviewInsights {
   headline: string;
   good: string[];
   stuck: string[];
+  /** 잘한 것: habits (up to 3 lines) and the important todos done (up to 3 names, then how many more). */
+  goodHabits?: string[];
+  goodTodos?: string[];
+  goodTodosMore?: number;
+  /** 막힌 것, habits and todos apart. */
+  stuckHabits?: string[];
+  stuckTodos?: string[];
   patterns: string[];
   suggestions: Suggestion[];
 }
@@ -433,31 +440,39 @@ export function renderReviewInsights(s: ReviewSnapshot, today: string): ReviewIn
     ? "아직 집계할 기록이 없어요"
     : `${head.join(" · ")}${d !== null ? ` (${PREV_NAME[s.type]} 대비 ${signedPp(d)})` : ""}`;
 
-  // 잘한 것 (최대 3)
-  const good: string[] = [];
-  const strong = s.habits.filter((h) => h.scheduled >= 3 && (h.rate ?? 0) >= 0.8);
-  if (strong.length) {
-    const h = strong[0];
-    good.push(`${h.title} ${pct(h.rate)} 달성 (${h.done}/${h.scheduled})`);
+  // 잘한 것: 습관 (최대 3줄), 중요 할일 (최대 3개)
+  const goodHabits: string[] = [];
+  const strong = s.habits
+    .filter((h) => h.scheduled >= 3 && (h.rate ?? 0) >= 0.8)
+    .sort((a, c) => (c.rate ?? 0) - (a.rate ?? 0) || c.bestStreak - a.bestStreak);
+  for (const h of strong.slice(0, 3)) {
+    goodHabits.push(`${h.title} ${pct(h.rate)} 달성 (${h.done}/${h.scheduled})${h.bestStreak >= 3 ? ` · 최장 ${h.bestStreak}일 연속` : ""}`);
   }
   const streak = [...s.habits].sort((a, c) => c.bestStreak - a.bestStreak)[0];
-  if (streak && streak.bestStreak >= 3 && streak.id !== strong[0]?.id) good.push(`${streak.title} ${streak.bestStreak}일 연속 유지`);
-  else if (streak && streak.bestStreak >= 3 && good.length) good[0] += ` · 최장 ${streak.bestStreak}일 연속`;
-  if (s.topTodos.length) {
-    const names = s.topTodos.slice(0, 2).map((t) => t.title).join(", ");
-    good.push(`중요 할일 완료: ${names}${s.topTodos.length > 2 ? ` 외 ${s.topTodos.length - 2}개` : ""}`);
+  if (goodHabits.length < 3 && streak && streak.bestStreak >= 3 && !strong.slice(0, 3).some((h) => h.id === streak.id)) {
+    goodHabits.push(`${streak.title} ${streak.bestStreak}일 연속 유지`);
   }
+  const goodTodos = s.topTodos.slice(0, 3).map((t) => t.title);
+  const goodTodosMore = Math.max(0, s.topTodos.length - 3);
+  const good = [...goodHabits];
+  if (goodTodos.length) good.push(`중요 할일 완료: ${goodTodos.join(", ")}${goodTodosMore ? ` 외 ${goodTodosMore}개` : ""}`);
 
-  // 막힌 것 (최대 3)
-  const stuck: string[] = [];
+  // 막힌 것: 습관과 할일 따로 (각 최대 3)
   const weak = s.habits.filter((h) => h.scheduled >= 3 && (h.rate ?? 1) < 0.5).sort((a, c) => (a.rate ?? 0) - (c.rate ?? 0));
-  for (const h of weak.slice(0, 2)) stuck.push(`${h.title} ${pct(h.rate)} (${h.done}/${h.scheduled})`);
+  const stuckHabits = weak.slice(0, 3).map((h) => `${h.title} ${pct(h.rate)} (${h.done}/${h.scheduled})`);
   for (const m of s.moved) {
-    if (stuck.length >= 3) break;
-    if (weak.some((h) => h.id === m.id)) continue;
-    const what = [m.moved ? `${m.moved}회 연기` : null, m.failed ? `${m.failed}회 실패` : null].filter(Boolean).join(" · ");
-    stuck.push(`${m.title} ${what}`);
+    if (stuckHabits.length >= 3) break;
+    if (m.kind !== "habit" || weak.some((h) => h.id === m.id)) continue;
+    stuckHabits.push(`${m.title} ${m.failed ? `${m.failed}회 실패` : `${m.moved}회 연기`}`);
   }
+  const stuckTodos: string[] = [];
+  for (const m of s.moved) {
+    if (stuckTodos.length >= 3) break;
+    if (m.kind !== "todo") continue;
+    const what = [m.moved ? `${m.moved}회 연기` : null, m.failed ? `${m.failed}회 실패` : null].filter(Boolean).join(" · ");
+    stuckTodos.push(`${m.title} ${what}`);
+  }
+  const stuck = [...stuckHabits, ...stuckTodos];
 
   // 패턴 (실제 데이터에서만, 최대 3)
   const patterns: string[] = [];
@@ -495,7 +510,10 @@ export function renderReviewInsights(s: ReviewSnapshot, today: string): ReviewIn
     const r = s.repeatedLow[0];
     patterns.push(`${r.title}은(는) ${r.of}번 중 ${r.low}번 50% 미만이었어요`);
   }
-  if (patterns.length < 3 && s.stale.length) patterns.push(`2주 넘게 밀린 할 일이 ${s.stale.length}개 있어요`);
+  if (patterns.length < 3 && s.stale.length) {
+    const names = s.stale.slice(0, 3).map((t) => t.title).join(", ");
+    patterns.push(`2주 넘게 밀린 할 일 ${s.stale.length}개: ${names}${s.stale.length > 3 ? ` 외 ${s.stale.length - 3}개` : ""}`);
+  }
 
   // 다음 기간 방향성 (1~3)
   const suggestions: Suggestion[] = [];
@@ -515,16 +533,27 @@ export function renderReviewInsights(s: ReviewSnapshot, today: string): ReviewIn
       suggestions.push({ kind: "goal", goalId: g.id, title: g.title, text, verdict });
     }
   } else {
-    for (const h of weak.slice(0, 2)) {
-      suggestions.push({ kind: "habit", itemId: h.id, title: h.title, text: `${pct(h.rate)}였어요. 횟수를 줄이거나 시간·요일을 옮겨 보세요` });
+    for (const h of weak.slice(0, 3)) {
+      suggestions.push({ kind: "habit", itemId: h.id, title: h.title, text: pct(h.rate) });
     }
-    for (const t of s.stale) {
-      if (suggestions.length >= 3) break;
-      suggestions.push({ kind: "todo", itemId: t.id, title: t.title, date: t.date, origin: t.origin, carryTo, text: `${t.days}일째 밀려 있어요` });
+    for (const t of s.stale.slice(0, 3)) {
+      suggestions.push({ kind: "todo", itemId: t.id, title: t.title, date: t.date, origin: t.origin, carryTo, text: `${t.days}일 밀림` });
     }
   }
 
-  return { version: 1, headline, good: good.slice(0, 3), stuck: stuck.slice(0, 3), patterns: patterns.slice(0, 3), suggestions: suggestions.slice(0, 3) };
+  return {
+    version: 1,
+    headline,
+    good,
+    stuck,
+    goodHabits,
+    goodTodos,
+    goodTodosMore,
+    stuckHabits,
+    stuckTodos,
+    patterns: patterns.slice(0, 3),
+    suggestions: suggestions.slice(0, 6),
+  };
 }
 
 export function reviewUrl(type: ReviewType, key: string): string {
