@@ -6,66 +6,87 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.net.Uri;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.os.Bundle;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.view.View;
 import android.widget.RemoteViews;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.List;
 import java.util.Locale;
 
-/** Home-screen widget: one week as a calendar, each day's items; ‹ › change the week. */
+/**
+ * Home-screen widget: one week as in the app's week calendar, hours down the side and each
+ * timed item a block over its hours, drawn into a picture (a widget can't place views freely).
+ * ‹ › change the week; a tap on a day opens it in the app.
+ */
 public class WeekCalendarWidgetProvider extends AppWidgetProvider {
     static final String ACTION_REFRESH = "com.goaltodohabit.app.WEEKCAL_REFRESH";
     static final String ACTION_SHIFT = "com.goaltodohabit.app.WEEKCAL_SHIFT";
-    private static final int[] HEADS = {R.id.wd0, R.id.wd1, R.id.wd2, R.id.wd3, R.id.wd4, R.id.wd5, R.id.wd6};
+    private static final int[] COLS = {R.id.col0, R.id.col1, R.id.col2, R.id.col3, R.id.col4, R.id.col5, R.id.col6};
     private static final String[] NAMES = {"일", "월", "화", "수", "목", "금", "토"};
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-        for (int id : ids) manager.updateAppWidget(id, build(context, id));
-        manager.notifyAppWidgetViewDataChanged(ids, R.id.grid);
+        renderAsync(context, ids);
     }
 
     @Override
-    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, android.os.Bundle options) {
-        manager.updateAppWidget(id, build(context, id));
-        manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.grid);
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
+        renderAsync(context, new int[] {id});
     }
 
     @Override
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
-        if (ACTION_REFRESH.equals(intent.getAction())) refreshAll(context);
-        if (Widgets.ACTION_FONT.equals(intent.getAction())) {
-            int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
-            if (id < 0) return;
-            Widgets.nextScale(context, id);
-            AppWidgetManager manager = AppWidgetManager.getInstance(context);
-            manager.updateAppWidget(id, build(context, id));
-            manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.grid);
-            return;
-        }
-        if (ACTION_SHIFT.equals(intent.getAction())) {
-            int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
+        String action = intent.getAction();
+        int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
+        if (ACTION_REFRESH.equals(action)) refreshAll(context);
+        else if (ACTION_SHIFT.equals(action) && id >= 0) {
             int by = intent.getIntExtra("by", 0);
-            if (id < 0) return;
             String key = "weekcal_offset_" + id;
             int offset = by == 0 ? 0 : WidgetData.prefs(context).getInt(key, 0) + by;
             WidgetData.prefs(context).edit().putInt(key, offset).apply();
-            AppWidgetManager manager = AppWidgetManager.getInstance(context);
-            manager.updateAppWidget(id, build(context, id));
-            manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.grid);
+            renderAsync(context, new int[] {id});
+        } else if (Widgets.ACTION_FONT.equals(action) && id >= 0) {
+            Widgets.nextScale(context, id);
+            renderAsync(context, new int[] {id});
         }
     }
 
     static void refreshAll(Context context) {
-        AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        int[] ids = manager.getAppWidgetIds(new ComponentName(context, WeekCalendarWidgetProvider.class));
-        if (ids == null || ids.length == 0) return;
-        for (int id : ids) manager.updateAppWidget(id, build(context, id));
-        manager.notifyAppWidgetViewDataChanged(ids, R.id.grid);
+        int[] ids = AppWidgetManager.getInstance(context).getAppWidgetIds(new ComponentName(context, WeekCalendarWidgetProvider.class));
+        if (ids != null && ids.length > 0) renderAsync(context, ids);
     }
 
-    /** The week the widget shows: this week moved by its ‹ › offset; its first day as YYYY-MM-DD. */
+    /** Draws off the main thread (it fetches the week first). */
+    private static void renderAsync(Context context, int[] ids) {
+        final Context app = context.getApplicationContext();
+        new Thread(() -> {
+            AppWidgetManager manager = AppWidgetManager.getInstance(app);
+            for (int id : ids) {
+                try {
+                    manager.updateAppWidget(id, build(app, manager, id));
+                } catch (Exception ignored) {
+                    // try again on the next refresh
+                }
+            }
+        }).start();
+    }
+
+    /** The week the widget shows: this week moved by its ‹ › offset. */
     static Calendar weekOf(Context context, int widgetId) {
         Calendar c = Calendar.getInstance();
         int ws = WidgetData.weekStart(context);
@@ -85,42 +106,287 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         return PendingIntent.getBroadcast(context, 5000 + widgetId * 4 + by + 1, i, PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable());
     }
 
-    private static RemoteViews build(Context context, int widgetId) {
-        RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_month);
+    private static RemoteViews build(Context context, AppWidgetManager manager, int widgetId) {
+        RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_weekcal);
         Calendar start = weekOf(context, widgetId);
         String week = key(start);
         Calendar end = (Calendar) start.clone();
         end.add(Calendar.DAY_OF_MONTH, 6);
         v.setTextViewText(R.id.header_title, (start.get(Calendar.MONTH) + 1) + "/" + start.get(Calendar.DAY_OF_MONTH)
                 + " ~ " + (end.get(Calendar.MONTH) + 1) + "/" + end.get(Calendar.DAY_OF_MONTH));
-        int ws = WidgetData.weekStart(context);
-        for (int k = 0; k < 7; k++) {
-            int dow = (k + ws) % 7;
-            v.setTextViewText(HEADS[k], NAMES[dow]);
-            v.setTextColor(HEADS[k], dow == 0 ? 0xffef4444 : dow == 6 ? 0xff3b82f6 : context.getColor(R.color.widget_muted));
-        }
-        v.setTextViewText(R.id.empty, WidgetData.token(context) == null ? context.getString(R.string.widget_not_connected) : "");
-
-        Intent svc = new Intent(context, MonthWidgetService.class);
-        svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
-        svc.putExtra("week", week);
-        svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
-        v.setRemoteAdapter(R.id.grid, svc);
-        v.setEmptyView(R.id.grid, R.id.empty);
-
-        v.setOnClickPendingIntent(R.id.btn_prev, shift(context, widgetId, -1));
-        v.setOnClickPendingIntent(R.id.btn_font, Widgets.fontButton(context, WeekCalendarWidgetProvider.class, widgetId));
         float scale = Widgets.scale(context, widgetId);
         Widgets.size(v, R.id.header_title, 15, scale);
-        for (int h : HEADS) Widgets.size(v, h, 11, scale);
+
+        v.setOnClickPendingIntent(R.id.btn_prev, shift(context, widgetId, -1));
         v.setOnClickPendingIntent(R.id.btn_next, shift(context, widgetId, 1));
-        // The dates: back to this week.
         v.setOnClickPendingIntent(R.id.header_title, shift(context, widgetId, 0));
+        v.setOnClickPendingIntent(R.id.btn_font, Widgets.fontButton(context, WeekCalendarWidgetProvider.class, widgetId));
         Intent refresh = new Intent(context, WeekCalendarWidgetProvider.class).setAction(ACTION_REFRESH);
         v.setOnClickPendingIntent(R.id.btn_refresh,
                 PendingIntent.getBroadcast(context, 31, refresh, PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable()));
-        v.setOnClickPendingIntent(R.id.empty, Widgets.openApp(context, 32));
-        v.setPendingIntentTemplate(R.id.grid, Widgets.openTemplate(context, 33));
+        for (int k = 0; k < 7; k++) {
+            Calendar d = (Calendar) start.clone();
+            d.add(Calendar.DAY_OF_MONTH, k);
+            Intent open = new Intent(context, MainActivity.class).setAction(Intent.ACTION_VIEW)
+                    .setData(Widgets.openDay(key(d)).getData()).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            v.setOnClickPendingIntent(COLS[k],
+                    PendingIntent.getActivity(context, 6000 + widgetId * 8 + k, open, PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable()));
+        }
+
+        if (WidgetData.token(context) == null) {
+            v.setViewVisibility(R.id.empty, View.VISIBLE);
+            v.setTextViewText(R.id.empty, context.getString(R.string.widget_not_connected));
+            v.setOnClickPendingIntent(R.id.empty, Widgets.openApp(context, 32));
+            return v;
+        }
+        String body = WidgetData.fetch(context, "/timeline?week=" + week + "&weekStart=" + WidgetData.weekStart(context), "cache_tl_" + week);
+        Bundle o = manager.getAppWidgetOptions(widgetId);
+        int wDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        int hDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        if (wDp <= 0) wDp = 300;
+        if (hDp <= 0) hDp = 300;
+        Bitmap bmp = draw(context, body, wDp - 20, hDp - 20 - 36, scale);
+        if (bmp == null) {
+            v.setViewVisibility(R.id.empty, View.VISIBLE);
+            String e = WidgetData.prefs(context).getString("error_cache_tl_" + week, null);
+            v.setTextViewText(R.id.empty, context.getString(R.string.widget_failed) + (e != null ? " (" + e + ")" : ""));
+        } else {
+            v.setViewVisibility(R.id.empty, View.GONE);
+            v.setImageViewBitmap(R.id.timeline, bmp);
+        }
         return v;
+    }
+
+    private static final class Block {
+        String title;
+        int start, end, color, col, cols;
+        boolean done;
+    }
+
+    private static final class Bar {
+        String title;
+        int color;
+        boolean done, first;
+    }
+
+    /** The week, drawn: dates on top, all-day bars, then the hours with each day's blocks. */
+    private static Bitmap draw(Context c, String body, int wDp, int hDp, float scale) {
+        if (body == null) return null;
+        List<List<Block>> days = new ArrayList<>();
+        List<List<Bar>> bars = new ArrayList<>();
+        int[] dayNum = new int[7];
+        int[] dow = new int[7];
+        boolean[] today = new boolean[7];
+        boolean[] holiday = new boolean[7];
+        int now;
+        try {
+            JSONObject root = new JSONObject(body);
+            now = root.optInt("now", -1);
+            JSONArray arr = root.getJSONArray("days");
+            for (int k = 0; k < 7 && k < arr.length(); k++) {
+                JSONObject d = arr.getJSONObject(k);
+                dayNum[k] = d.optInt("day");
+                dow[k] = d.optInt("dow");
+                today[k] = d.optBoolean("today");
+                holiday[k] = !d.optString("holiday").isEmpty();
+                List<Block> list = new ArrayList<>();
+                JSONArray bl = d.optJSONArray("blocks");
+                if (bl != null) for (int i = 0; i < bl.length(); i++) {
+                    JSONObject b = bl.getJSONObject(i);
+                    Block x = new Block();
+                    x.title = b.optString("title");
+                    x.start = b.optInt("start");
+                    x.end = Math.max(x.start + 15, b.optInt("end"));
+                    x.color = parse(b.optString("color"));
+                    x.done = b.optBoolean("done");
+                    list.add(x);
+                }
+                days.add(list);
+                List<Bar> bs = new ArrayList<>();
+                JSONArray ad = d.optJSONArray("allDay");
+                if (ad != null) for (int i = 0; i < ad.length(); i++) {
+                    JSONObject b = ad.getJSONObject(i);
+                    Bar x = new Bar();
+                    x.title = b.optString("title");
+                    x.color = parse(b.optString("color"));
+                    x.done = b.optBoolean("done");
+                    x.first = b.optBoolean("start") || k == 0;
+                    bs.add(x);
+                }
+                bars.add(bs);
+            }
+        } catch (Exception e) {
+            return null;
+        }
+        while (days.size() < 7) {
+            days.add(new ArrayList<>());
+            bars.add(new ArrayList<>());
+        }
+
+        float d = c.getResources().getDisplayMetrics().density;
+        float sd = c.getResources().getDisplayMetrics().scaledDensity;
+        // Keep the picture within what a widget may carry.
+        float px = d;
+        while (wDp * px * hDp * px * 4 > 6_000_000f && px > 1) px -= 0.25f;
+        int W = (int) (wDp * px);
+        int H = (int) (hDp * px);
+        float k = px / d; // drawing scale relative to the screen
+        Bitmap bmp = Bitmap.createBitmap(Math.max(1, W), Math.max(1, H), Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bmp);
+
+        int fg = c.getColor(R.color.widget_fg);
+        int muted = c.getColor(R.color.widget_muted);
+        int accent = c.getColor(R.color.widget_accent);
+        int line = (muted & 0x00ffffff) | 0x33000000;
+
+        float gutter = c.getResources().getDimension(R.dimen.timeline_gutter) * k;
+        float colW = (W - gutter) / 7f;
+        TextPaint small = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        small.setTextSize(9 * scale * sd * k);
+        TextPaint dateP = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        dateP.setTextSize(13 * scale * sd * k);
+        dateP.setFakeBoldText(true);
+        dateP.setTextAlign(Paint.Align.CENTER);
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        // Dates.
+        float headH = (small.getFontSpacing() + dateP.getFontSpacing() + 6 * d) * 1f;
+        small.setTextAlign(Paint.Align.CENTER);
+        for (int i = 0; i < 7; i++) {
+            float cx = gutter + colW * i + colW / 2;
+            int col = holiday[i] || dow[i] == 0 ? 0xffef4444 : dow[i] == 6 ? 0xff3b82f6 : fg;
+            small.setColor(today[i] ? accent : (holiday[i] || dow[i] == 0 ? 0xffef4444 : dow[i] == 6 ? 0xff3b82f6 : muted));
+            cv.drawText(NAMES[dow[i]], cx, small.getTextSize() + 1 * d, small);
+            float dy = small.getFontSpacing() + dateP.getTextSize() + 2 * d;
+            if (today[i]) {
+                fill.setColor(accent);
+                cv.drawCircle(cx, dy - dateP.getTextSize() * 0.36f, dateP.getTextSize() * 0.78f, fill);
+                dateP.setColor(Color.WHITE);
+            } else dateP.setColor(col);
+            cv.drawText(String.valueOf(dayNum[i]), cx, dy, dateP);
+        }
+        float y = headH;
+
+        // All-day bars (todos over several days), up to 2 rows.
+        int barRows = 0;
+        for (List<Bar> bs : bars) barRows = Math.max(barRows, Math.min(2, bs.size()));
+        float barH = (small.getFontSpacing() + 3 * d);
+        small.setTextAlign(Paint.Align.LEFT);
+        for (int i = 0; i < 7; i++) {
+            List<Bar> bs = bars.get(i);
+            for (int r = 0; r < Math.min(2, bs.size()); r++) {
+                Bar b = bs.get(r);
+                RectF rect = new RectF(gutter + colW * i, y + barH * r + 1 * d, gutter + colW * (i + 1), y + barH * (r + 1));
+                fill.setColor(b.done ? (b.color & 0x00ffffff) | 0x40000000 : b.color);
+                cv.drawRect(rect, fill);
+                if (b.first) {
+                    small.setColor(b.done ? muted : Color.WHITE);
+                    small.setStrikeThruText(b.done);
+                    CharSequence t = TextUtils.ellipsize(b.title, small, colW * 2 - 4 * d, TextUtils.TruncateAt.END);
+                    cv.save();
+                    cv.clipRect(rect.left, rect.top, W, rect.bottom);
+                    cv.drawText(t, 0, t.length(), rect.left + 2 * d, rect.bottom - 2.5f * d, small);
+                    cv.restore();
+                    small.setStrikeThruText(false);
+                }
+            }
+        }
+        y += barH * barRows + (barRows > 0 ? 2 * d : 0);
+
+        // The hours shown: 7 to 22, widened to take in every block of the week.
+        int from = 7 * 60, to = 22 * 60;
+        for (List<Block> list : days) for (Block b : list) {
+            from = Math.min(from, b.start / 60 * 60);
+            to = Math.max(to, Math.min(24 * 60, (b.end + 59) / 60 * 60));
+        }
+        float top = y;
+        float hourPx = (H - top) / ((to - from) / 60f);
+        Paint lp = new Paint();
+        lp.setColor(line);
+        lp.setStrokeWidth(Math.max(1, d * 0.6f));
+        small.setColor(muted);
+        small.setTextAlign(Paint.Align.RIGHT);
+        for (int h = from; h <= to; h += 60) {
+            float yy = top + (h - from) / 60f * hourPx;
+            cv.drawLine(gutter, yy, W, yy, lp);
+            if (h < to && hourPx > small.getFontSpacing() * 0.9f) cv.drawText(String.valueOf(h / 60), gutter - 3 * d, yy + small.getTextSize(), small);
+        }
+        for (int i = 0; i <= 7; i++) cv.drawLine(gutter + colW * i, top, gutter + colW * i, H, lp);
+
+        // Each day's blocks; overlapping ones share the column side by side.
+        TextPaint bt = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        bt.setTextSize(9 * scale * sd * k);
+        bt.setFakeBoldText(true);
+        for (int i = 0; i < 7; i++) {
+            List<Block> list = days.get(i);
+            layoutColumns(list);
+            for (Block b : list) {
+                float x0 = gutter + colW * i + colW * b.col / b.cols + 1 * d;
+                float x1 = gutter + colW * i + colW * (b.col + 1) / b.cols - 1 * d;
+                float y0 = top + (b.start - from) / 60f * hourPx + 0.5f * d;
+                float y1 = top + (b.end - from) / 60f * hourPx - 0.5f * d;
+                fill.setColor(b.done ? (b.color & 0x00ffffff) | 0x40000000 : b.color);
+                cv.drawRoundRect(new RectF(x0, y0, x1, y1), 3 * d, 3 * d, fill);
+                float tw = x1 - x0 - 3 * d;
+                float th = y1 - y0 - 2 * d;
+                if (tw < 4 * d || th < bt.getTextSize() * 0.8f) continue;
+                bt.setColor(b.done ? muted : Color.WHITE);
+                bt.setStrikeThruText(b.done);
+                int lines = Math.max(1, (int) (th / bt.getFontSpacing()));
+                StaticLayout sl = StaticLayout.Builder.obtain(b.title, 0, b.title.length(), bt, (int) tw)
+                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                        .setIncludePad(false)
+                        .setMaxLines(lines)
+                        .setEllipsize(TextUtils.TruncateAt.END)
+                        .build();
+                cv.save();
+                cv.clipRect(x0, y0, x1, y1);
+                cv.translate(x0 + 1.5f * d, y0 + 1 * d);
+                sl.draw(cv);
+                cv.restore();
+            }
+            // The time now, on today's column.
+            if (today[i] && now >= from && now <= to) {
+                float yy = top + (now - from) / 60f * hourPx;
+                Paint red = new Paint(Paint.ANTI_ALIAS_FLAG);
+                red.setColor(0xffef4444);
+                red.setStrokeWidth(1.5f * d);
+                cv.drawLine(gutter + colW * i, yy, gutter + colW * (i + 1), yy, red);
+                cv.drawCircle(gutter + colW * i, yy, 3 * d, red);
+            }
+        }
+        return bmp;
+    }
+
+    /** Side-by-side places for overlapping blocks (blocks sorted by start). */
+    private static void layoutColumns(List<Block> list) {
+        int i = 0;
+        while (i < list.size()) {
+            // A cluster: blocks chained by overlap.
+            int j = i;
+            int clusterEnd = list.get(i).end;
+            while (j + 1 < list.size() && list.get(j + 1).start < clusterEnd) {
+                j++;
+                clusterEnd = Math.max(clusterEnd, list.get(j).end);
+            }
+            List<Integer> colEnds = new ArrayList<>();
+            for (int n = i; n <= j; n++) {
+                Block b = list.get(n);
+                int col = -1;
+                for (int q = 0; q < colEnds.size(); q++) if (colEnds.get(q) <= b.start) { col = q; break; }
+                if (col < 0) { col = colEnds.size(); colEnds.add(b.end); } else colEnds.set(col, b.end);
+                b.col = col;
+            }
+            for (int n = i; n <= j; n++) list.get(n).cols = colEnds.size();
+            i = j + 1;
+        }
+    }
+
+    private static int parse(String color) {
+        try {
+            return Color.parseColor(color);
+        } catch (Exception e) {
+            return 0xff6366f1;
+        }
     }
 }

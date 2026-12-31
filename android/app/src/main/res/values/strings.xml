@@ -12,7 +12,7 @@
     <string name="widget_week_empty">이번 주 일정이 없어요</string>
     <string name="widget_month_name">월간 달력</string>
     <string name="widget_weekcal_name">주간 달력</string>
-    <string name="widget_weekcal_desc">한 주를 달력으로, 날짜별 일정</string>
+    <string name="widget_weekcal_desc">앱의 주간 캘린더처럼 시간과 타임블록</string>
     <string name="widget_month_desc">한 달 달력과 날짜별 일정 수</string>
     <string name="asset_statements">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://goal-to-do-habit-calendar.vercel.app\"}}]</string>
 </resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The hour labels' strip at the left of the week timeline widget (drawn and tapped alike). -->
+    <dimen name="timeline_gutter">22dp</dimen>
+</resources>

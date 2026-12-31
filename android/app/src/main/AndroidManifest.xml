@@ -146,7 +146,7 @@
                 android:resource="@xml/month_widget_info" />
         </receiver>
 
-        <!-- Home-screen widget: one week as a calendar (uses the month widget's cells). -->
+        <!-- Home-screen widget: one week as a timeline, like the app's week calendar. -->
         <receiver
             android:name=".WeekCalendarWidgetProvider"
             android:exported="true"
