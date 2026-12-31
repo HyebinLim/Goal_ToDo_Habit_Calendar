@@ -162,7 +162,9 @@ public class MonthWidgetService extends RemoteViewsService {
         public void onDataSetChanged() {
             String body = week != null
                     ? WidgetData.fetch(context, "/month?week=" + week + "&weekStart=" + WidgetData.weekStart(context), "cache_week_" + week)
-                    : WidgetData.fetch(context, "/month?month=" + month + "&weekStart=" + WidgetData.weekStart(context), "cache_month_" + month);
+                    : WidgetData.fetch(context, "/month?month=" + month + "&weekStart=" + WidgetData.weekStart(context)
+                            + Widgets.colorParam(context, widgetId), "cache_month_" + month + Widgets.colorParam(context, widgetId));
+            if (body != null && Widgets.colorPref(context, widgetId) == null) Widgets.sawColor(context, body);
             List<Cell> out = new ArrayList<>();
             if (body != null) {
                 try {

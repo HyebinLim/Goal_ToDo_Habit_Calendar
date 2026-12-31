@@ -24,6 +24,8 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/widget/[tok
       .map((o) => {
         const time = o.item.start_time ?? o.item.reminder_times[0] ?? null;
         return {
+          id: o.item.id,
+          day: o.span?.start ?? o.date,
           title: o.item.title,
           kind: o.item.kind,
           time: time ? formatTime(time) : "",

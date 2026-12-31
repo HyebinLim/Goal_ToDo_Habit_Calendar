@@ -32,7 +32,7 @@ import {
 } from "@/components/providers/SettingsProvider";
 import { NO_PRIORITY_SHADE } from "@/lib/priority";
 import { CheckCircle, Segmented, SortToggle, btn, cx } from "@/components/ui";
-import { NONE, filterSelection, matchesGoal } from "@/components/GoalFilter";
+import { makeSections } from "@/lib/sections";
 
 const BASE_HOUR = 35; // px per hour at 1x
 const ZOOM_MIN = 0.6;
@@ -60,7 +60,6 @@ const SWIPE_MAX_MS = 400;
 /** Pointer movement (px) still treated as "not moved". */
 const MOVE_TOLERANCE = 10;
 
-const SECTION_COLORS = ["#6366f1", "#f59e0b", "#10b981", "#ec4899", "#06b6d4", "#8b5cf6"];
 
 /**
  * The 할 일 / 습관 tabs (설정 → 탭 구성) as calendar sections, and which one an item belongs to:
@@ -69,22 +68,10 @@ const SECTION_COLORS = ["#6366f1", "#f59e0b", "#10b981", "#ec4899", "#06b6d4", "
 function useSections() {
   const { data } = useData();
   const { settings } = useSettings();
-  return useMemo(() => {
-    const ids = [...data.goals.filter((g) => !g.archived).map((g) => g.id), NONE];
-    const list = settings.tabs
-      .filter((t) => t.kind === "todos" || t.kind === "habits")
-      .map((t, i) => ({ tab: t, color: SECTION_COLORS[i % SECTION_COLORS.length], size: filterSelection(t.goal, ids).length }));
-    const of = (item: Item) => {
-      let best: (typeof list)[number] | undefined;
-      for (const s of list) {
-        if ((s.tab.kind === "todos") !== (item.kind === "todo")) continue;
-        if (!matchesGoal(item.goal_ids, s.tab.goal)) continue;
-        if (!best || s.size < best.size) best = s;
-      }
-      return best;
-    };
-    return { list, of };
-  }, [data.goals, settings.tabs]);
+  return useMemo(
+    () => makeSections(settings.tabs, data.goals.filter((g) => !g.archived).map((g) => g.id)),
+    [data.goals, settings.tabs],
+  );
 }
 
 function useColor() {

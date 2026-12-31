@@ -76,7 +76,7 @@ public class TodayWidgetService extends RemoteViewsService {
                 v.setTextViewText(R.id.day_label, now ? h.title + " · 지금" : h.title);
                 v.setTextColor(R.id.day_label, context.getColor(now ? R.color.widget_accent : R.color.widget_muted));
                 Widgets.size(v, R.id.day_label, 14, Widgets.scale(context, widgetId));
-                v.setOnClickFillInIntent(R.id.day_label, new Intent());
+                v.setOnClickFillInIntent(R.id.day_label, Widgets.openFill(null));
                 return v;
             }
             RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_item);
@@ -89,7 +89,9 @@ public class TodayWidgetService extends RemoteViewsService {
             Widgets.bindTitle(context, v, r.title, handled);
             Widgets.sizeRow(v, Widgets.scale(context, widgetId));
             v.setTextViewText(R.id.progress, r.progress);
-            v.setOnClickFillInIntent(R.id.item, new Intent());
+            v.setOnClickFillInIntent(R.id.item, Widgets.openFill(null));
+            if (r.id != null && !r.id.isEmpty() && r.date != null && !r.date.isEmpty())
+                v.setOnClickFillInIntent(R.id.dot, Widgets.toggleFill(r.id, r.date));
             return v;
         }
 

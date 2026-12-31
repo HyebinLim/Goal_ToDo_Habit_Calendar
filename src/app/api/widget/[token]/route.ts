@@ -36,6 +36,8 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/widget/[tok
       const time = o.item.start_time ?? o.item.reminder_times[0] ?? null;
       return {
         id: o.item.id,
+        // The day its check is kept on (a todo over several days: its first day).
+        date: o.span?.start ?? o.date,
         title: o.item.title,
         kind: o.item.kind,
         time: time ? formatTime(time) : "",

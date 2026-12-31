@@ -93,8 +93,7 @@ public class TodayWidgetProvider extends AppWidgetProvider {
         PendingIntent openApp = PendingIntent.getActivity(context, 2, open, PendingIntent.FLAG_UPDATE_CURRENT | immutable);
         v.setOnClickPendingIntent(R.id.header_title, openApp);
         v.setOnClickPendingIntent(R.id.empty, openApp);
-        v.setPendingIntentTemplate(R.id.list,
-                PendingIntent.getActivity(context, 3, open, PendingIntent.FLAG_UPDATE_CURRENT | mutable));
+        v.setPendingIntentTemplate(R.id.list, Widgets.clickTemplate(context, 3));
         return v;
     }
 }

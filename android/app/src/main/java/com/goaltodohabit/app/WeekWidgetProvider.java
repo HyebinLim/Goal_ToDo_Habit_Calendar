@@ -80,7 +80,7 @@ public class WeekWidgetProvider extends AppWidgetProvider {
         Widgets.size(v, R.id.header_title, 15, scale);
         Widgets.size(v, R.id.empty, 13, scale);
         v.setOnClickPendingIntent(R.id.empty, Widgets.openApp(context, 12));
-        v.setPendingIntentTemplate(R.id.list, Widgets.openTemplate(context, 13));
+        v.setPendingIntentTemplate(R.id.list, Widgets.clickTemplate(context, 13));
         return v;
     }
 }

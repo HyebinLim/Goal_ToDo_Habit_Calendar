@@ -63,6 +63,9 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         } else if (Widgets.ACTION_FONT.equals(action) && id >= 0) {
             Widgets.nextScale(context, id);
             renderAsync(context, new int[] {id});
+        } else if (Widgets.ACTION_COLOR.equals(action) && id >= 0) {
+            Widgets.nextColor(context, id);
+            renderAsync(context, new int[] {id});
         }
     }
 
@@ -121,6 +124,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.btn_next, shift(context, widgetId, 1));
         v.setOnClickPendingIntent(R.id.header_title, shift(context, widgetId, 0));
         v.setOnClickPendingIntent(R.id.btn_font, Widgets.fontButton(context, WeekCalendarWidgetProvider.class, widgetId));
+        v.setOnClickPendingIntent(R.id.btn_color, Widgets.colorButton(context, WeekCalendarWidgetProvider.class, widgetId));
         Intent refresh = new Intent(context, WeekCalendarWidgetProvider.class).setAction(ACTION_REFRESH);
         v.setOnClickPendingIntent(R.id.btn_refresh,
                 PendingIntent.getBroadcast(context, 31, refresh, PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable()));
@@ -139,7 +143,11 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
             v.setOnClickPendingIntent(R.id.empty, Widgets.openApp(context, 32));
             return v;
         }
-        String body = WidgetData.fetch(context, "/timeline?week=" + week + "&weekStart=" + WidgetData.weekStart(context), "cache_tl_" + week);
+        String color = Widgets.colorParam(context, widgetId);
+        String body = WidgetData.fetch(context, "/timeline?week=" + week + "&weekStart=" + WidgetData.weekStart(context) + color,
+                "cache_tl_" + week + color);
+        if (body != null && Widgets.colorPref(context, widgetId) == null) Widgets.sawColor(context, body);
+        v.setTextViewText(R.id.btn_color, Widgets.colorLabel(context, widgetId));
         Bundle o = manager.getAppWidgetOptions(widgetId);
         int wDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         int hDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
@@ -148,7 +156,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         Bitmap bmp = draw(context, body, wDp - 20, hDp - 20 - 36, scale);
         if (bmp == null) {
             v.setViewVisibility(R.id.empty, View.VISIBLE);
-            String e = WidgetData.prefs(context).getString("error_cache_tl_" + week, null);
+            String e = WidgetData.prefs(context).getString("error_cache_tl_" + week + color, null);
             v.setTextViewText(R.id.empty, context.getString(R.string.widget_failed) + (e != null ? " (" + e + ")" : ""));
         } else {
             v.setViewVisibility(R.id.empty, View.GONE);
@@ -178,16 +186,20 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         int[] dow = new int[7];
         boolean[] today = new boolean[7];
         boolean[] holiday = new boolean[7];
-        int now;
+        boolean[] nowHere = new boolean[7];
+        int now, from, to;
         try {
             JSONObject root = new JSONObject(body);
             now = root.optInt("now", -1);
+            from = root.optInt("from", 5 * 60);
+            to = root.optInt("to", 26 * 60);
             JSONArray arr = root.getJSONArray("days");
             for (int k = 0; k < 7 && k < arr.length(); k++) {
                 JSONObject d = arr.getJSONObject(k);
                 dayNum[k] = d.optInt("day");
                 dow[k] = d.optInt("dow");
                 today[k] = d.optBoolean("today");
+                nowHere[k] = d.optBoolean("nowHere", today[k]);
                 holiday[k] = !d.optString("holiday").isEmpty();
                 List<Block> list = new ArrayList<>();
                 JSONArray bl = d.optJSONArray("blocks");
@@ -293,12 +305,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         }
         y += barH * barRows + (barRows > 0 ? 2 * d : 0);
 
-        // The hours shown: 7 to 22, widened to take in every block of the week.
-        int from = 7 * 60, to = 22 * 60;
-        for (List<Block> list : days) for (Block b : list) {
-            from = Math.min(from, b.start / 60 * 60);
-            to = Math.max(to, Math.min(24 * 60, (b.end + 59) / 60 * 60));
-        }
+        // The hours shown: as the app's week view (from 05:00, or 02:00 with 새벽 시간 보기, to 02:00).
         float top = y;
         float hourPx = (H - top) / ((to - from) / 60f);
         Paint lp = new Paint();
@@ -309,7 +316,9 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         for (int h = from; h <= to; h += 60) {
             float yy = top + (h - from) / 60f * hourPx;
             cv.drawLine(gutter, yy, W, yy, lp);
-            if (h < to && hourPx > small.getFontSpacing() * 0.9f) cv.drawText(String.valueOf(h / 60), gutter - 3 * d, yy + small.getTextSize(), small);
+            // Every hour when there is room, else every 2nd / 3rd.
+            int every = hourPx > small.getFontSpacing() * 1.1f ? 1 : hourPx * 2 > small.getFontSpacing() * 1.1f ? 2 : 3;
+            if (h < to && ((h / 60) % every == 0)) cv.drawText(String.valueOf((h / 60) % 24), gutter - 3 * d, yy + small.getTextSize(), small);
         }
         for (int i = 0; i <= 7; i++) cv.drawLine(gutter + colW * i, top, gutter + colW * i, H, lp);
 
@@ -346,7 +355,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
                 cv.restore();
             }
             // The time now, on today's column.
-            if (today[i] && now >= from && now <= to) {
+            if (nowHere[i] && now >= from && now <= to) {
                 float yy = top + (now - from) / 60f * hourPx;
                 Paint red = new Paint(Paint.ANTI_ALIAS_FLAG);
                 red.setColor(0xffef4444);

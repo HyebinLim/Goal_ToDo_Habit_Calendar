@@ -1,9 +1,11 @@
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { NO_STORE, loadWidgetFeed, widgetColor } from "@/lib/widgetFeed";
+import { NO_STORE, calendarColor, colorMode, loadWidgetFeed, widgetPrefs } from "@/lib/widgetFeed";
 import { buildIndex, occurrencesOn } from "@/lib/recurrence";
 import { nowInZone } from "@/lib/reminders";
 import { addDays, dayOfWeek, startOfWeek, timeToMinutes } from "@/lib/date";
 import { holidayName } from "@/lib/holidays";
+
+const DAY_START = 2 * 60;
 
 /**
  * The week timeline widget: /api/widget/<token>/timeline?week=YYYY-MM-DD&weekStart=0|1
@@ -13,7 +15,7 @@ import { holidayName } from "@/lib/holidays";
 export async function GET(request: Request, ctx: RouteContext<"/api/widget/[token]/timeline">) {
   if (!isSupabaseConfigured) return Response.json({ error: "not configured" }, { status: 503 });
   const { token } = await ctx.params;
-  const loaded = await loadWidgetFeed(token);
+  const [loaded, prefs] = await Promise.all([loadWidgetFeed(token), widgetPrefs(token)]);
   if (loaded instanceof Response) return loaded;
   const { feed, app } = loaded;
 
@@ -23,24 +25,39 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
   const week = /^\d{4}-\d{2}-\d{2}$/.test(params.get("week") ?? "") ? params.get("week")! : today;
   const first = startOfWeek(week, weekStart);
   const index = buildIndex(app, weekStart);
-  const colorOf = widgetColor(feed);
-
-  const days = Array.from({ length: 7 }, (_, n) => {
-    const date = addDays(first, n);
-    const occ = occurrencesOn(app, index, date).filter((o) => !o.item.parent_id);
-    const blocks = occ
-      .filter((o) => !o.span && o.item.start_time)
+  const mode = colorMode(request, prefs);
+  const colorOf = calendarColor(feed, app, prefs, mode);
+  // As the app's week view: a day runs 02:00 → 02:00 the next morning, the small hours
+  // (02:00–05:00) shown only with 새벽 시간 보기. Minutes are counted from midnight (up to 26:00).
+  const from = prefs.showNight ? DAY_START : DAY_START + 3 * 60;
+  const to = 24 * 60 + DAY_START;
+  const timed = (date: string, shift: number) =>
+    occurrencesOn(app, index, date)
+      .filter((o) => !o.item.parent_id && !o.span && o.item.start_time)
       .map((o) => {
         const start = timeToMinutes(o.item.start_time)!;
         const end = timeToMinutes(o.item.end_time);
         return {
           title: o.item.title,
-          start,
-          end: end !== null && end > start ? end : Math.min(24 * 60, start + 30),
+          start: start + shift,
+          end: (end !== null && end > start ? end : Math.min(24 * 60, start + 30)) + shift,
           color: colorOf(o),
           done: o.done || o.failed,
         };
-      })
+      });
+  const nowDay = now < DAY_START ? addDays(today, -1) : today;
+
+  const days = Array.from({ length: 7 }, (_, n) => {
+    const date = addDays(first, n);
+    const occ = occurrencesOn(app, index, date).filter((o) => !o.item.parent_id);
+    // This day's from 02:00, then the next day's before 02:00 (after midnight, as in the app).
+    const blocks = [
+      ...timed(date, 0).filter((b) => b.start >= DAY_START),
+      ...timed(addDays(date, 1), 24 * 60).filter((b) => b.start < to),
+    ]
+      .map((b) => ({ ...b, end: Math.min(b.end, to) }))
+      .filter((b) => b.end > from)
+      .map((b) => ({ ...b, start: Math.max(b.start, from) }))
       .sort((a, b) => a.start - b.start || b.end - a.end);
     const allDay = occ
       .filter((o) => o.span)
@@ -50,10 +67,12 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
       day: Number(date.slice(8)),
       dow: dayOfWeek(date),
       today: date === today,
+      nowHere: date === nowDay,
       holiday: holidayName(date) ?? "",
       blocks,
       allDay,
     };
   });
-  return Response.json({ today, now, days }, NO_STORE);
+  // The time now on the same scale (after midnight → 24:00+, on the day before's column).
+  return Response.json({ today, now: now < DAY_START ? now + 24 * 60 : now, from, to, color: mode, days }, NO_STORE);
 }

@@ -35,10 +35,11 @@ public class MonthWidgetProvider extends AppWidgetProvider {
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         if (ACTION_REFRESH.equals(intent.getAction())) refreshAll(context);
-        if (Widgets.ACTION_FONT.equals(intent.getAction())) {
+        if (Widgets.ACTION_FONT.equals(intent.getAction()) || Widgets.ACTION_COLOR.equals(intent.getAction())) {
             int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
             if (id < 0) return;
-            Widgets.nextScale(context, id);
+            if (Widgets.ACTION_COLOR.equals(intent.getAction())) Widgets.nextColor(context, id);
+            else Widgets.nextScale(context, id);
             AppWidgetManager manager = AppWidgetManager.getInstance(context);
             manager.updateAppWidget(id, build(context, id));
             manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.grid);
@@ -100,6 +101,8 @@ public class MonthWidgetProvider extends AppWidgetProvider {
 
         v.setOnClickPendingIntent(R.id.btn_prev, shift(context, widgetId, -1));
         v.setOnClickPendingIntent(R.id.btn_font, Widgets.fontButton(context, MonthWidgetProvider.class, widgetId));
+        v.setTextViewText(R.id.btn_color, Widgets.colorLabel(context, widgetId));
+        v.setOnClickPendingIntent(R.id.btn_color, Widgets.colorButton(context, MonthWidgetProvider.class, widgetId));
         float scale = Widgets.scale(context, widgetId);
         Widgets.size(v, R.id.header_title, 15, scale);
         for (int h : HEADS) Widgets.size(v, h, 11, scale);

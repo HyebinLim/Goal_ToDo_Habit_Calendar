@@ -19,7 +19,7 @@ final class WidgetData {
     private static final String PREFS = "widget";
 
     static final class Row {
-        String id, title, time, progress, section;
+        String id, title, time, progress, section, date;
         boolean done, failed, habit;
         int color;
     }
@@ -92,6 +92,30 @@ final class WidgetData {
         return prefs(c).getString(cacheKey, null);
     }
 
+    /** POST /api/widget/<token>/done: checks (or unchecks) an item on a day. True when saved. */
+    static boolean toggle(Context c, String itemId, String date) {
+        String token = token(c);
+        if (token == null) return false;
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(BuildConfig.APP_ORIGIN + "/api/widget/" + token + "/done").openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            JSONObject b = new JSONObject();
+            b.put("itemId", itemId);
+            b.put("date", date);
+            conn.getOutputStream().write(b.toString().getBytes(StandardCharsets.UTF_8));
+            return conn.getResponseCode() == 200;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
     /** Fetches today's list (network; not on the main thread). Falls back to the cached copy. */
     static Today load(Context c) {
         String token = token(c);
@@ -152,6 +176,7 @@ final class WidgetData {
                     JSONObject it = items.getJSONObject(i);
                     Row r = new Row();
                     r.id = it.optString("id");
+                    r.date = it.optString("date", "");
                     r.title = it.optString("title");
                     r.time = it.optString("time");
                     r.progress = it.optString("progress");

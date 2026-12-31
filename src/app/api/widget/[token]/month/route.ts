@@ -1,5 +1,5 @@
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { NO_STORE, loadWidgetFeed, widgetColor } from "@/lib/widgetFeed";
+import { NO_STORE, calendarColor, colorMode, loadWidgetFeed, widgetPrefs } from "@/lib/widgetFeed";
 import { buildIndex, occurrencesOn } from "@/lib/recurrence";
 import { nowInZone } from "@/lib/reminders";
 import { addDays, startOfWeek } from "@/lib/date";
@@ -12,7 +12,7 @@ import { holidayName } from "@/lib/holidays";
 export async function GET(request: Request, ctx: RouteContext<"/api/widget/[token]/month">) {
   if (!isSupabaseConfigured) return Response.json({ error: "not configured" }, { status: 503 });
   const { token } = await ctx.params;
-  const loaded = await loadWidgetFeed(token);
+  const [loaded, prefs] = await Promise.all([loadWidgetFeed(token), widgetPrefs(token)]);
   if (loaded instanceof Response) return loaded;
   const { feed, app } = loaded;
 
@@ -21,7 +21,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
   const month = /^\d{4}-\d{2}$/.test(params.get("month") ?? "") ? params.get("month")! : today.slice(0, 7);
   const weekStart = params.get("weekStart") === "0" ? 0 : 1;
   const index = buildIndex(app, weekStart);
-  const colorOf = widgetColor(feed);
+  const mode = colorMode(request, prefs);
+  const colorOf = calendarColor(feed, app, prefs, mode);
 
   // ?week=YYYY-MM-DD: just the 7 days of that week (the one-week calendar widget).
   const week = /^\d{4}-\d{2}-\d{2}$/.test(params.get("week") ?? "") ? params.get("week")! : null;
@@ -50,5 +51,5 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
     };
   });
   const [y, m] = month.split("-").map(Number);
-  return Response.json({ month, label: `${y}년 ${m}월`, today, weekStart, days }, NO_STORE);
+  return Response.json({ month, label: `${y}년 ${m}월`, today, weekStart, color: mode, days }, NO_STORE);
 }

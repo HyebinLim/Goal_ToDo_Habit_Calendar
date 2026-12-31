@@ -70,10 +70,71 @@ final class Widgets {
 
     /** A list row's text sizes. */
     static void sizeRow(android.widget.RemoteViews v, float scale) {
-        size(v, R.id.dot, 17, scale);
+        size(v, R.id.dot, 20, scale);
         size(v, R.id.time, 14, scale);
         size(v, R.id.progress, 14, scale);
         size(v, R.id.title, 16, scale);
+    }
+
+    static final String ACTION_COLOR = "com.goaltodohabit.app.WIDGET_COLOR";
+
+    /** The widget's own 탭별 / 목표별 choice, or null to follow the app's setting. */
+    static String colorPref(Context c, int widgetId) {
+        return WidgetData.prefs(c).getString("color_" + widgetId, null);
+    }
+
+    /** "&color=…" for the widget's request (nothing when it follows the app). */
+    static String colorParam(Context c, int widgetId) {
+        String p = colorPref(c, widgetId);
+        return p == null ? "" : "&color=" + p;
+    }
+
+    /** What the widget shows now: its own choice, else what the app's setting was last time. */
+    static String colorShown(Context c, int widgetId) {
+        String p = colorPref(c, widgetId);
+        return p != null ? p : WidgetData.prefs(c).getString("color_seen", "tab");
+    }
+
+    static void nextColor(Context c, int widgetId) {
+        WidgetData.prefs(c).edit().putString("color_" + widgetId, "goal".equals(colorShown(c, widgetId)) ? "tab" : "goal").apply();
+    }
+
+    static String colorLabel(Context c, int widgetId) {
+        return "goal".equals(colorShown(c, widgetId)) ? "목표별" : "탭별";
+    }
+
+    static PendingIntent colorButton(Context c, Class<?> provider, int widgetId) {
+        Intent i = new Intent(c, provider).setAction(ACTION_COLOR).putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+        return PendingIntent.getBroadcast(c, 7000 + widgetId, i, PendingIntent.FLAG_UPDATE_CURRENT | immutable());
+    }
+
+    /** Remembers which coloring the app's setting gave (for the button's label). */
+    static void sawColor(Context c, String body) {
+        try {
+            String mode = new org.json.JSONObject(body).optString("color", "");
+            if (!mode.isEmpty()) WidgetData.prefs(c).edit().putString("color_seen", mode).apply();
+        } catch (Exception ignored) {
+            // keep the last one
+        }
+    }
+
+    /** Taps in the list widgets go to WidgetClickActivity: open the app, or check an item. */
+    static PendingIntent clickTemplate(Context c, int request) {
+        Intent i = new Intent(c, WidgetClickActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(c, request, i, PendingIntent.FLAG_UPDATE_CURRENT | mutable());
+    }
+
+    /** A row's fill-in: open the app (on a day, or as it is). */
+    static Intent openFill(String date) {
+        Intent i = new Intent().putExtra("do", "open");
+        if (date != null) i.putExtra("date", date);
+        return i;
+    }
+
+    /** The circle's fill-in: check (or uncheck) that item on that day. */
+    static Intent toggleFill(String id, String date) {
+        return new Intent().putExtra("do", "toggle").putExtra("id", id).putExtra("date", date)
+                .setData(Uri.parse("gthcwidget://toggle/" + id + "/" + date));
     }
 
     /** The fill-in for a day: the app's calendar on that day. */

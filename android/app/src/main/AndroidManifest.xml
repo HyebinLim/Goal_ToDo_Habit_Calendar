@@ -55,6 +55,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Taps in the list widgets: open the app, or check an item without opening it. -->
+        <activity
+            android:name=".WidgetClickActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- Takes the widget's secret address from the app's settings (gthcwidget://setup?token=...). -->
         <activity
             android:name=".WidgetSetupActivity"
