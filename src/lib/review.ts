@@ -452,10 +452,11 @@ export function renderReviewInsights(s: ReviewSnapshot, today: string): ReviewIn
   if (goodHabits.length < 3 && streak && streak.bestStreak >= 3 && !strong.slice(0, 3).some((h) => h.id === streak.id)) {
     goodHabits.push(`${streak.title} ${streak.bestStreak}일 연속 유지`);
   }
-  const goodTodos = s.topTodos.slice(0, 3).map((t) => t.title);
-  const goodTodosMore = Math.max(0, s.topTodos.length - 3);
+  // All of them: the page fills up to 3 lines and counts the rest ("외 N개").
+  const goodTodos = s.topTodos.map((t) => t.title);
+  const goodTodosMore = 0;
   const good = [...goodHabits];
-  if (goodTodos.length) good.push(`중요 할일 완료: ${goodTodos.join(", ")}${goodTodosMore ? ` 외 ${goodTodosMore}개` : ""}`);
+  if (goodTodos.length) good.push(`중요 할일 완료: ${goodTodos.slice(0, 3).join(", ")}${goodTodos.length > 3 ? ` 외 ${goodTodos.length - 3}개` : ""}`);
 
   // 막힌 것: 습관과 할일 따로 (각 최대 3)
   const weak = s.habits.filter((h) => h.scheduled >= 3 && (h.rate ?? 1) < 0.5).sort((a, c) => (a.rate ?? 0) - (c.rate ?? 0));

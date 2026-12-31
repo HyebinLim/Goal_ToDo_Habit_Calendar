@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { todayKey } from "@/lib/date";
 import { getSupabase } from "@/lib/supabase/client";
 import { loadReview, saveReview } from "@/lib/reviewStore";
@@ -38,6 +38,42 @@ function Delta({ pp }: { pp: number | null }) {
 }
 
 const card = "rounded-2xl border border-line bg-surface p-4";
+
+/**
+ * Names in a row, "A • B • C", filling up to `lines` lines; what doesn't fit is counted at the
+ * end ("외 N개"). Measured in place, so it fits whatever the screen width.
+ */
+function InlineList({ names, more = 0, lines = 3 }: { names: string[]; more?: number; lines?: number }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [shown, setShown] = useState(names.length);
+  const [width, setWidth] = useState(0);
+  // Back to all of them when the names or the width change; the effect below trims again.
+  const [seen, setSeen] = useState({ names, width });
+  if (seen.names !== names || seen.width !== width) {
+    setSeen({ names, width });
+    setShown(names.length);
+  }
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const lineH = parseFloat(getComputedStyle(el).lineHeight) || 20;
+    if (el.scrollHeight > lineH * lines + 2 && shown > 1) setShown((n) => n - 1);
+  }, [shown, lines]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(Math.round(el.clientWidth)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const rest = names.length - shown + more;
+  return (
+    <p ref={ref} className="leading-relaxed">
+      {names.slice(0, shown).join(" • ")}
+      {rest > 0 && <span className="whitespace-nowrap text-muted"> 외 {rest}개</span>}
+    </p>
+  );
+}
 
 /** One period's review: numbers, what went well or got stuck, and what to change next. */
 export default function ReviewPage() {
@@ -141,21 +177,28 @@ export default function ReviewPage() {
       ) : (
         <>
           {/* ① 숫자 요약 */}
-          <section className={card}>
-            <div className="grid grid-cols-2 gap-3">
+          <section className={cx(card, "!py-3")}>
+            <div className="grid grid-cols-2 divide-x divide-line">
               {[
-                { label: "습관 달성률", rate: snapshot.habit.rate, delta: snapshot.delta.habit, sub: `${snapshot.habit.done}/${snapshot.habit.scheduled}` },
-                { label: "할일 완료율", rate: snapshot.todo.rate, delta: snapshot.delta.todo, sub: `${snapshot.todo.done}/${snapshot.todo.total}` },
-              ].map((n) => (
-                <div key={n.label}>
-                  <div className="text-xs text-muted">{n.label}</div>
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-2xl font-bold tabular-nums">{pct(n.rate)}</span>
-                    <Delta pp={n.delta} />
+                { label: "습관", rate: snapshot.habit.rate, delta: snapshot.delta.habit, sub: `${snapshot.habit.done}/${snapshot.habit.scheduled}`, color: "#10b981" },
+                { label: "할일", rate: snapshot.todo.rate, delta: snapshot.delta.todo, sub: `${snapshot.todo.done}/${snapshot.todo.total}`, color: "#6366f1" },
+              ].map((n, k) => (
+                <div key={n.label} className={cx("min-w-0", k === 0 ? "pr-3" : "pl-3")}>
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span className="text-xs font-medium text-muted">{n.label}</span>
+                    <span className="text-[0.6875rem] text-muted tabular-nums">{n.sub}</span>
                   </div>
-                  <div className="text-xs text-muted tabular-nums">
-                    {n.sub}
-                    {n.delta !== null && ` · ${PREV[type]} 대비`}
+                  <div className="flex h-8 items-center justify-between gap-1">
+                    <span className="text-xl font-bold leading-tight tabular-nums">{pct(n.rate)}</span>
+                    {n.delta !== null && (
+                      <span className="flex flex-col items-end whitespace-nowrap text-[0.6875rem] leading-tight">
+                        <Delta pp={n.delta} />
+                        <span className="text-[0.625rem] text-muted">{PREV[type]} 대비</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-2">
+                    <div className="h-full rounded-full" style={{ width: `${Math.round((n.rate ?? 0) * 100)}%`, background: n.color }} />
                   </div>
                 </div>
               ))}
@@ -186,10 +229,7 @@ export default function ReviewPage() {
                   {(insights.goodTodos?.length ?? 0) > 0 && (
                     <>
                       <div className="mt-2 mb-0.5 text-xs text-muted">중요 할일 완료</div>
-                      <ul className="space-y-0.5">
-                        {insights.goodTodos!.map((t) => <li key={t}>{t}</li>)}
-                        {(insights.goodTodosMore ?? 0) > 0 && <li className="text-muted">외 {insights.goodTodosMore}개</li>}
-                      </ul>
+                      <InlineList names={insights.goodTodos!} more={insights.goodTodosMore ?? 0} />
                     </>
                   )}
                 </div>
