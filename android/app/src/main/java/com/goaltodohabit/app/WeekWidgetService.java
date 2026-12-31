@@ -20,7 +20,7 @@ public class WeekWidgetService extends RemoteViewsService {
 
     static final class Row {
         boolean day;
-        String id, day, date, label, title, time;
+        String id, checkDay, date, label, title, time;
         boolean red, done, failed;
         int color;
     }
@@ -60,7 +60,7 @@ public class WeekWidgetService extends RemoteViewsService {
                             Row r = new Row();
                             r.date = h.date;
                             r.id = it.optString("id", "");
-                            r.day = it.optString("day", h.date);
+                            r.checkDay = it.optString("day", h.date);
                             r.title = it.optString("title");
                             r.time = it.optString("time");
                             r.done = it.optBoolean("done");
@@ -107,7 +107,7 @@ public class WeekWidgetService extends RemoteViewsService {
             Widgets.sizeRow(v, Widgets.scale(context, widgetId));
             v.setTextViewText(R.id.progress, "");
             v.setOnClickFillInIntent(R.id.item, Widgets.openFill(r.date));
-            if (!r.id.isEmpty()) v.setOnClickFillInIntent(R.id.dot, Widgets.toggleFill(r.id, r.day));
+            if (!r.id.isEmpty()) v.setOnClickFillInIntent(R.id.dot, Widgets.toggleFill(r.id, r.checkDay));
             return v;
         }
 
