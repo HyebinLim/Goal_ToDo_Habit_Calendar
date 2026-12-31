@@ -7,7 +7,7 @@
  */
 import type { AppData, Item } from "./types";
 import { addDays, diffDays, fromKey, startOfWeek, toKey } from "./date";
-import { buildIndex, occurrencesOn, timesOn, type DataIndex } from "./recurrence";
+import { buildIndex, isPeriodTarget, occurrencesOn, timesOn, type DataIndex } from "./recurrence";
 import { periodStats } from "./periods";
 import { goalOverall } from "./goalStats";
 
@@ -105,6 +105,10 @@ export interface HabitStat {
   /** null when nothing was due. */
   rate: number | null;
   bestStreak: number;
+  /** What a streak counts: 일 (every day), 회 (set days / every N), 주 · 개월 · 년 (N times a period). */
+  streakUnit?: string;
+  /** Its rate in each part of the period (weeks of a month, months of a quarter, …). */
+  trend?: (number | null)[];
 }
 
 export interface GoalPaceStat {
@@ -182,6 +186,12 @@ function bucketOf(item: Item, date: string): TimeBucket {
   return h < 12 ? "morning" : h < 18 ? "afternoon" : "evening";
 }
 
+/** What a habit's streak counts: days if it's every day, periods for "N times a week", else times. */
+export function streakUnitOf(i: Item): string {
+  if (isPeriodTarget(i)) return ({ week: "주", month: "개월", year: "년" } as Record<string, string>)[i.target_period ?? ""] ?? "회";
+  return i.recurrence === "daily" || (i.recurrence === "interval" && (i.recur_interval ?? 1) === 1) ? "일" : "회";
+}
+
 function habitsIn(data: AppData, idx: DataIndex, start: string, upto: string, today: string): HabitStat[] {
   const out: HabitStat[] = [];
   for (const i of data.items) {
@@ -190,7 +200,8 @@ function habitsIn(data: AppData, idx: DataIndex, start: string, upto: string, to
     const scheduled = st.scheduled / st.scale;
     if (!scheduled) continue;
     const done = Math.min(scheduled, st.done / st.scale);
-    out.push({ id: i.id, title: i.title, goalIds: i.goal_ids, scheduled, done, rate: done / scheduled, bestStreak: st.bestStreak });
+    const streakUnit = streakUnitOf(i);
+    out.push({ id: i.id, title: i.title, goalIds: i.goal_ids, scheduled, done, rate: done / scheduled, bestStreak: st.bestStreak, streakUnit });
   }
   return out;
 }
@@ -359,11 +370,16 @@ export function buildReviewSnapshot(
     rate: periodRates(data, idx, p.start, p.end, today).rate,
   }));
   const lowCount = new Map<string, number>();
-  for (const p of parts) {
+  const habitTrend = new Map<string, (number | null)[]>();
+  parts.forEach((p, n) => {
     for (const h of habitsIn(data, idx, p.start, p.end < upto ? p.end : upto, today)) {
       if (h.scheduled >= 2 && h.rate !== null && h.rate < 0.5) lowCount.set(h.id, (lowCount.get(h.id) ?? 0) + 1);
+      const row = habitTrend.get(h.id) ?? parts.map(() => null);
+      row[n] = h.rate;
+      habitTrend.set(h.id, row);
     }
-  }
+  });
+  for (const h of habits) if (habitTrend.has(h.id)) h.trend = habitTrend.get(h.id);
   const repeatedLow = [...lowCount]
     .filter(([, n]) => n >= 2)
     .map(([id, n]) => ({ id, title: idx.itemsById.get(id)?.title ?? "", low: n, of: parts.length }))
@@ -409,6 +425,24 @@ export type Suggestion =
   | { kind: "todo"; itemId: string; title: string; date: string; origin: string; text: string; carryTo: string }
   | { kind: "goal"; goalId: string; title: string; text: string; verdict: "유지" | "축소" | "교체 후보" };
 
+export interface HabitRow {
+  id: string;
+  title: string;
+  rate: number | null;
+  done: number;
+  scheduled: number;
+  /** "최장 4주 연속", or "" (also "N회 실패" for a habit stuck on failures). */
+  note: string;
+  trend?: (number | null)[];
+}
+
+/** What the parts of a period are called (a month's weeks, a quarter's months, a year's quarters). */
+export const PART_UNIT: Record<ReviewType, string> = { weekly: "일", monthly: "주", quarterly: "개월", yearly: "분기" };
+const THIS_NAME: Record<ReviewType, string> = { weekly: "이번 주", monthly: "이번 달", quarterly: "이번 분기", yearly: "올해" };
+
+const tier = (r: number) => (r >= 0.8 ? "잘 지켰어요" : r >= 0.6 ? "꽤 지켰어요" : r >= 0.4 ? "절반쯤 지켰어요" : "많이 놓쳤어요");
+const tierTodo = (r: number) => (r >= 0.8 ? "잘 챙겼어요" : r >= 0.6 ? "꽤 챙겼어요" : r >= 0.4 ? "절반쯤 챙겼어요" : "많이 밀렸어요");
+
 export interface ReviewInsights {
   version: 1;
   /** One line for the notification and the list. */
@@ -422,6 +456,11 @@ export interface ReviewInsights {
   /** 막힌 것, habits and todos apart. */
   stuckHabits?: string[];
   stuckTodos?: string[];
+  /** The same habits with their numbers, for the bars. */
+  goodHabitRows?: HabitRow[];
+  stuckHabitRows?: HabitRow[];
+  /** One sentence on the period, at the top. */
+  summary?: string;
   patterns: string[];
   suggestions: Suggestion[];
 }
@@ -445,12 +484,18 @@ export function renderReviewInsights(s: ReviewSnapshot, today: string): ReviewIn
   const strong = s.habits
     .filter((h) => h.scheduled >= 3 && (h.rate ?? 0) >= 0.8)
     .sort((a, c) => (c.rate ?? 0) - (a.rate ?? 0) || c.bestStreak - a.bestStreak);
+  const unit = (h: HabitStat) => h.streakUnit ?? "회";
+  const streakNote = (h: HabitStat) => (h.bestStreak >= 3 ? `최장 ${h.bestStreak}${unit(h)} 연속` : "");
+  const row = (h: HabitStat, note: string): HabitRow => ({ id: h.id, title: h.title, rate: h.rate, done: h.done, scheduled: h.scheduled, note, trend: h.trend });
+  const goodHabitRows: HabitRow[] = [];
   for (const h of strong.slice(0, 3)) {
-    goodHabits.push(`${h.title} ${pct(h.rate)} 달성 (${h.done}/${h.scheduled})${h.bestStreak >= 3 ? ` · 최장 ${h.bestStreak}일 연속` : ""}`);
+    goodHabits.push(`${h.title} ${pct(h.rate)} 달성 (${h.done}/${h.scheduled})${streakNote(h) ? ` · ${streakNote(h)}` : ""}`);
+    goodHabitRows.push(row(h, streakNote(h)));
   }
   const streak = [...s.habits].sort((a, c) => c.bestStreak - a.bestStreak)[0];
   if (goodHabits.length < 3 && streak && streak.bestStreak >= 3 && !strong.slice(0, 3).some((h) => h.id === streak.id)) {
-    goodHabits.push(`${streak.title} ${streak.bestStreak}일 연속 유지`);
+    goodHabits.push(`${streak.title} ${streak.bestStreak}${unit(streak)} 연속 유지`);
+    goodHabitRows.push(row(streak, `${streak.bestStreak}${unit(streak)} 연속 유지`));
   }
   // All of them: the page fills up to 3 lines and counts the rest ("외 N개").
   const goodTodos = s.topTodos.map((t) => t.title);
@@ -461,10 +506,14 @@ export function renderReviewInsights(s: ReviewSnapshot, today: string): ReviewIn
   // 막힌 것: 습관과 할일 따로 (각 최대 3)
   const weak = s.habits.filter((h) => h.scheduled >= 3 && (h.rate ?? 1) < 0.5).sort((a, c) => (a.rate ?? 0) - (c.rate ?? 0));
   const stuckHabits = weak.slice(0, 3).map((h) => `${h.title} ${pct(h.rate)} (${h.done}/${h.scheduled})`);
+  const stuckHabitRows: HabitRow[] = weak.slice(0, 3).map((h) => row(h, ""));
   for (const m of s.moved) {
     if (stuckHabits.length >= 3) break;
     if (m.kind !== "habit" || weak.some((h) => h.id === m.id)) continue;
-    stuckHabits.push(`${m.title} ${m.failed ? `${m.failed}회 실패` : `${m.moved}회 연기`}`);
+    const note = m.failed ? `${m.failed}회 실패` : `${m.moved}회 연기`;
+    stuckHabits.push(`${m.title} ${note}`);
+    const h = s.habits.find((x) => x.id === m.id);
+    stuckHabitRows.push(h ? row(h, note) : { id: m.id, title: m.title, rate: null, done: 0, scheduled: 0, note });
   }
   const stuckTodos: string[] = [];
   for (const m of s.moved) {
@@ -509,7 +558,8 @@ export function renderReviewInsights(s: ReviewSnapshot, today: string): ReviewIn
   }
   if (patterns.length < 3 && s.repeatedLow.length) {
     const r = s.repeatedLow[0];
-    patterns.push(`${r.title}은(는) ${r.of}번 중 ${r.low}번 50% 미만이었어요`);
+    const u = PART_UNIT[s.type];
+    patterns.push(`${r.title}: ${r.of}${u} 중 ${r.low}${u}는 달성률 50% 미만이었어요`);
   }
   if (patterns.length < 3 && s.stale.length) {
     const names = s.stale.slice(0, 3).map((t) => t.title).join(", ");
@@ -542,9 +592,25 @@ export function renderReviewInsights(s: ReviewSnapshot, today: string): ReviewIn
     }
   }
 
+  // 한 줄 결론
+  const parts = [
+    s.habit.rate !== null ? `습관은 ${tier(s.habit.rate)}(${pct(s.habit.rate)})` : null,
+    s.todo.rate !== null ? `할일은 ${tierTodo(s.todo.rate)}(${pct(s.todo.rate)})` : null,
+  ].filter(Boolean);
+  const moves = [
+    s.delta.habit !== null && s.delta.habit !== 0 ? `습관 ${signedPp(s.delta.habit)}` : null,
+    s.delta.todo !== null && s.delta.todo !== 0 ? `할일 ${signedPp(s.delta.todo)}` : null,
+  ].filter(Boolean);
+  const summary = s.empty
+    ? "아직 집계할 기록이 없어요"
+    : `${THIS_NAME[s.type]} ${parts.join(", ")}.${moves.length ? ` ${PREV_NAME[s.type]}보다 ${moves.join(" · ")}.` : ""}`;
+
   return {
     version: 1,
     headline,
+    summary,
+    goodHabitRows,
+    stuckHabitRows,
     good,
     stuck,
     goodHabits,

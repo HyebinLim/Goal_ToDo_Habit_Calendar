@@ -179,8 +179,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Mobile FAB */}
-      {!path.startsWith("/settings") && (
+      {/* Mobile FAB (not on settings or the reviews, which add nothing) */}
+      {!path.startsWith("/settings") && !path.startsWith("/reviews") && (
         <button
           type="button"
           onClick={fabAction}

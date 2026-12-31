@@ -11,17 +11,21 @@ import {
   REVIEW_TYPES,
   buildReviewSnapshot,
   renderReviewInsights,
+  streakUnitOf,
   reviewBounds,
   reviewLabel,
   reviewUrl,
   shiftReviewKey,
+  PART_UNIT,
+  type HabitRow,
   type ReviewType,
+  type StaleTodo,
   type Suggestion,
 } from "@/lib/review";
 import { useData } from "@/components/providers/DataProvider";
 import { useEditor } from "@/components/providers/EditorProvider";
 import { useSettings } from "@/components/providers/SettingsProvider";
-import { EmptyState, PageHeader, btn, cx } from "@/components/ui";
+import { EmptyState, Modal, PageHeader, btn, cx } from "@/components/ui";
 import { IconChevronLeft, IconChevronRight } from "@/components/icons";
 
 const pct = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
@@ -38,6 +42,39 @@ function Delta({ pp }: { pp: number | null }) {
 }
 
 const card = "rounded-2xl border border-line bg-surface p-4";
+
+const rateColor = (r: number | null) => (r === null ? "var(--line)" : r >= 0.8 ? "#10b981" : r >= 0.5 ? "#f59e0b" : "#ef4444");
+
+/** A habit with a thin bar for its rate, and (over a month, quarter or year) a small bar per part. */
+function HabitBar({ row, partUnit }: { row: HabitRow; partUnit: string }) {
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="min-w-0 truncate font-medium">{row.title}</span>
+        {row.scheduled > 0 && (
+          <span className="shrink-0 text-xs text-muted tabular-nums">
+            {Math.round((row.rate ?? 0) * 100)}% ({row.done}/{row.scheduled})
+          </span>
+        )}
+      </div>
+      <div className="mt-1 flex items-center gap-2">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+          <div className="h-full rounded-full" style={{ width: `${Math.round((row.rate ?? 0) * 100)}%`, background: rateColor(row.rate) }} />
+        </div>
+        {row.trend && row.trend.length > 1 && (
+          <div className="flex h-4 shrink-0 items-stretch gap-0.5" title={`${partUnit}별 달성률`}>
+            {row.trend.map((r, i) => (
+              <div key={i} className="flex w-1.5 flex-col justify-end overflow-hidden rounded-sm bg-surface-2">
+                {r !== null && <div className="w-full rounded-sm" style={{ height: `${Math.max(15, Math.round(r * 100))}%`, background: rateColor(r) }} />}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {row.note && <div className="mt-0.5 text-xs text-muted">{row.note}</div>}
+    </div>
+  );
+}
 
 /**
  * Names in a row, "A • B • C", filling up to `lines` lines; what doesn't fit is counted at the
@@ -82,7 +119,10 @@ export default function ReviewPage() {
   const type = params.periodType as ReviewType;
   const key = decodeURIComponent(params.periodKey ?? "");
   const valid = REVIEW_TYPES.includes(type) && reviewBounds(type, key) !== null;
-  const { data, index, ready, user } = useData();
+  const { data, index, ready, user, saveItem, removeItem, setStatus } = useData();
+  // 정리하기: the todos waiting 2+ weeks, put on hold (보류) or deleted right here.
+  const [tidy, setTidy] = useState(false);
+  const [cleared, setCleared] = useState<Record<string, string>>({});
   const { openItem } = useEditor();
   const { settings } = useSettings();
   const today = todayKey();
@@ -114,8 +154,18 @@ export default function ReviewPage() {
   const snapshot = storedValue?.snapshot ?? live;
   // Always written from the snapshot, so earlier reviews show in the current layout too.
   const insights = useMemo(
-    () => (storedValue?.snapshot ? renderReviewInsights(storedValue.snapshot, today) : liveInsights),
-    [storedValue, today, liveInsights],
+    () => {
+      const s = storedValue?.snapshot;
+      if (!s) return liveInsights;
+      // Saved before streaks had units: fill them in from the habits as they are now.
+      const habits = s.habits.map((h) => {
+        if (h.streakUnit) return h;
+        const it = data.items.find((i) => i.id === h.id);
+        return it ? { ...h, streakUnit: streakUnitOf(it) } : h;
+      });
+      return renderReviewInsights({ ...s, habits }, today);
+    },
+    [storedValue, today, liveInsights, data.items],
   );
 
   // Save the live count: replaced while the period goes on; once ended, kept if one is there.
@@ -154,6 +204,33 @@ export default function ReviewPage() {
       : data.overrides.some((o) => o.item_id === it.id && o.from_date === s.origin && o.to_date === s.date);
   };
 
+  /** A waiting todo is still waiting: not done, and still on that day. */
+  const staleStill = (z: StaleTodo) => {
+    const it = item(z.id);
+    if (!it || it.no_date || index.done.has(`${it.id}|${z.date}`) || index.failed.has(`${it.id}|${z.date}`)) return false;
+    return it.recurrence === "none"
+      ? it.date === z.date
+      : data.overrides.some((o) => o.item_id === it.id && o.from_date === z.origin && o.to_date === z.date);
+  };
+  const tidyOne = async (z: StaleTodo, what: "hold" | "delete") => {
+    const it = item(z.id);
+    if (!it) return;
+    const k = `${z.id}|${z.date}`;
+    if (what === "delete") {
+      if (!confirm(it.recurrence === "none" ? `'${it.title}'을(를) 삭제할까요?` : `'${it.title}'은(는) 반복 할 일이에요. 반복 전체를 삭제할까요?`)) return;
+      await removeItem(it.id);
+      setCleared((c) => ({ ...c, [k]: "삭제했어요" }));
+    } else if (it.recurrence === "none") {
+      // 보류: off the calendar, kept in the 언젠가 list.
+      await saveItem({ ...it, no_date: true });
+      setCleared((c) => ({ ...c, [k]: "보류했어요" }));
+    } else {
+      // A repeating one: this time is let go; the next ones stay.
+      await setStatus(it.id, z.date, "failed");
+      setCleared((c) => ({ ...c, [k]: "이번 회는 넘겼어요" }));
+    }
+  };
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -176,6 +253,8 @@ export default function ReviewPage() {
         <EmptyState title="아직 집계할 기록이 없어요" body="이 기간에 예정된 할 일이나 습관이 생기면 여기에 정리돼요." />
       ) : (
         <>
+          {insights.summary && <p className="px-1 text-[0.9375rem] leading-relaxed font-medium">{insights.summary}</p>}
+
           {/* ① 숫자 요약 */}
           <section className={cx(card, "!py-3")}>
             <div className="grid grid-cols-2 divide-x divide-line">
@@ -219,50 +298,82 @@ export default function ReviewPage() {
             )}
           </section>
 
-          {/* ② 잘한 것 / 막힌 것 / 패턴 */}
-          {(insights.good.length > 0 || insights.stuck.length > 0 || insights.patterns.length > 0) && (
-            <section className={cx(card, "space-y-3 text-sm")}>
-              {insights.good.length > 0 && (
-                <div>
-                  <div className="mb-1 text-xs font-semibold text-emerald-600">👍 잘한 것</div>
-                  <ul className="space-y-0.5">{(insights.goodHabits ?? insights.good).map((t) => <li key={t}>{t}</li>)}</ul>
-                  {(insights.goodTodos?.length ?? 0) > 0 && (
-                    <>
-                      <div className="mt-2 mb-0.5 text-xs text-muted">중요 할일 완료</div>
-                      <InlineList names={insights.goodTodos!} more={insights.goodTodosMore ?? 0} />
-                    </>
-                  )}
+          {/* ④ 추이 */}
+          {type !== "weekly" && snapshot.trend.some((t) => t.rate !== null) && (
+            <section className={cx(card, "!py-3")}>
+              <div className="mb-1.5 text-xs font-semibold text-muted">📈 추이</div>
+              <div className="space-y-1.5">
+                {snapshot.trend.filter((t) => t.rate !== null).map((t) => (
+                  <div key={t.key} className="flex items-center gap-2 text-xs">
+                    <span className="w-12 shrink-0 text-muted tabular-nums">{t.label}</span>
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2">
+                      <div className="h-full rounded-full bg-accent" style={{ width: `${Math.round((t.rate ?? 0) * 100)}%` }} />
+                    </div>
+                    <span className="w-9 shrink-0 text-right tabular-nums">{pct(t.rate)}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* ② 잘한 것 · 막힌 것 · 패턴, a card each */}
+          {insights.good.length > 0 && (
+            <section className={cx(card, "space-y-2 border-l-4 border-l-emerald-500 text-sm")}>
+              <div className="text-xs font-semibold text-emerald-600">👍 잘한 것</div>
+              {insights.goodHabitRows ? (
+                <div className="space-y-2">{insights.goodHabitRows.map((h) => <HabitBar key={h.id} row={h} partUnit={PART_UNIT[type]} />)}</div>
+              ) : (
+                <ul className="space-y-0.5">{(insights.goodHabits ?? insights.good).map((t) => <li key={t}>{t}</li>)}</ul>
+              )}
+              {(insights.goodTodos?.length ?? 0) > 0 && (
+                <div className="border-t border-line pt-2">
+                  <div className="mb-0.5 text-xs text-muted">중요 할일 완료</div>
+                  <InlineList names={insights.goodTodos!} more={insights.goodTodosMore ?? 0} />
                 </div>
               )}
-              {insights.stuck.length > 0 && (
-                <div>
-                  <div className="mb-1 text-xs font-semibold text-red-500">🧱 막힌 것</div>
-                  {insights.stuckHabits || insights.stuckTodos ? (
-                    <>
-                      {(insights.stuckHabits?.length ?? 0) > 0 && (
-                        <>
-                          <div className="mb-0.5 text-xs text-muted">습관</div>
-                          <ul className="space-y-0.5">{insights.stuckHabits!.map((t) => <li key={t}>{t}</li>)}</ul>
-                        </>
+            </section>
+          )}
+          {insights.stuck.length > 0 && (
+            <section className={cx(card, "space-y-2 border-l-4 border-l-red-500 text-sm")}>
+              <div className="text-xs font-semibold text-red-500">🧱 막힌 것</div>
+              {(insights.stuckHabitRows?.length ?? 0) > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs text-muted">습관</div>
+                  {insights.stuckHabitRows!.map((h) => <HabitBar key={h.id} row={h} partUnit={PART_UNIT[type]} />)}
+                </div>
+              )}
+              {!insights.stuckHabitRows && (insights.stuckHabits?.length ?? 0) > 0 && (
+                <ul className="space-y-0.5">{insights.stuckHabits!.map((t) => <li key={t}>{t}</li>)}</ul>
+              )}
+              {(insights.stuckTodos?.length ?? 0) > 0 && (
+                <div className={cx((insights.stuckHabits?.length ?? 0) > 0 && "border-t border-line pt-2")}>
+                  <div className="mb-0.5 text-xs text-muted">할일</div>
+                  <ul className="space-y-0.5">{insights.stuckTodos!.map((t) => <li key={t}>{t}</li>)}</ul>
+                </div>
+              )}
+              {!insights.stuckHabits && !insights.stuckTodos && <ul className="space-y-0.5">{insights.stuck.map((t) => <li key={t}>{t}</li>)}</ul>}
+            </section>
+          )}
+          {insights.patterns.length > 0 && (
+            <section className={cx(card, "space-y-1.5 border-l-4 border-l-accent text-sm")}>
+              <div className="text-xs font-semibold text-accent">💡 패턴</div>
+              <ul className="space-y-1">
+                {insights.patterns.map((t) => {
+                  const zombie = t.startsWith("2주 넘게 밀린 할 일");
+                  const left = zombie ? snapshot.stale.filter((z) => !cleared[`${z.id}|${z.date}`] && staleStill(z)) : [];
+                  return (
+                    <li key={t} className="flex items-start gap-2">
+                      <span className="min-w-0 flex-1">{t}</span>
+                      {zombie && left.length > 0 && (
+                        <button type="button" className={cx(btn.outline, "shrink-0 px-2.5 py-1 text-xs")} onClick={() => setTidy(true)}>
+                          정리하기
+                        </button>
                       )}
-                      {(insights.stuckTodos?.length ?? 0) > 0 && (
-                        <>
-                          <div className={cx("mb-0.5 text-xs text-muted", (insights.stuckHabits?.length ?? 0) > 0 && "mt-2")}>할일</div>
-                          <ul className="space-y-0.5">{insights.stuckTodos!.map((t) => <li key={t}>{t}</li>)}</ul>
-                        </>
-                      )}
-                    </>
-                  ) : (
-                    <ul className="space-y-0.5">{insights.stuck.map((t) => <li key={t}>{t}</li>)}</ul>
-                  )}
-                </div>
-              )}
-              {insights.patterns.length > 0 && (
-                <div>
-                  <div className="mb-1 text-xs font-semibold text-accent">💡 패턴</div>
-                  <ul className="space-y-0.5 text-muted">{insights.patterns.map((t) => <li key={t}>{t}</li>)}</ul>
-                </div>
-              )}
+                      {zombie && left.length === 0 && <span className="shrink-0 text-xs font-medium text-accent">✓ 정리했어요</span>}
+                    </li>
+                  );
+                })}
+              </ul>
             </section>
           )}
 
@@ -320,25 +431,38 @@ export default function ReviewPage() {
             </section>
           )}
 
-          {/* ④ 추이 */}
-          {type !== "weekly" && snapshot.trend.length > 0 && (
-            <section className={card}>
-              <div className="mb-2 text-xs font-semibold text-muted">📈 추이</div>
-              <div className="space-y-1.5">
-                {snapshot.trend.map((t) => (
-                  <div key={t.key} className="flex items-center gap-2 text-xs">
-                    <span className="w-12 shrink-0 text-muted tabular-nums">{t.label}</span>
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2">
-                      <div className="h-full rounded-full bg-accent" style={{ width: `${Math.round((t.rate ?? 0) * 100)}%` }} />
-                    </div>
-                    <span className="w-9 shrink-0 text-right tabular-nums">{pct(t.rate)}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
         </>
       )}
+      <Modal open={tidy} onClose={() => setTidy(false)} title="밀린 할 일 정리">
+        <ul className="divide-y divide-line">
+          {snapshot.stale.map((z) => {
+            const k = `${z.id}|${z.date}`;
+            const done = cleared[k] ?? (staleStill(z) ? null : "처리했어요");
+            const repeat = item(z.id)?.recurrence !== "none";
+            return (
+              <li key={k} className="flex items-center gap-2 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className={cx("truncate text-sm font-medium", done && "text-muted line-through")}>{z.title}</div>
+                  <div className="text-xs text-muted">{z.days}일 밀림</div>
+                </div>
+                {done ? (
+                  <span className="shrink-0 text-xs font-medium text-accent">✓ {done}</span>
+                ) : (
+                  <>
+                    <button type="button" className={cx(btn.outline, "shrink-0 px-2.5 py-1 text-xs")} onClick={() => void tidyOne(z, "hold")}>
+                      {repeat ? "이번 회 넘기기" : "보류"}
+                    </button>
+                    <button type="button" className={cx(btn.outline, "shrink-0 px-2.5 py-1 text-xs text-red-500")} onClick={() => void tidyOne(z, "delete")}>
+                      삭제
+                    </button>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-2 text-xs text-muted">보류한 할 일은 날짜 없이 &lsquo;언젠가&rsquo; 목록에 남아요.</p>
+      </Modal>
     </div>
   );
 }
