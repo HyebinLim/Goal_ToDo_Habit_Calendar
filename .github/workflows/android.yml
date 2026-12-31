@@ -61,4 +61,7 @@ jobs:
         run: |
           gh release view android-test >/dev/null 2>&1 || \
             gh release create android-test --prerelease --title "Android 테스트 빌드" --notes "휴대폰 설치용 테스트 빌드 (플레이스토어 아님)" --target "$GITHUB_SHA"
+          echo '{"versionCode": ${{ github.run_number }}}' > "$RUNNER_TEMP/version.json"
           gh release upload android-test "$RUNNER_TEMP/goal-todo-habit.apk" --clobber
+          # Read by the app to offer the update (after the APK, so it is there when offered).
+          gh release upload android-test "$RUNNER_TEMP/version.json" --clobber
