@@ -954,8 +954,12 @@ function TimeGrid({
                   .map((p) => ({ ...p, left: 0, width: 1, z: 99 })),
               ].map((p) => {
                 const key = `${p.occ.item.id}|${p.occ.origin}`;
-                const active = drag?.key === key ? drag : null;
-                if (active && active.day !== day) return null; // shown in the column it's dragged to
+                const dragged = drag?.key === key ? drag : null;
+                // Dragged to another day: shown in that column. This one stays in the page, unseen,
+                // because the finger's touch belongs to it: removed, the browser would stop sending
+                // it the touch, start scrolling instead, and the block would drop out of the finger.
+                const away = Boolean(dragged && dragged.day !== day);
+                const active = away ? null : dragged;
                 const realStart = active ? active.start : p.start;
                 const end = active ? active.end : p.end;
                 if (end <= top0) return null; // entirely in the hidden small hours
@@ -972,6 +976,7 @@ function TimeGrid({
                       // Flat, Google Calendar-like: solid fill, small radius, no shadow or edge.
                       "absolute z-20 overflow-hidden rounded-[4px] px-1.5 py-0.5 text-left",
                       active && "z-30 opacity-80 ring-2 ring-fg/60",
+                      away && "pointer-events-none opacity-0",
                       faded ? "text-muted saturate-[.35]" : "text-white",
                     )}
                     style={{
