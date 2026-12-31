@@ -167,7 +167,8 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
 
     private static final class Block {
         String title;
-        int start, end, color, col, cols;
+        int start, end, color, level;
+        float left, width;
         boolean done;
     }
 
@@ -249,6 +250,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         int fg = c.getColor(R.color.widget_fg);
         int muted = c.getColor(R.color.widget_muted);
         int accent = c.getColor(R.color.widget_accent);
+        int bg = c.getColor(R.color.widget_bg) | 0xff000000;
         int line = (muted & 0x00ffffff) | 0x33000000;
 
         float gutter = c.getResources().getDimension(R.dimen.timeline_gutter) * k;
@@ -330,12 +332,19 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
             List<Block> list = days.get(i);
             layoutColumns(list);
             for (Block b : list) {
-                float x0 = gutter + colW * i + colW * b.col / b.cols + 1 * d;
-                float x1 = gutter + colW * i + colW * (b.col + 1) / b.cols - 1 * d;
+                float x0 = gutter + colW * i + colW * b.left + 1 * d;
+                float x1 = gutter + colW * i + colW * (b.left + b.width) - 1 * d;
                 float y0 = top + (b.start - from) / 60f * hourPx + 0.5f * d;
                 float y1 = top + (b.end - from) / 60f * hourPx - 0.5f * d;
-                fill.setColor(b.done ? (b.color & 0x00ffffff) | 0x40000000 : b.color);
-                cv.drawRoundRect(new RectF(x0, y0, x1, y1), 3 * d, 3 * d, fill);
+                RectF box = new RectF(x0, y0, x1, y1);
+                // A block lying over another gets an outline in the widget's color, as in the app.
+                if (b.level > 0) {
+                    fill.setColor(bg);
+                    cv.drawRoundRect(new RectF(x0 - 1.2f * d, y0 - 1.2f * d, x1 + 1.2f * d, y1 + 1.2f * d), 4 * d, 4 * d, fill);
+                }
+                // Done blocks: a lighter shade, still opaque so the ones under them stay hidden.
+                fill.setColor(b.done ? blend(b.color, bg, 0.72f) : b.color);
+                cv.drawRoundRect(box, 3 * d, 3 * d, fill);
                 float tw = x1 - x0 - 3 * d;
                 float th = y1 - y0 - 2 * d;
                 if (tw < 4 * d || th < bt.getTextSize() * 0.8f) continue;
@@ -367,28 +376,45 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         return bmp;
     }
 
-    /** Side-by-side places for overlapping blocks (blocks sorted by start). */
+    /** Blocks starting this close together sit side by side; a later one lies over, indented. */
+    private static final int SIDE_BY_SIDE_MIN = 30;
+    private static final float INDENT = 0.14f;
+
+    /**
+     * As the app's calendar: blocks starting within 30 minutes of each other share the width;
+     * a block starting later is drawn over the earlier ones, indented one step per level.
+     * The list ends up in drawing order (blocks sorted by start).
+     */
     private static void layoutColumns(List<Block> list) {
+        List<Block> out = new ArrayList<>();
         int i = 0;
         while (i < list.size()) {
-            // A cluster: blocks chained by overlap.
-            int j = i;
-            int clusterEnd = list.get(i).end;
-            while (j + 1 < list.size() && list.get(j + 1).start < clusterEnd) {
-                j++;
-                clusterEnd = Math.max(clusterEnd, list.get(j).end);
+            Block head = list.get(i);
+            int n = 1;
+            while (i + n < list.size() && list.get(i + n).start - head.start < SIDE_BY_SIDE_MIN) n++;
+            int level = 0;
+            boolean any = false;
+            for (Block p : out) if (p.end > head.start) { level = Math.max(level, p.level + 1); any = true; }
+            if (!any) level = 0;
+            float left = Math.min(level * INDENT, 0.6f);
+            float share = (1 - left) / n;
+            for (int k = 0; k < n; k++) {
+                Block e = list.get(i + k);
+                e.level = level;
+                e.left = left + k * share;
+                e.width = share;
+                out.add(e);
             }
-            List<Integer> colEnds = new ArrayList<>();
-            for (int n = i; n <= j; n++) {
-                Block b = list.get(n);
-                int col = -1;
-                for (int q = 0; q < colEnds.size(); q++) if (colEnds.get(q) <= b.start) { col = q; break; }
-                if (col < 0) { col = colEnds.size(); colEnds.add(b.end); } else colEnds.set(col, b.end);
-                b.col = col;
-            }
-            for (int n = i; n <= j; n++) list.get(n).cols = colEnds.size();
-            i = j + 1;
+            i += n;
         }
+    }
+
+    /** `a` mixed toward `b` by t (0 = a, 1 = b). */
+    private static int blend(int a, int b, float t) {
+        int r = (int) (Color.red(a) + (Color.red(b) - Color.red(a)) * t);
+        int g = (int) (Color.green(a) + (Color.green(b) - Color.green(a)) * t);
+        int bl = (int) (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t);
+        return Color.rgb(r, g, bl);
     }
 
     private static int parse(String color) {

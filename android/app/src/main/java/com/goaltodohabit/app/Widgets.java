@@ -70,7 +70,7 @@ final class Widgets {
 
     /** A list row's text sizes. */
     static void sizeRow(android.widget.RemoteViews v, float scale) {
-        size(v, R.id.dot, 28, scale);
+        size(v, R.id.dot, 24, scale);
         size(v, R.id.time, 14, scale);
         size(v, R.id.progress, 14, scale);
         size(v, R.id.title, 16, scale);
