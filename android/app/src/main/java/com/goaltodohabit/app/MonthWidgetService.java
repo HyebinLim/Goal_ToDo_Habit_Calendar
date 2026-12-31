@@ -16,8 +16,9 @@ public class MonthWidgetService extends RemoteViewsService {
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
         String month = intent.getStringExtra("month");
+        String week = intent.getStringExtra("week");
         int id = intent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
-        return new Factory(getApplicationContext(), month, id);
+        return new Factory(getApplicationContext(), month, week, id);
     }
 
     static final class Cell {
@@ -32,18 +33,21 @@ public class MonthWidgetService extends RemoteViewsService {
     static final class Factory implements RemoteViewsFactory {
         private final Context context;
         private final String month;
+        /** The one-week calendar: the week's first day (null for the month calendar). */
+        private final String week;
         private final int widgetId;
         private List<Cell> cells = new ArrayList<>();
         private int cellHeight = 40;
 
-        Factory(Context context, String month, int widgetId) {
+        Factory(Context context, String month, String week, int widgetId) {
             this.context = context;
             this.month = month;
+            this.week = week;
             this.widgetId = widgetId;
         }
 
         /** Cell layouts by height (dp), every 4dp; the tallest that fits is used. */
-        private static final int[] HEIGHTS = {36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84, 88, 92, 96, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 148, 152, 156, 160, 164, 168, 172, 176, 180, 184, 188, 192, 196, 200, 204, 208, 212, 216, 220, 224, 228, 232, 236, 240};
+        private static final int[] HEIGHTS = {36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84, 88, 92, 96, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 148, 152, 156, 160, 164, 168, 172, 176, 180, 184, 188, 192, 196, 200, 204, 208, 212, 216, 220, 224, 228, 232, 236, 240, 248, 256, 264, 272, 280, 288, 296, 304, 312, 320, 328, 336, 344, 352, 360, 368, 376, 384, 392, 400, 408, 416, 424, 432, 440, 448, 456, 464, 472, 480};
         private static final int[] LAYOUTS = {
             R.layout.widget_month_cell_36,
             R.layout.widget_month_cell_40,
@@ -97,6 +101,36 @@ public class MonthWidgetService extends RemoteViewsService {
             R.layout.widget_month_cell_232,
             R.layout.widget_month_cell_236,
             R.layout.widget_month_cell_240,
+            R.layout.widget_month_cell_248,
+            R.layout.widget_month_cell_256,
+            R.layout.widget_month_cell_264,
+            R.layout.widget_month_cell_272,
+            R.layout.widget_month_cell_280,
+            R.layout.widget_month_cell_288,
+            R.layout.widget_month_cell_296,
+            R.layout.widget_month_cell_304,
+            R.layout.widget_month_cell_312,
+            R.layout.widget_month_cell_320,
+            R.layout.widget_month_cell_328,
+            R.layout.widget_month_cell_336,
+            R.layout.widget_month_cell_344,
+            R.layout.widget_month_cell_352,
+            R.layout.widget_month_cell_360,
+            R.layout.widget_month_cell_368,
+            R.layout.widget_month_cell_376,
+            R.layout.widget_month_cell_384,
+            R.layout.widget_month_cell_392,
+            R.layout.widget_month_cell_400,
+            R.layout.widget_month_cell_408,
+            R.layout.widget_month_cell_416,
+            R.layout.widget_month_cell_424,
+            R.layout.widget_month_cell_432,
+            R.layout.widget_month_cell_440,
+            R.layout.widget_month_cell_448,
+            R.layout.widget_month_cell_456,
+            R.layout.widget_month_cell_464,
+            R.layout.widget_month_cell_472,
+            R.layout.widget_month_cell_480,
         };
 
         private int layout() {
@@ -119,15 +153,16 @@ public class MonthWidgetService extends RemoteViewsService {
             android.os.Bundle o = android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId);
             int h = o == null ? 0 : o.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
             if (h <= 0) return 40;
-            return Math.max(36, (h - 66) / 6);
+            return Math.max(36, (h - 66) / (week != null ? 1 : 6));
         }
 
         @Override public void onCreate() {}
 
         @Override
         public void onDataSetChanged() {
-            String body = WidgetData.fetch(context, "/month?month=" + month + "&weekStart=" + WidgetData.weekStart(context),
-                    "cache_month_" + month);
+            String body = week != null
+                    ? WidgetData.fetch(context, "/month?week=" + week + "&weekStart=" + WidgetData.weekStart(context), "cache_week_" + week)
+                    : WidgetData.fetch(context, "/month?month=" + month + "&weekStart=" + WidgetData.weekStart(context), "cache_month_" + month);
             List<Cell> out = new ArrayList<>();
             if (body != null) {
                 try {

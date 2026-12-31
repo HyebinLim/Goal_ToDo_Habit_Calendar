@@ -23,14 +23,16 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
   const index = buildIndex(app, weekStart);
   const colorOf = widgetColor(feed);
 
-  const first = startOfWeek(`${month}-01`, weekStart);
-  const days = Array.from({ length: 42 }, (_, n) => {
+  // ?week=YYYY-MM-DD: just the 7 days of that week (the one-week calendar widget).
+  const week = /^\d{4}-\d{2}-\d{2}$/.test(params.get("week") ?? "") ? params.get("week")! : null;
+  const first = startOfWeek(week ?? `${month}-01`, weekStart);
+  const days = Array.from({ length: week ? 7 : 42 }, (_, n) => {
     const date = addDays(first, n);
     const occ = occurrencesOn(app, index, date).filter((o) => !o.item.parent_id);
     return {
       date,
       day: Number(date.slice(8)),
-      inMonth: date.startsWith(month),
+      inMonth: week ? true : date.startsWith(month),
       today: date === today,
       holiday: holidayName(date) ?? "",
       total: occ.length,

@@ -15,6 +15,7 @@ final class Widgets {
         TodayWidgetProvider.refreshAll(c);
         WeekWidgetProvider.refreshAll(c);
         MonthWidgetProvider.refreshAll(c);
+        WeekCalendarWidgetProvider.refreshAll(c);
     }
 
     static int immutable() {

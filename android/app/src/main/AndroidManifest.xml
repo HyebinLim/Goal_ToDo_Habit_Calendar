@@ -146,6 +146,19 @@
                 android:resource="@xml/month_widget_info" />
         </receiver>
 
+        <!-- Home-screen widget: one week as a calendar (uses the month widget's cells). -->
+        <receiver
+            android:name=".WeekCalendarWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_weekcal_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/weekcal_widget_info" />
+        </receiver>
+
         <service
             android:name=".MonthWidgetService"
             android:exported="false"
