@@ -29,6 +29,8 @@ final class WidgetData {
         String date = "";
         int done, total;
         List<Row> rows = new ArrayList<>();
+        /** Ids of everything still to do today (null from an older server). */
+        java.util.Set<String> pending;
     }
 
     private WidgetData() {}
@@ -170,6 +172,11 @@ final class WidgetData {
             t.date = o.optString("date");
             t.done = o.optInt("done");
             t.total = o.optInt("total");
+            JSONArray pend = o.optJSONArray("pending");
+            if (pend != null) {
+                t.pending = new java.util.HashSet<>();
+                for (int i = 0; i < pend.length(); i++) t.pending.add(pend.getString(i));
+            }
             JSONArray items = o.optJSONArray("items");
             if (items != null) {
                 for (int i = 0; i < items.length(); i++) {

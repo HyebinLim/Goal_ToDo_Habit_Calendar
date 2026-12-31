@@ -28,7 +28,11 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/widget/[tok
   const index = buildIndex(app, 1);
   const color = new Map(feed.goals.map((g) => [g.id, g.color]));
 
-  const items = occurrencesOn(app, index, date)
+  const occ = occurrencesOn(app, index, date);
+  // Everything still to do today, 세부 할 일 included: a reminder in the phone's notification
+  // shade for anything else (done, failed, moved away, deleted) is taken down by the app.
+  const pending = [...new Set(occ.filter((o) => !o.done && !o.failed).map((o) => o.item.id))];
+  const items = occ
     // 세부 할 일 stay in the app; the widget lists the top-level ones.
     .filter((o) => !o.item.parent_id)
     .map((o) => {
@@ -66,6 +70,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/widget/[tok
       done: items.filter((i) => i.done).length,
       total: items.length,
       items,
+      pending,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

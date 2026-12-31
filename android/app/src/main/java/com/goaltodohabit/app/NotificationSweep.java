@@ -11,8 +11,9 @@ import java.util.regex.Pattern;
 
 /**
  * Clears reminders in the notification shade that are no longer pending: the item was done,
- * failed or skipped (in the app, on another device, or by the midnight auto-fail), or the
- * reminder is from an earlier day.
+ * failed, moved to another day or deleted (in the app, on another device, or by the midnight
+ * auto-fail), or the reminder is from an earlier day. Runs when the app is opened or left, when
+ * the 오늘 widget refreshes, and every 15 minutes or so in the background (SweepJob).
  *
  * The web app closes them itself, but in this app Chrome hands its notifications to us to show,
  * and closing them from the web page doesn't always reach Android. These are our own
@@ -38,7 +39,8 @@ final class NotificationSweep {
                 if (!m.find()) continue;
                 String id = m.group(1);
                 String date = m.group(2);
-                if (date.compareTo(today.date) < 0 || (date.equals(today.date) && handled.contains(id))) {
+                boolean stale = today.pending != null ? !today.pending.contains(id) : handled.contains(id);
+                if (date.compareTo(today.date) < 0 || (date.equals(today.date) && stale)) {
                     nm.cancel(tag, n.getId());
                 }
             }
