@@ -67,8 +67,9 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/widget/[tok
     {
       date,
       label: `${d.getMonth() + 1}/${d.getDate()}(${WEEKDAYS_KO[d.getDay()]})`,
-      done: items.filter((i) => i.done).length,
-      total: items.length,
+      // As the app's today tab counts: every item today, 세부 할 일 included (the list shows the top-level ones).
+      done: occ.filter((o) => o.done).length,
+      total: occ.length,
       items,
       pending,
     },
