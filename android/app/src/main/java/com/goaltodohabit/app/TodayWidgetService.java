@@ -8,6 +8,7 @@ import android.widget.RemoteViewsService;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** The 오늘 widget's rows: the picked day's todos and habits. */
