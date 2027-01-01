@@ -253,8 +253,6 @@ export default function ReviewPage() {
         <EmptyState title="아직 집계할 기록이 없어요" body="이 기간에 예정된 할 일이나 습관이 생기면 여기에 정리돼요." />
       ) : (
         <>
-          {insights.summary && <p className="px-1 text-[0.9375rem] leading-relaxed font-medium">{insights.summary}</p>}
-
           {/* ① 숫자 요약 */}
           <section className={cx(card, "!py-3")}>
             <div className="grid grid-cols-2 divide-x divide-line">
