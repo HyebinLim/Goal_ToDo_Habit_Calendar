@@ -11,7 +11,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The month widget's 42 day cells: the date and up to three dots; a tap picks the day. */
+/** The month widget's rows: a week number (W1…), then 7 day cells with up to three dots; a tap picks the day. */
 public class MonthWidgetService extends RemoteViewsService {
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
@@ -30,6 +30,8 @@ public class MonthWidgetService extends RemoteViewsService {
         private final int widgetId;
         private List<Cell> cells = new ArrayList<>();
         private String picked = "";
+        /** The week number of the first row shown (folded: the picked day's row). */
+        private int firstWeek = 1;
         private int cellDp = 24;
         private int layout = R.layout.widget_mcell_24;
 
@@ -122,22 +124,36 @@ public class MonthWidgetService extends RemoteViewsService {
                 int at = 0;
                 for (int i = 0; i < out.size(); i++) if (out.get(i).date.equals(picked)) at = i / 7 * 7;
                 out = at + 7 <= out.size() ? new ArrayList<>(out.subList(at, at + 7)) : out;
+                firstWeek = at / 7 + 1;
                 cellDp = 32;
                 layout = R.layout.widget_mcell_32;
             }
+            if (!MonthWidgetProvider.folded(context, widgetId)) firstWeek = 1;
             cells = out;
         }
 
         @Override public void onDestroy() { cells.clear(); }
 
-        @Override public int getCount() { return cells.size(); }
+        @Override public int getCount() { return cells.size() / 7 * 8; }
 
         @Override
         public RemoteViews getViewAt(int position) {
             RemoteViews v = new RemoteViews(context.getPackageName(), layout);
-            if (position >= cells.size()) return v;
-            Cell c = cells.get(position);
-            int weekday = (position % 7 + WidgetData.weekStart(context)) % 7;
+            int row = position / 8, col = position % 8;
+            float scale0 = Widgets.scale(context, widgetId);
+            if (col == 0) {
+                // The week of the month.
+                v.setTextViewText(R.id.day, "W" + (firstWeek + row));
+                v.setTextColor(R.id.day, context.getColor(R.color.widget_muted));
+                v.setInt(R.id.day, "setBackgroundResource", 0);
+                v.setTextViewText(R.id.dots, " ");
+                v.setTextViewTextSize(R.id.day, android.util.TypedValue.COMPLEX_UNIT_SP, 10 * scale0);
+                return v;
+            }
+            int index = row * 7 + col - 1;
+            if (index >= cells.size()) return v;
+            Cell c = cells.get(index);
+            int weekday = (col - 1 + WidgetData.weekStart(context)) % 7;
             int color = c.red ? 0xffef4444 : weekday == 6 ? 0xff3b82f6 : context.getColor(R.color.widget_fg);
             v.setTextViewText(R.id.day, String.valueOf(c.day));
             v.setTextColor(R.id.day, c.today ? 0xffffffff : c.inMonth ? color : (color & 0x00ffffff) | 0x55000000);
@@ -146,7 +162,7 @@ public class MonthWidgetService extends RemoteViewsService {
             v.setTextViewText(R.id.dots, c.dots.isEmpty() ? " " : Widgets.dots(c.dots));
             float scale = Widgets.scale(context, widgetId);
             // 14sp, as far as the cell's box allows.
-            float box = Math.max(14, cellDp - 8);
+            float box = Math.max(14, Math.min(cellDp - 8, 30));
             v.setTextViewTextSize(R.id.day, android.util.TypedValue.COMPLEX_UNIT_DIP, Math.min(14f * scale, box * 0.72f));
             v.setOnClickFillInIntent(R.id.cell, new Intent().putExtra("date", c.date));
             return v;

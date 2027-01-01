@@ -10,7 +10,7 @@ const DAY_START = 2 * 60;
 /**
  * The week timeline widget: /api/widget/<token>/timeline?week=YYYY-MM-DD&weekStart=0|1
  * The 7 days of that week as in the app's week calendar: timed blocks (minutes from midnight)
- * and the day's all-day bars (todos over several days), and how many of its items have no time.
+ * and the day's all-day bars (todos over several days).
  */
 export async function GET(request: Request, ctx: RouteContext<"/api/widget/[token]/timeline">) {
   if (!isSupabaseConfigured) return Response.json({ error: "not configured" }, { status: 503 });
@@ -28,7 +28,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
   const index = buildIndex(app, weekStart);
   const mode = colorMode(request, prefs);
   const colorOf = calendarColor(feed, app, prefs, mode);
-  const kind = kindFilter(request, feed, app, prefs, true);
+  const kind = kindFilter(request, true);
   // As the app's week view: a day runs 02:00 → 02:00 the next morning, the small hours
   // (02:00–05:00) shown only with 새벽 시간 보기. Minutes are counted from midnight (up to 26:00).
   const from = prefs.showNight ? DAY_START : DAY_START + 3 * 60;
@@ -73,8 +73,6 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
       .map((o) => ({ title: o.item.title, color: colorOf(o), done: o.done || o.failed, start: o.span!.start === date }));
     return {
       date,
-      // Items with no start time (not drawn on the timeline): shown as a count.
-      untimed: occ.filter((o) => !o.span && !o.item.start_time).length,
       day: Number(date.slice(8)),
       dow: dayOfWeek(date),
       today: date === today,
@@ -85,5 +83,5 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
     };
   });
   // The time now on the same scale (after midnight → 24:00+, on the day before's column).
-  return Response.json({ today, now: now < DAY_START ? now + 24 * 60 : now, from, to, color: mode, days, ...tabChoices(prefs) }, NO_STORE);
+  return Response.json({ today, now: now < DAY_START ? now + 24 * 60 : now, from, to, color: mode, days, ...tabChoices() }, NO_STORE);
 }

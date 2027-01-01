@@ -118,6 +118,11 @@
             android:orientation="horizontal">
 
             <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+
+            <TextView
                 android:id="@+id/wd0"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -190,7 +195,7 @@
                 android:id="@+id/grid"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:numColumns="7"
+                android:numColumns="8"
                 android:stretchMode="columnWidth"
                 android:verticalSpacing="0dp" />
 
@@ -228,8 +233,9 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="@dimen/timeline_gutter"
-                    android:layout_height="match_parent" />
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1" />
                 <TextView
                     android:id="@+id/wcol0"
                     android:layout_width="0dp"

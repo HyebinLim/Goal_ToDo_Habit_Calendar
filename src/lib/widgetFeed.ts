@@ -180,41 +180,26 @@ export function calendarColor(feed: FeedRow, app: AppData, prefs: WidgetPrefs, m
 }
 
 /**
- * What a calendar widget's chip shows: ?tab=<id> (one 할 일 / 습관 tab of 탭 구성, each item counted
- * in the tab that colors it in 탭별), ?tab=all for everything; older widgets send ?kind=todo|habit.
- * With no ?tab, the calendar widgets (useDefault) start on tabChoices' default; the 오늘 widget on everything.
+ * What a calendar widget's chip shows: ?tab=todo (everything but habits) or ?tab=habit; ?tab=all
+ * for everything (older widgets send ?kind=todo|habit). With no ?tab, the calendar widgets
+ * (useDefault) start on 할일; the 오늘 widget on everything.
  */
-export function kindFilter(
-  request: Request,
-  feed: FeedRow,
-  app: AppData,
-  prefs: WidgetPrefs,
-  useDefault = false,
-): (o: Occurrence) => boolean {
+export function kindFilter(request: Request, useDefault = false): (o: Occurrence) => boolean {
   const params = new URL(request.url).searchParams;
-  const k = params.get("kind");
-  if (k === "todo" || k === "habit") return (o) => o.item.kind === k;
-  const tab = params.get("tab") ?? (useDefault ? tabChoices(prefs).defaultTab : null);
-  if (!tab || tab === "all") return () => true;
-  const sections = makeSections(prefs.tabs, feed.goals.map((g) => g.id));
-  if (!sections.list.some((x) => x.tab.id === tab)) return () => true;
-  const byId = new Map(app.items.map((i) => [i.id, i]));
-  return (o) => {
-    const goal_ids = o.item.goal_ids.length ? o.item.goal_ids : (byId.get(o.item.parent_id ?? "")?.goal_ids ?? []);
-    return sections.of({ kind: o.item.kind, goal_ids })?.tab.id === tab;
-  };
+  const k = params.get("tab") ?? params.get("kind") ?? (useDefault ? tabChoices().defaultTab : null);
+  return k === "todo" || k === "habit" ? (o) => o.item.kind === k : () => true;
 }
 
-/**
- * The chip's choices: 전체, then each 할 일 / 습관 tab. Starts on the tab named 일정 when there is
- * one, else 전체.
- */
-export function tabChoices(prefs: WidgetPrefs): { tabs: { id: string; label: string }[]; defaultTab: string } {
-  const tabs = [
-    { id: "all", label: "전체" },
-    ...prefs.tabs.filter((t) => t.kind === "todos" || t.kind === "habits").map((t) => ({ id: t.id, label: t.label })),
-  ];
-  return { tabs, defaultTab: tabs.find((t) => t.label.replace(/\s/g, "") === "일정")?.id ?? "all" };
+/** The chip's choices: 전체 · 할일 · 습관, starting on 할일. */
+export function tabChoices(): { tabs: { id: string; label: string }[]; defaultTab: string } {
+  return {
+    tabs: [
+      { id: "all", label: "전체" },
+      { id: "todo", label: "할일" },
+      { id: "habit", label: "습관" },
+    ],
+    defaultTab: "todo",
+  };
 }
 
 /** ?color=tab|goal from a widget's own toggle, else the app's setting. */

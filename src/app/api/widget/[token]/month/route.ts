@@ -25,7 +25,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
   const index = buildIndex(app, weekStart);
   const mode = colorMode(request, prefs);
   const colorOf = calendarColor(feed, app, prefs, mode);
-  const kind = kindFilter(request, feed, app, prefs, true);
+  const kind = kindFilter(request, true);
 
   // ?week=YYYY-MM-DD: just the 7 days of that week (the one-week calendar widget).
   const week = /^\d{4}-\d{2}-\d{2}$/.test(params.get("week") ?? "") ? params.get("week")! : null;
@@ -72,5 +72,5 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
       }
     }
   }
-  return Response.json({ month, label: `${m}월`, year: y, today, weekStart, color: mode, days, upcoming, ...tabChoices(prefs) }, NO_STORE);
+  return Response.json({ month, label: `${m}월`, year: y, today, weekStart, color: mode, days, upcoming, ...tabChoices() }, NO_STORE);
 }

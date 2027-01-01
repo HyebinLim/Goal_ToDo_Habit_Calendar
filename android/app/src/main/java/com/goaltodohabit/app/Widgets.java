@@ -65,7 +65,9 @@ final class Widgets {
     /** The tab a widget shows: its own pick, else the default (the tab named 일정, or 전체). */
     private static String tabOf(Context c, int widgetId) {
         String t = WidgetData.prefs(c).getString("tab_" + widgetId, null);
-        return t != null ? t : WidgetData.prefs(c).getString("tab_default", null);
+        org.json.JSONArray tabs = tabChoices(c);
+        for (int i = 0; t != null && i < tabs.length(); i++) if (t.equals(tabs.optJSONObject(i).optString("id"))) return t;
+        return WidgetData.prefs(c).getString("tab_default", null);
     }
 
     /** "&tab=…" for the widget's request (nothing until the choices are known: the server's default). */
