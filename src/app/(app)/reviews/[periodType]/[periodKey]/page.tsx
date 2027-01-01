@@ -50,7 +50,10 @@ function HabitBar({ row, partUnit }: { row: HabitRow; partUnit: string }) {
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="min-w-0 truncate font-medium">{row.title}</span>
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <span className="min-w-0 truncate font-medium">{row.title}</span>
+          {row.note && <span className="shrink-0 text-xs text-muted">{row.note}</span>}
+        </span>
         {row.scheduled > 0 && (
           <span className="shrink-0 text-xs text-muted tabular-nums">
             {Math.round((row.rate ?? 0) * 100)}% ({row.done}/{row.scheduled})
@@ -71,7 +74,6 @@ function HabitBar({ row, partUnit }: { row: HabitRow; partUnit: string }) {
           </div>
         )}
       </div>
-      {row.note && <div className="mt-0.5 text-xs text-muted">{row.note}</div>}
     </div>
   );
 }
