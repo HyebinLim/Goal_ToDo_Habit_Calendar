@@ -3,8 +3,9 @@
     android:id="@+id/day_label"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:paddingTop="8dp"
+    android:paddingTop="10dp"
     android:paddingBottom="2dp"
     android:textColor="@color/widget_accent"
-    android:textSize="14sp"
+    android:letterSpacing="0.04"
+    android:textSize="12sp"
     android:textStyle="bold" />

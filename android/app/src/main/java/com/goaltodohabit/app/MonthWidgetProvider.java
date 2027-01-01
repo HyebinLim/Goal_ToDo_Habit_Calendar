@@ -82,6 +82,7 @@ public class MonthWidgetProvider extends AppWidgetProvider {
 
     private static RemoteViews build(Context context, int widgetId) {
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_month);
+        Widgets.applyBg(context, v);
         String month = monthOf(context, widgetId);
         v.setTextViewText(R.id.header_title, Integer.parseInt(month.substring(0, 4)) + "년 " + Integer.parseInt(month.substring(5)) + "월");
         int ws = WidgetData.weekStart(context);
@@ -104,7 +105,7 @@ public class MonthWidgetProvider extends AppWidgetProvider {
         v.setTextViewText(R.id.btn_color, Widgets.colorLabel(context, widgetId));
         v.setOnClickPendingIntent(R.id.btn_color, Widgets.colorButton(context, MonthWidgetProvider.class, widgetId));
         float scale = Widgets.scale(context, widgetId);
-        Widgets.size(v, R.id.header_title, 15, scale);
+        Widgets.size(v, R.id.header_title, 16, scale);
         for (int h : HEADS) Widgets.size(v, h, 11, scale);
         v.setOnClickPendingIntent(R.id.btn_next, shift(context, widgetId, 1));
         // The month's name: back to this month.

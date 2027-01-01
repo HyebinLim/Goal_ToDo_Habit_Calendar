@@ -75,7 +75,7 @@ public class TodayWidgetService extends RemoteViewsService {
                 boolean now = h.section.equals(nowSection());
                 v.setTextViewText(R.id.day_label, now ? h.title + " · 지금" : h.title);
                 v.setTextColor(R.id.day_label, context.getColor(now ? R.color.widget_accent : R.color.widget_muted));
-                Widgets.size(v, R.id.day_label, 14, Widgets.scale(context, widgetId));
+                Widgets.size(v, R.id.day_label, 12, Widgets.scale(context, widgetId));
                 v.setOnClickFillInIntent(R.id.day_label, Widgets.openFill(null));
                 return v;
             }

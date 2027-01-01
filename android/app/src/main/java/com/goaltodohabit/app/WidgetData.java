@@ -46,7 +46,7 @@ final class WidgetData {
 
     /** Why the last fetch failed (shown in the widget), or null. */
     static String error(Context c) {
-        return prefs(c).getString("error", null);
+        return prefs(c).getString("error_cache", null);
     }
 
     static String token(Context c) {
@@ -65,6 +65,11 @@ final class WidgetData {
     static String fetch(Context c, String path, String cacheKey) {
         String token = token(c);
         if (token == null) return null;
+        // Just redrawn from the copy edited on the phone (a circle was tapped): no network this time.
+        if (prefs(c).getBoolean("local_" + cacheKey, false)) {
+            prefs(c).edit().remove("local_" + cacheKey).apply();
+            return prefs(c).getString(cacheKey, null);
+        }
         HttpURLConnection conn = null;
         String error = null;
         try {
@@ -82,8 +87,10 @@ final class WidgetData {
                     String line;
                     while ((line = r.readLine()) != null) sb.append(line);
                 }
-                prefs(c).edit().putString(cacheKey, sb.toString()).remove("error_" + cacheKey).apply();
-                return sb.toString();
+                String body = sb.toString();
+                prefs(c).edit().putString(cacheKey, body).remove("error_" + cacheKey).apply();
+                Widgets.sawOpacity(c, body);
+                return body;
             }
         } catch (Exception e) {
             error = e.getClass().getSimpleName();
@@ -120,42 +127,59 @@ final class WidgetData {
 
     /** Fetches today's list (network; not on the main thread). Falls back to the cached copy. */
     static Today load(Context c) {
-        String token = token(c);
-        if (token == null) return null;
-        String body = null;
-        HttpURLConnection conn = null;
-        try {
-            conn = (HttpURLConnection) new URL(BuildConfig.APP_ORIGIN + "/api/widget/" + token).openConnection();
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(8000);
-            conn.setUseCaches(false);
-            int code = conn.getResponseCode();
-            prefs(c).edit().putString("error", code == 200 ? null : "HTTP " + code).apply();
-            String type = conn.getContentType();
-            if (code == 200 && (type == null || !type.contains("json"))) {
-                // Not the list (e.g. a login page): say so instead of showing an empty day.
-                prefs(c).edit().putString("error", "응답 형식").apply();
-                code = -1;
-            }
-            if (code == 200) {
-                StringBuilder sb = new StringBuilder();
-                try (BufferedReader r = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = r.readLine()) != null) sb.append(line);
-                }
-                body = sb.toString();
-                prefs(c).edit().putString("cache", body).apply();
-            }
-        } catch (Exception e) {
-            // offline: the cached copy below
-            prefs(c).edit().putString("error", e.getClass().getSimpleName()).apply();
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
-        if (body == null) body = prefs(c).getString("cache", null);
+        if (token(c) == null) return null;
+        String body = fetch(c, "", "cache");
         Today today = body == null ? null : parse(body);
         NotificationSweep.run(c, today);
         return today;
+    }
+
+    /**
+     * A circle was tapped: marks the item done (or not) in the copies the 오늘 and 이번 주 lists
+     * draw from, so they show it at once, before the server has answered. False when it can't be
+     * shown that simply (an item checked several times a day): then the lists wait for the server.
+     */
+    static boolean flipCached(Context c, String id, String date) {
+        boolean flipped = false;
+        SharedPreferences.Editor e = prefs(c).edit();
+        try {
+            String body = prefs(c).getString("cache", null);
+            if (body != null) {
+                JSONObject o = new JSONObject(body);
+                JSONArray items = o.optJSONArray("items");
+                for (int i = 0; items != null && i < items.length(); i++) {
+                    JSONObject it = items.getJSONObject(i);
+                    if (!id.equals(it.optString("id")) || !date.equals(it.optString("date"))) continue;
+                    if (!it.optString("progress").isEmpty()) return false;
+                    boolean done = !it.optBoolean("done");
+                    it.put("done", done).put("failed", false);
+                    o.put("done", Math.max(0, o.optInt("done") + (done ? 1 : -1)));
+                    flipped = true;
+                }
+                if (flipped) e.putString("cache", o.toString()).putBoolean("local_cache", true);
+            }
+            String week = prefs(c).getString("cache_week", null);
+            if (week != null) {
+                JSONObject o = new JSONObject(week);
+                JSONArray days = o.optJSONArray("days");
+                boolean any = false;
+                for (int d = 0; days != null && d < days.length(); d++) {
+                    JSONArray items = days.getJSONObject(d).optJSONArray("items");
+                    for (int i = 0; items != null && i < items.length(); i++) {
+                        JSONObject it = items.getJSONObject(i);
+                        if (!id.equals(it.optString("id")) || !date.equals(it.optString("day"))) continue;
+                        it.put("done", !it.optBoolean("done")).put("failed", false);
+                        any = true;
+                    }
+                }
+                if (any) e.putString("cache_week", o.toString()).putBoolean("local_cache_week", true);
+                flipped |= any;
+            }
+        } catch (Exception ignored) {
+            return false;
+        }
+        e.apply();
+        return flipped;
     }
 
     /** The last fetched copy, without the network. */

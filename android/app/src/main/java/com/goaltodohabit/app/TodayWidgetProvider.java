@@ -7,7 +7,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.widget.RemoteViews;
 
 /** Home-screen widget: today's todos and habits, refreshed every 30 minutes, on ↻ and when the app opens. */
@@ -59,6 +58,9 @@ public class TodayWidgetProvider extends AppWidgetProvider {
         boolean connected = WidgetData.token(context) != null;
         v.setTextViewText(R.id.header_title, today != null && !today.label.isEmpty() ? "오늘 · " + today.label : context.getString(R.string.widget_name));
         v.setTextViewText(R.id.header_count, today != null && today.total > 0 ? today.done + "/" + today.total : "");
+        int total = today != null ? today.total : 0;
+        v.setProgressBar(R.id.progress_bar, Math.max(1, total), today != null ? Math.min(today.done, total) : 0, false);
+        v.setViewVisibility(R.id.progress_bar, total > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
         String error = WidgetData.error(context);
         v.setTextViewText(R.id.empty,
                 !connected ? context.getString(R.string.widget_not_connected)
@@ -68,6 +70,7 @@ public class TodayWidgetProvider extends AppWidgetProvider {
 
     private static RemoteViews build(Context context, int widgetId) {
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_today);
+        Widgets.applyBg(context, v);
         header(context, v, WidgetData.cached(context));
 
         Intent svc = new Intent(context, TodayWidgetService.class);
@@ -76,15 +79,14 @@ public class TodayWidgetProvider extends AppWidgetProvider {
         v.setRemoteAdapter(R.id.list, svc);
         v.setEmptyView(R.id.list, R.id.empty);
 
-        int immutable = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
-        int mutable = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
+        int immutable = Widgets.immutable();
 
         Intent refresh = new Intent(context, TodayWidgetProvider.class).setAction(ACTION_REFRESH);
         v.setOnClickPendingIntent(R.id.btn_refresh,
                 PendingIntent.getBroadcast(context, 1, refresh, PendingIntent.FLAG_UPDATE_CURRENT | immutable));
         v.setOnClickPendingIntent(R.id.btn_font, Widgets.fontButton(context, TodayWidgetProvider.class, widgetId));
         float scale = Widgets.scale(context, widgetId);
-        Widgets.size(v, R.id.header_title, 15, scale);
+        Widgets.size(v, R.id.header_title, 16, scale);
         Widgets.size(v, R.id.header_count, 13, scale);
         Widgets.size(v, R.id.empty, 13, scale);
 

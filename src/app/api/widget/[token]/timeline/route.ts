@@ -1,5 +1,5 @@
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { NO_STORE, calendarColor, colorMode, loadWidgetFeed, widgetPrefs } from "@/lib/widgetFeed";
+import { NO_STORE, calendarColor, colorMode, loadWidget, widgetSince } from "@/lib/widgetFeed";
 import { buildIndex, occurrencesOn } from "@/lib/recurrence";
 import { nowInZone } from "@/lib/reminders";
 import { addDays, dayOfWeek, startOfWeek, timeToMinutes } from "@/lib/date";
@@ -15,11 +15,12 @@ const DAY_START = 2 * 60;
 export async function GET(request: Request, ctx: RouteContext<"/api/widget/[token]/timeline">) {
   if (!isSupabaseConfigured) return Response.json({ error: "not configured" }, { status: 503 });
   const { token } = await ctx.params;
-  const [loaded, prefs] = await Promise.all([loadWidgetFeed(token), widgetPrefs(token)]);
-  if (loaded instanceof Response) return loaded;
-  const { feed, app } = loaded;
-
   const params = new URL(request.url).searchParams;
+  const asked = params.get("week");
+  const loaded = await loadWidget(token, widgetSince(asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? addDays(asked, -7) : null));
+  if (loaded instanceof Response) return loaded;
+  const { feed, app, prefs } = loaded;
+
   const { date: today, minutes: now } = nowInZone(feed.timezone || "Asia/Seoul");
   const weekStart = params.get("weekStart") === "0" ? 0 : 1;
   const week = /^\d{4}-\d{2}-\d{2}$/.test(params.get("week") ?? "") ? params.get("week")! : today;
@@ -74,5 +75,5 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
     };
   });
   // The time now on the same scale (after midnight → 24:00+, on the day before's column).
-  return Response.json({ today, now: now < DAY_START ? now + 24 * 60 : now, from, to, color: mode, days }, NO_STORE);
+  return Response.json({ today, now: now < DAY_START ? now + 24 * 60 : now, from, to, color: mode, days, opacity: prefs.opacity }, NO_STORE);
 }

@@ -64,6 +64,7 @@ public class WeekWidgetProvider extends AppWidgetProvider {
 
     private static RemoteViews build(Context context, int widgetId) {
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_week);
+        Widgets.applyBg(context, v);
         v.setTextViewText(R.id.empty, emptyText(context, false));
         Intent svc = new Intent(context, WeekWidgetService.class);
         svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
@@ -77,7 +78,7 @@ public class WeekWidgetProvider extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.header_title, Widgets.openApp(context, 12));
         v.setOnClickPendingIntent(R.id.btn_font, Widgets.fontButton(context, WeekWidgetProvider.class, widgetId));
         float scale = Widgets.scale(context, widgetId);
-        Widgets.size(v, R.id.header_title, 15, scale);
+        Widgets.size(v, R.id.header_title, 16, scale);
         Widgets.size(v, R.id.empty, 13, scale);
         v.setOnClickPendingIntent(R.id.empty, Widgets.openApp(context, 12));
         v.setPendingIntentTemplate(R.id.list, Widgets.clickTemplate(context, 13));

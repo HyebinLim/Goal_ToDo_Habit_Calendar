@@ -34,6 +34,8 @@ export interface Settings {
   calendarZoom: number;
   /** 글자 크기 */
   fontSize: FontSize;
+  /** The Android widgets' background, 0 (clear) – 100 (solid). */
+  widgetOpacity: number;
 }
 
 const DEFAULTS: Settings = {
@@ -51,6 +53,7 @@ const DEFAULTS: Settings = {
   autoFailSince: null,
   calendarZoom: 1,
   fontSize: "md",
+  widgetOpacity: 95,
 };
 
 const KEY = "gthc:settings";

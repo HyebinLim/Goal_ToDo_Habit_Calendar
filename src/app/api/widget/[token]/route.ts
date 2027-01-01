@@ -1,11 +1,9 @@
-import { createClient } from "@supabase/supabase-js";
-import { isSupabaseConfigured, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
-import { feedToAppData, type FeedRow } from "@/lib/feed";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { NO_STORE, loadWidget, widgetColor, widgetSince } from "@/lib/widgetFeed";
 import { buildIndex, occurrencesOn, targetOf } from "@/lib/recurrence";
 import { nowInZone } from "@/lib/reminders";
 import { WEEKDAYS_KO, formatTime, fromKey } from "@/lib/date";
 
-const KIND_COLOR = { todo: "#6366f1", habit: "#10b981" } as const;
 const SECTIONS = ["am", "pm", "eve", "allday"];
 
 /**
@@ -15,18 +13,12 @@ const SECTIONS = ["am", "pm", "eve", "allday"];
 export async function GET(_request: Request, ctx: RouteContext<"/api/widget/[token]">) {
   if (!isSupabaseConfigured) return Response.json({ error: "not configured" }, { status: 503 });
   const { token } = await ctx.params;
-  if (!/^[a-f0-9]{32,128}$/i.test(token)) return Response.json({ error: "not found" }, { status: 404 });
-
-  const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data, error } = await sb.rpc("calendar_feed", { p_token: token });
-  if (error) return Response.json({ error: "unavailable" }, { status: 500 });
-  if (!data) return Response.json({ error: "not found" }, { status: 404 });
-
-  const feed = data as FeedRow;
-  const app = feedToAppData(feed);
+  const loaded = await loadWidget(token, widgetSince());
+  if (loaded instanceof Response) return loaded;
+  const { feed, app, prefs } = loaded;
   const { date } = nowInZone(feed.timezone || "Asia/Seoul");
   const index = buildIndex(app, 1);
-  const color = new Map(feed.goals.map((g) => [g.id, g.color]));
+  const colorOf = widgetColor(feed);
 
   const occ = occurrencesOn(app, index, date);
   // Everything still to do today, 세부 할 일 included: a reminder in the phone's notification
@@ -51,7 +43,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/widget/[tok
         done: o.done,
         failed: o.failed,
         progress: target > 1 && !o.done && !o.failed ? `${Math.min(o.count, target)}/${target}` : "",
-        color: color.get(o.item.goal_ids[0] ?? "") ?? KIND_COLOR[o.item.kind],
+        color: colorOf(o),
       };
     })
     .sort(
@@ -72,7 +64,8 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/widget/[tok
       total: occ.length,
       items,
       pending,
+      opacity: prefs.opacity,
     },
-    { headers: { "Cache-Control": "no-store" } },
+    NO_STORE,
   );
 }

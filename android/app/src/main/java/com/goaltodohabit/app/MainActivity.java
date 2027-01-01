@@ -35,6 +35,14 @@ public class MainActivity extends LauncherActivity {
     }
 
     @Override
+    protected void onStop() {
+        // Leaving the app: the widgets show what changed there (the settings are saved a moment later).
+        final android.content.Context app = getApplicationContext();
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> Widgets.refreshAll(app), 4000);
+        super.onStop();
+    }
+
+    @Override
     protected void onRestart() {
         Widgets.refreshAll(this);
         Updates.checkAsync(this);

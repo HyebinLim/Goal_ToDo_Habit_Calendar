@@ -1,5 +1,5 @@
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { NO_STORE, loadWidgetFeed, widgetColor } from "@/lib/widgetFeed";
+import { NO_STORE, loadWidget, widgetColor, widgetSince } from "@/lib/widgetFeed";
 import { buildIndex, occurrencesOn } from "@/lib/recurrence";
 import { nowInZone } from "@/lib/reminders";
 import { WEEKDAYS_KO, addDays, dayOfWeek, formatTime, fromKey } from "@/lib/date";
@@ -9,9 +9,9 @@ import { holidayName } from "@/lib/holidays";
 export async function GET(_request: Request, ctx: RouteContext<"/api/widget/[token]/week">) {
   if (!isSupabaseConfigured) return Response.json({ error: "not configured" }, { status: 503 });
   const { token } = await ctx.params;
-  const loaded = await loadWidgetFeed(token);
+  const loaded = await loadWidget(token, widgetSince());
   if (loaded instanceof Response) return loaded;
-  const { feed, app } = loaded;
+  const { feed, app, prefs } = loaded;
 
   const { date: today } = nowInZone(feed.timezone || "Asia/Seoul");
   const index = buildIndex(app, 1);
@@ -45,5 +45,5 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/widget/[tok
       items,
     };
   });
-  return Response.json({ today, days }, NO_STORE);
+  return Response.json({ today, days, opacity: prefs.opacity }, NO_STORE);
 }

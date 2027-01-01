@@ -18,6 +18,53 @@ final class Widgets {
         WeekCalendarWidgetProvider.refreshAll(c);
     }
 
+    /** Redraws the 오늘 and 이번 주 lists from their copies on the phone (no network). */
+    static void redrawLists(Context c) {
+        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(c);
+        int[] today = m.getAppWidgetIds(new android.content.ComponentName(c, TodayWidgetProvider.class));
+        if (today != null && today.length > 0) m.notifyAppWidgetViewDataChanged(today, R.id.list);
+        int[] week = m.getAppWidgetIds(new android.content.ComponentName(c, WeekWidgetProvider.class));
+        if (week != null && week.length > 0) m.notifyAppWidgetViewDataChanged(week, R.id.list);
+    }
+
+    /* ---------------------------------------------------------------- background */
+
+    /** The widgets' background opacity, 0–100 (설정 › 홈 화면 위젯 › 배경 불투명도). */
+    static int opacity(Context c) {
+        return WidgetData.prefs(c).getInt("opacity", 95);
+    }
+
+    /** Sets a widget's background to the chosen opacity. */
+    static void applyBg(Context c, android.widget.RemoteViews v) {
+        v.setInt(R.id.bg, "setImageAlpha", Math.round(opacity(c) * 2.55f));
+    }
+
+    /** Keeps the opacity a response carries; when it changed, every widget's background is redrawn. */
+    static void sawOpacity(Context c, String body) {
+        int k;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(body);
+            if (!o.has("opacity")) return;
+            k = Math.max(0, Math.min(100, o.getInt("opacity")));
+        } catch (Exception e) {
+            return;
+        }
+        if (k == opacity(c)) return;
+        WidgetData.prefs(c).edit().putInt("opacity", k).apply();
+        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(c);
+        Class<?>[] providers = {TodayWidgetProvider.class, WeekWidgetProvider.class, MonthWidgetProvider.class, WeekCalendarWidgetProvider.class};
+        int[] layouts = {R.layout.widget_today, R.layout.widget_week, R.layout.widget_month, R.layout.widget_weekcal};
+        for (int p = 0; p < providers.length; p++) {
+            int[] ids = m.getAppWidgetIds(new android.content.ComponentName(c, providers[p]));
+            if (ids == null) continue;
+            for (int id : ids) {
+                android.widget.RemoteViews v = new android.widget.RemoteViews(c.getPackageName(), layouts[p]);
+                applyBg(c, v);
+                m.partiallyUpdateAppWidget(id, v);
+            }
+        }
+    }
+
     static int immutable() {
         return Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
     }

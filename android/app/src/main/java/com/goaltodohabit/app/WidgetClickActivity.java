@@ -20,10 +20,12 @@ public class WidgetClickActivity extends Activity {
             final String date = in.getStringExtra("date");
             final android.content.Context app = getApplicationContext();
             if (id != null && date != null && !id.isEmpty() && !date.isEmpty()) {
+                // Shown checked at once; the server's answer then redraws everything.
+                if (WidgetData.flipCached(app, id, date)) Widgets.redrawLists(app);
                 new Thread(() -> {
                     boolean ok = WidgetData.toggle(app, id, date);
-                    if (ok) Widgets.refreshAll(app);
-                    else new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                    Widgets.refreshAll(app);
+                    if (!ok) new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
                             Toast.makeText(app, "저장하지 못했어요. 인터넷 연결을 확인해 주세요.", Toast.LENGTH_SHORT).show());
                 }).start();
             }

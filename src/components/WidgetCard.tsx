@@ -28,7 +28,7 @@ export function useWidgetAvailable() {
 /** Settings: hand the widget of the installed Android app its secret address (one tap). */
 export function WidgetCard() {
   const { user } = useData();
-  const { settings } = useSettings();
+  const { settings, update } = useSettings();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const sb = getSupabase();
@@ -66,6 +66,19 @@ export function WidgetCard() {
         {busy ? "연결 중…" : "홈 화면 위젯 연결"}
       </button>
       <p className="text-[0.6875rem] leading-relaxed text-muted">설치한 Android 앱에서 눌러 주세요 · 그다음 홈 화면에 위젯을 추가하세요</p>
+      <label className="flex items-center gap-3 pt-2 text-sm">
+        <span className="shrink-0 font-medium">배경 불투명도</span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={settings.widgetOpacity}
+          onChange={(e) => update({ widgetOpacity: Number(e.target.value) })}
+          className="min-w-0 flex-1 accent-[var(--accent)]"
+        />
+        <span className="w-10 shrink-0 text-right text-xs text-muted tabular-nums">{settings.widgetOpacity}%</span>
+      </label>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { NO_STORE, serviceClient, widgetUser } from "@/lib/widgetFeed";
+import { NO_STORE, forgetWidget, serviceClient, widgetUser } from "@/lib/widgetFeed";
 import { normalizeItem } from "@/lib/repo";
 import { dayCap, defaultStep, isPeriodTarget, targetOf } from "@/lib/recurrence";
 
@@ -26,6 +26,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/widget/[tok
     return Response.json({ error: "bad request" }, { status: 400 });
   }
   const { itemId, date } = body;
+  forgetWidget(token);
   if (typeof itemId !== "string" || !UUID.test(itemId) || typeof date !== "string" || !DATE.test(date)) {
     return Response.json({ error: "bad request" }, { status: 400 });
   }

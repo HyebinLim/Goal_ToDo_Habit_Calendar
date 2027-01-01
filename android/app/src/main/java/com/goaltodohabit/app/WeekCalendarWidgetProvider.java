@@ -111,6 +111,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
 
     private static RemoteViews build(Context context, AppWidgetManager manager, int widgetId) {
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_weekcal);
+        Widgets.applyBg(context, v);
         Calendar start = weekOf(context, widgetId);
         String week = key(start);
         Calendar end = (Calendar) start.clone();
@@ -118,7 +119,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         v.setTextViewText(R.id.header_title, (start.get(Calendar.MONTH) + 1) + "/" + start.get(Calendar.DAY_OF_MONTH)
                 + " ~ " + (end.get(Calendar.MONTH) + 1) + "/" + end.get(Calendar.DAY_OF_MONTH));
         float scale = Widgets.scale(context, widgetId);
-        Widgets.size(v, R.id.header_title, 15, scale);
+        Widgets.size(v, R.id.header_title, 16, scale);
 
         v.setOnClickPendingIntent(R.id.btn_prev, shift(context, widgetId, -1));
         v.setOnClickPendingIntent(R.id.btn_next, shift(context, widgetId, 1));
