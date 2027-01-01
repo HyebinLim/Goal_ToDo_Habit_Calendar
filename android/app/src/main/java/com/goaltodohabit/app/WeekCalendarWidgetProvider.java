@@ -315,7 +315,6 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         small.setTextAlign(Paint.Align.RIGHT);
         for (int h = from; h <= to; h += 60) {
             float yy = top + (h - from) / 60f * hourPx;
-            cv.drawLine(gutter, yy, W, yy, lp);
             // Every hour when there is room, else every 2nd / 3rd.
             int every = hourPx > small.getFontSpacing() * 1.1f ? 1 : hourPx * 2 > small.getFontSpacing() * 1.1f ? 2 : 3;
             if (h < to && ((h / 60) % every == 0)) cv.drawText(String.valueOf((h / 60) % 24), gutter - 3 * d, yy + small.getTextSize(), small);

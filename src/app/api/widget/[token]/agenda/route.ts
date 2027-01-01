@@ -1,17 +1,17 @@
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { NO_STORE, loadWidget, widgetColor, widgetSince } from "@/lib/widgetFeed";
+import { NO_STORE, calendarColor, colorMode, kindFilter, loadWidget, widgetColor, widgetSince } from "@/lib/widgetFeed";
 import { buildIndex, occurrencesOn, targetOf } from "@/lib/recurrence";
-import { nowInZone } from "@/lib/reminders";
-import { WEEKDAYS_KO, addDays, dayOfWeek, formatTime, formatTimeRange, fromKey, startOfWeek } from "@/lib/date";
+import { listTimeOf, nowInZone } from "@/lib/reminders";
+import { WEEKDAYS_KO, addDays, dayOfWeek, fromKey, startOfWeek, timeToMinutes } from "@/lib/date";
 import { holidayName } from "@/lib/holidays";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * The 오늘 widget: /api/widget/<token>/agenda?day=YYYY-MM-DD&weekStart=0|1
- * The week around `day` (each day with up to three dots in its items' colors) and `day`'s
- * todos and habits, each with its time and goal. Also what is still to do today, for the
- * notification shade.
+ * The 오늘 widget (and the 월간 widget's day list): /api/widget/<token>/agenda?day=YYYY-MM-DD&weekStart=0|1
+ * [&kind=todo|habit][&color=tab|goal]. The week around `day` (each day with up to three dots in
+ * its items' colors) and `day`'s todos and habits, each with the time shown for it, in the 오늘
+ * tab's sections (오전 · 오후 · 저녁 · 종일). Also what is still to do today, for the notification shade.
  */
 export async function GET(request: Request, ctx: RouteContext<"/api/widget/[token]/agenda">) {
   if (!isSupabaseConfigured) return Response.json({ error: "not configured" }, { status: 503 });
@@ -21,18 +21,18 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
   const weekStart = params.get("weekStart") === "0" ? 0 : 1;
   const loaded = await loadWidget(token, widgetSince(asked && DATE.test(asked) ? addDays(asked, -7) : null));
   if (loaded instanceof Response) return loaded;
-  const { feed, app } = loaded;
+  const { feed, app, prefs } = loaded;
 
-  const { date: today } = nowInZone(feed.timezone || "Asia/Seoul");
+  const { date: today, minutes: nowMin } = nowInZone(feed.timezone || "Asia/Seoul");
   const day = asked && DATE.test(asked) ? asked : today;
   const index = buildIndex(app, weekStart);
-  const colorOf = widgetColor(feed);
-  const goalTitle = new Map(feed.goals.map((g) => [g.id, g.title]));
+  const colorOf = params.has("color") ? calendarColor(feed, app, prefs, colorMode(request, prefs)) : widgetColor(feed);
+  const kind = kindFilter(request);
 
   const first = startOfWeek(day, weekStart);
   const week = Array.from({ length: 7 }, (_, n) => {
     const date = addDays(first, n);
-    const occ = occurrencesOn(app, index, date).filter((o) => !o.item.parent_id);
+    const occ = occurrencesOn(app, index, date).filter((o) => !o.item.parent_id && kind(o));
     const open = occ.filter((o) => !o.done && !o.failed);
     return {
       date,
@@ -50,32 +50,34 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
   const occToday = occurrencesOn(app, index, today);
   const pending = [...new Set(occToday.filter((o) => !o.done && !o.failed).map((o) => o.item.id))];
 
+  // 오전 (~12:00) · 오후 (12:00~18:00) · 저녁 (18:00~) by the time shown on the row; no time → 종일.
+  const SECTIONS = ["am", "pm", "eve", "allday"];
   const items = occurrencesOn(app, index, day)
-    .filter((o) => !o.item.parent_id)
+    .filter((o) => !o.item.parent_id && kind(o))
     .map((o) => {
-      const target = targetOf(o.item);
-      const start = o.item.start_time ?? null;
-      const time = start ? formatTimeRange(start, o.item.end_time) : o.item.reminder_times[0] ? formatTime(o.item.reminder_times[0]) : "";
-      const goals = o.item.goal_ids.map((g) => goalTitle.get(g)).filter(Boolean) as string[];
-      const sub = [
-        time,
-        target > 1 && !o.done && !o.failed ? `${Math.min(o.count, target)}/${target}회` : "",
-        goals[0] ? goals[0] + (goals.length > 1 ? ` 외 ${goals.length - 1}` : "") : o.item.kind === "habit" ? "습관" : "",
-      ].filter(Boolean);
+      const time = listTimeOf(o, today, nowMin) ?? "";
+      const m = time ? (timeToMinutes(time) ?? 0) : null;
+      const section = m === null ? "allday" : m < 720 ? "am" : m < 1080 ? "pm" : "eve";
       return {
         id: o.item.id,
         date: o.span?.start ?? o.date,
         title: o.item.title,
-        sub: sub.join(" · "),
+        time,
+        section,
         color: colorOf(o),
         done: o.done,
         failed: o.failed,
-        counted: target > 1,
-        sort: start ?? o.item.reminder_times[0] ?? "99:99",
+        counted: targetOf(o.item) > 1,
       };
     })
-    .sort((a, b) => Number(a.done || a.failed) - Number(b.done || b.failed) || a.sort.localeCompare(b.sort));
-  for (const i of items) delete (i as { sort?: string }).sort;
+    .sort(
+      (a, b) =>
+        SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) ||
+        Number(a.done || a.failed) - Number(b.done || b.failed) ||
+        a.time.localeCompare(b.time),
+    );
+  // Which section holds the present moment (on today only).
+  const nowSection = day !== today ? "" : nowMin < 720 ? "am" : nowMin < 1080 ? "pm" : "eve";
 
   const d = fromKey(day);
   return Response.json(
@@ -85,6 +87,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
       label: `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS_KO[d.getDay()]})`,
       week,
       items,
+      nowSection,
       pending,
     },
     NO_STORE,

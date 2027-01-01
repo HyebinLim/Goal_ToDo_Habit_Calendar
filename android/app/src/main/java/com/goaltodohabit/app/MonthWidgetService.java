@@ -11,7 +11,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The month widget's 42 day cells: the date and up to three dots. */
+/** The month widget's 42 day cells: the date and up to three dots; a tap picks the day. */
 public class MonthWidgetService extends RemoteViewsService {
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
@@ -29,6 +29,7 @@ public class MonthWidgetService extends RemoteViewsService {
         private final Context context;
         private final int widgetId;
         private List<Cell> cells = new ArrayList<>();
+        private String picked = "";
         private int layout = R.layout.widget_mcell_24;
 
         Factory(Context context, int widgetId) {
@@ -65,11 +66,11 @@ public class MonthWidgetService extends RemoteViewsService {
             R.layout.widget_mcell_60
         };
 
-        /** Six rows share the calendar's height under the header and the weekday names. */
+        /** Six rows share the top half under the header and the weekday names. */
         private int pickLayout() {
             android.os.Bundle o = android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId);
             int h = o == null ? 0 : o.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-            int cell = h <= 0 ? 24 : (h - 24 - 32 - 6 - 14) / 6;
+            int cell = h <= 0 ? 24 : ((h - 24 - 32 - 6 - 14 - 5) / 2) / 6;
             int pick = 0;
             for (int k = 0; k < HEIGHTS.length; k++) if (HEIGHTS[k] <= cell) pick = k;
             return LAYOUTS[pick];
@@ -79,7 +80,8 @@ public class MonthWidgetService extends RemoteViewsService {
 
         @Override
         public void onDataSetChanged() {
-            String body = WidgetData.fetchShared(context, MonthWidgetProvider.path(context, widgetId), MonthWidgetProvider.cacheKey(context, widgetId));
+            // Picking a day redraws the grid: the month fetched a minute ago is still good for that.
+            String body = WidgetData.fetchShared(context, MonthWidgetProvider.path(context, widgetId), MonthWidgetProvider.cacheKey(context, widgetId), 60000);
             if (body != null && Widgets.colorPref(context, widgetId) == null) Widgets.sawColor(context, body);
             List<Cell> out = new ArrayList<>();
             if (body != null) {
@@ -103,6 +105,7 @@ public class MonthWidgetService extends RemoteViewsService {
             }
             cells = out;
             layout = pickLayout();
+            picked = MonthWidgetProvider.dayOf(context, widgetId);
         }
 
         @Override public void onDestroy() { cells.clear(); }
@@ -118,11 +121,12 @@ public class MonthWidgetService extends RemoteViewsService {
             int color = c.red ? 0xffef4444 : weekday == 6 ? 0xff3b82f6 : context.getColor(R.color.widget_fg);
             v.setTextViewText(R.id.day, String.valueOf(c.day));
             v.setTextColor(R.id.day, c.today ? 0xffffffff : c.inMonth ? color : (color & 0x00ffffff) | 0x55000000);
-            v.setInt(R.id.day, "setBackgroundResource", c.today ? R.drawable.widget_today_bg : 0);
+            v.setInt(R.id.day, "setBackgroundResource", c.today ? R.drawable.widget_today_bg
+                    : c.date.equals(picked) ? R.drawable.widget_sel_ring : 0);
             v.setTextViewText(R.id.dots, c.dots.isEmpty() ? " " : Widgets.dots(c.dots));
             float scale = Widgets.scale(context, widgetId);
             Widgets.size(v, R.id.day, 11, scale);
-            v.setOnClickFillInIntent(R.id.cell, Widgets.openDay(c.date));
+            v.setOnClickFillInIntent(R.id.cell, new Intent().putExtra("date", c.date));
             return v;
         }
 

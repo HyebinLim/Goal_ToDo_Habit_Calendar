@@ -101,10 +101,15 @@ final class WidgetData {
         return prefs(c).getString(cacheKey, null);
     }
 
-    /** Like fetch, but a copy fetched in the last few seconds is used as it is (two lists of one widget). */
+    /** Like fetch, but a copy fetched in the last few seconds is used as it is. */
     static String fetchShared(Context c, String path, String cacheKey) {
+        return fetchShared(c, path, cacheKey, 5000);
+    }
+
+    /** Like fetch, but a copy fetched less than maxAgeMs ago is used as it is. */
+    static String fetchShared(Context c, String path, String cacheKey, long maxAgeMs) {
         long at = prefs(c).getLong("at_" + cacheKey, 0);
-        if (System.currentTimeMillis() - at < 5000) {
+        if (System.currentTimeMillis() - at < maxAgeMs) {
             String body = prefs(c).getString(cacheKey, null);
             if (body != null) return body;
         }

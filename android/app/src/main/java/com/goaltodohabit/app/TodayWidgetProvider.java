@@ -71,7 +71,9 @@ public class TodayWidgetProvider extends AppWidgetProvider {
     /** Back to today on every widget (the app was opened). */
     static void backToToday(Context context) {
         android.content.SharedPreferences.Editor e = WidgetData.prefs(context).edit();
-        for (String k : WidgetData.prefs(context).getAll().keySet()) if (k.startsWith("agenda_off_")) e.remove(k);
+        for (String k : WidgetData.prefs(context).getAll().keySet()) {
+            if (k.startsWith("agenda_off_") || k.startsWith("mday_")) e.remove(k);
+        }
         e.apply();
     }
 
@@ -154,8 +156,8 @@ public class TodayWidgetProvider extends AppWidgetProvider {
             v.setTextColor(DN[k], sel ? 0xffffffff : isToday ? accent : dayColor);
             v.setInt(DAY[k], "setBackgroundResource", sel ? R.drawable.widget_day_sel : isToday ? R.drawable.widget_chip : 0);
             v.setTextViewText(DOT[k], k < dots.size() && !dots.get(k).isEmpty() ? Widgets.dots(dots.get(k)) : " ");
-            Widgets.size(v, WD[k], 11, scale);
-            Widgets.size(v, DN[k], 16, scale);
+            Widgets.size(v, WD[k], 10, scale);
+            Widgets.size(v, DN[k], 14, scale);
             long diff = Math.round((startOfDay(d) - startOfDay(Calendar.getInstance())) / 86400000.0);
             Intent pick = new Intent(context, TodayWidgetProvider.class).setAction(ACTION_PICK)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("offset", (int) diff);
