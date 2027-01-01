@@ -118,9 +118,8 @@
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1" />
+                android:layout_width="@dimen/timeline_gutter"
+                android:layout_height="wrap_content" />
 
             <TextView
                 android:id="@+id/wd0"
@@ -191,13 +190,29 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
-            <GridView
-                android:id="@+id/grid"
+            <!-- The week numbers (W1…) beside the month, as wide as the timeline's hours. -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:numColumns="8"
-                android:stretchMode="columnWidth"
-                android:verticalSpacing="0dp" />
+                android:orientation="horizontal">
+
+                <ListView
+                    android:id="@+id/weeks"
+                    android:layout_width="@dimen/timeline_gutter"
+                    android:layout_height="wrap_content"
+                    android:divider="@null"
+                    android:dividerHeight="0dp"
+                    android:scrollbars="none" />
+
+                <GridView
+                    android:id="@+id/grid"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:numColumns="7"
+                    android:stretchMode="columnWidth"
+                    android:verticalSpacing="0dp" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/empty"
@@ -233,9 +248,8 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1" />
+                    android:layout_width="@dimen/timeline_gutter"
+                    android:layout_height="match_parent" />
                 <TextView
                     android:id="@+id/wcol0"
                     android:layout_width="0dp"

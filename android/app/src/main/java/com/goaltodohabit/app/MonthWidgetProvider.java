@@ -96,6 +96,7 @@ public class MonthWidgetProvider extends AppWidgetProvider {
     private static void redraw(Context context, AppWidgetManager manager, int id) {
         manager.updateAppWidget(id, build(context, id));
         manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.grid);
+        manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.weeks);
         drawWeekAsync(context, id);
     }
 
@@ -176,9 +177,9 @@ public class MonthWidgetProvider extends AppWidgetProvider {
         return PendingIntent.getBroadcast(context, widgetId * 4 + by + 1, i, PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable());
     }
 
-    private static Intent service(Context context, Class<?> cls, int id) {
+    private static Intent service(Context context, Class<?> cls, int id, boolean weeks) {
         Intent svc = new Intent(context, cls);
-        svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("weeks", weeks);
         svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
         return svc;
     }
@@ -218,7 +219,8 @@ public class MonthWidgetProvider extends AppWidgetProvider {
             v.setOnClickPendingIntent(WCOLS[k], Widgets.openPath(context, 7400 + id * 8 + k, "/calendar?date=" + dk));
         }
 
-        v.setRemoteAdapter(R.id.grid, service(context, MonthWidgetService.class, id));
+        v.setRemoteAdapter(R.id.grid, service(context, MonthWidgetService.class, id, false));
+        v.setRemoteAdapter(R.id.weeks, service(context, MonthWidgetService.class, id, true));
         v.setEmptyView(R.id.grid, R.id.empty);
         v.setPendingIntentTemplate(R.id.grid, pickTemplate(context, id));
         float scale = Widgets.scale(context, id);

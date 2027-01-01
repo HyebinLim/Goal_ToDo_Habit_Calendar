@@ -22,4 +22,14 @@
         android:layout_height="wrap_content"
         android:includeFontPadding="false"
         android:textSize="7sp" />
+
+    <TextView
+        android:id="@+id/wk"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:textColor="@color/widget_muted"
+        android:textSize="10sp"
+        android:visibility="gone" />
 </LinearLayout>

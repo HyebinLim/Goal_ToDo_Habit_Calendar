@@ -273,8 +273,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         boolean night = (c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
 
-        // Under the month widget the hours take one of 8 equal columns, as the week numbers above.
-        float gutter = compact ? W / 8f : c.getResources().getDimension(R.dimen.timeline_gutter) * k;
+        float gutter = c.getResources().getDimension(R.dimen.timeline_gutter) * k;
         float colW = (W - gutter) / 7f;
         TextPaint small = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         small.setTextSize(10 * scale * sd * k);
@@ -285,7 +284,8 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         // Weekdays, and the dates unless compact.
-        float headH = compact ? small.getFontSpacing() + 4 * d : small.getFontSpacing() + dateP.getFontSpacing() + 6 * d;
+        // Compact: no weekday row (the month above names the days).
+        float headH = compact ? 3 * d : small.getFontSpacing() + dateP.getFontSpacing() + 6 * d;
         small.setTextAlign(Paint.Align.LEFT);
         for (int i = 0; i < 7; i++) {
             float cx = gutter + colW * i + colW / 2;
@@ -297,7 +297,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
             small.setColor(today[i] || sel[i] ? accent : (holiday[i] || dow[i] == 0 ? 0xffef4444 : dow[i] == 6 ? 0xff3b82f6 : muted));
             small.setFakeBoldText(sel[i] || today[i]);
             String name = NAMES[dow[i]];
-            cv.drawText(name, cx - small.measureText(name) / 2, small.getTextSize() + 1 * d, small);
+            if (!compact) cv.drawText(name, cx - small.measureText(name) / 2, small.getTextSize() + 1 * d, small);
             small.setFakeBoldText(false);
             if (compact) continue;
             float dy = small.getFontSpacing() + dateP.getTextSize() + 2 * d;
@@ -344,17 +344,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
             return bmp;
         }
         float hourPx = (H - top) / ((to - from) / 60f);
-        // No grid lines: a softly rounded tile for each hour of each day, a shade deeper than the widget.
-        int tile = blend(bg, Color.BLACK, night ? 0.28f : 0.06f);
-        int todayTile = blend(tile, accent, night ? 0.14f : 0.1f);
-        for (int i = 0; i < 7; i++) {
-            fill.setColor(sel[i] ? blend(tile, accent, night ? 0.3f : 0.2f) : today[i] ? todayTile : tile);
-            for (int h = from; h < to; h += 60) {
-                float ty = top + (h - from) / 60f * hourPx;
-                cv.drawRoundRect(new RectF(gutter + colW * i + 1.2f * d, ty + 1.2f * d, gutter + colW * (i + 1) - 1.2f * d,
-                        ty + hourPx - 1.2f * d), 4 * d, 4 * d, fill);
-            }
-        }
+        // No lines and no tiles: the blocks on the widget's own background.
         small.setColor((muted & 0x00ffffff) | 0xb0000000);
         small.setTextAlign(Paint.Align.RIGHT);
         for (int h = from; h <= to; h += 60) {
