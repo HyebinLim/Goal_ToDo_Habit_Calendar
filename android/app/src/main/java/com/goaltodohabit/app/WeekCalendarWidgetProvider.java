@@ -272,7 +272,8 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         int muted = c.getColor(R.color.widget_muted);
         int accent = c.getColor(R.color.widget_accent);
         int bg = c.getColor(R.color.widget_bg) | 0xff000000;
-        int line = (muted & 0x00ffffff) | 0x33000000;
+        boolean night = (c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
 
         float gutter = c.getResources().getDimension(R.dimen.timeline_gutter) * k;
         float colW = (W - gutter) / 7f;
@@ -328,10 +329,10 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
             for (int r = 0; r < Math.min(barRows, bs.size()); r++) {
                 Bar b = bs.get(r);
                 RectF rect = new RectF(gutter + colW * i, y + barH * r + 1 * d, gutter + colW * (i + 1), y + barH * (r + 1));
-                fill.setColor(b.done ? (b.color & 0x00ffffff) | 0x40000000 : b.color);
-                cv.drawRect(rect, fill);
+                fill.setColor(blend(b.color, bg, b.done ? 0.88f : night ? 0.6f : 0.8f));
+                cv.drawRoundRect(rect, 4 * d, 4 * d, fill);
                 if (b.first) {
-                    small.setColor(b.done ? muted : Color.WHITE);
+                    small.setColor(b.done ? muted : night ? blend(b.color, Color.WHITE, 0.55f) : blend(b.color, Color.BLACK, 0.45f));
                     small.setStrikeThruText(b.done);
                     CharSequence t = TextUtils.ellipsize(b.title, small, colW * 2 - 4 * d, TextUtils.TruncateAt.END);
                     cv.save();
@@ -352,14 +353,15 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
             return bmp;
         }
         float hourPx = (H - top) / ((to - from) / 60f);
-        Paint lp = new Paint();
-        lp.setColor(line);
-        lp.setStrokeWidth(Math.max(1, d * 0.6f));
-        small.setColor(muted);
+        // No grid lines: each day is a softly rounded tile (today's a little stronger).
+        for (int i = 0; i < 7; i++) {
+            fill.setColor(today[i] ? (accent & 0x00ffffff) | 0x14000000 : (fg & 0x00ffffff) | (night ? 0x0f000000 : 0x0a000000));
+            cv.drawRoundRect(new RectF(gutter + colW * i + 1.5f * d, top, gutter + colW * (i + 1) - 1.5f * d, H), 6 * d, 6 * d, fill);
+        }
+        small.setColor((muted & 0x00ffffff) | 0xb0000000);
         small.setTextAlign(Paint.Align.RIGHT);
         for (int h = from; h <= to; h += 60) {
             float yy = top + (h - from) / 60f * hourPx;
-            cv.drawLine(gutter, yy, W, yy, lp);
             // Every hour when there is room, else every 2nd / 3rd.
             int every = hourPx > small.getFontSpacing() * 1.1f ? 1 : hourPx * 2 > small.getFontSpacing() * 1.1f ? 2 : 3;
             if (h < to && ((h / 60) % every == 0)) cv.drawText(String.valueOf((h / 60) % 24), gutter - 3 * d, yy + small.getTextSize(), small);
@@ -373,23 +375,30 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
             List<Block> list = days.get(i);
             layoutColumns(list);
             for (Block b : list) {
-                float x0 = gutter + colW * i + colW * b.left + 1 * d;
-                float x1 = gutter + colW * i + colW * (b.left + b.width) - 1 * d;
-                float y0 = top + (b.start - from) / 60f * hourPx + 0.5f * d;
-                float y1 = top + (b.end - from) / 60f * hourPx - 0.5f * d;
+                float x0 = gutter + colW * i + colW * b.left + 2.5f * d;
+                float x1 = gutter + colW * i + colW * (b.left + b.width) - 2.5f * d;
+                float y0 = top + (b.start - from) / 60f * hourPx + 1 * d;
+                float y1 = top + (b.end - from) / 60f * hourPx - 1 * d;
                 RectF box = new RectF(x0, y0, x1, y1);
                 // A block lying over another gets an outline in the widget's color, as in the app.
                 if (b.level > 0) {
                     fill.setColor(bg);
-                    cv.drawRoundRect(new RectF(x0 - 1.2f * d, y0 - 1.2f * d, x1 + 1.2f * d, y1 + 1.2f * d), 4 * d, 4 * d, fill);
+                    cv.drawRoundRect(new RectF(x0 - 1.2f * d, y0 - 1.2f * d, x1 + 1.2f * d, y1 + 1.2f * d), 6 * d, 6 * d, fill);
                 }
-                // Done blocks: a lighter shade, still opaque so the ones under them stay hidden.
-                fill.setColor(b.done ? blend(b.color, bg, 0.72f) : b.color);
-                cv.drawRoundRect(box, 3 * d, 3 * d, fill);
+                // A soft tint of the item's color with a solid stripe on the left; still opaque so
+                // the ones under it stay hidden. Done ones fade further.
+                fill.setColor(blend(b.color, bg, b.done ? 0.88f : night ? 0.6f : 0.8f));
+                cv.drawRoundRect(box, 5 * d, 5 * d, fill);
+                cv.save();
+                cv.clipRect(x0, y0, x0 + 3 * d, y1);
+                fill.setColor(b.done ? blend(b.color, bg, 0.6f) : b.color);
+                cv.drawRoundRect(box, 5 * d, 5 * d, fill);
+                cv.restore();
+                x0 += 3 * d;
                 float tw = x1 - x0 - 3 * d;
                 float th = y1 - y0 - 2 * d;
                 if (tw < 4 * d || th < bt.getTextSize() * 0.8f) continue;
-                bt.setColor(b.done ? muted : Color.WHITE);
+                bt.setColor(b.done ? muted : night ? blend(b.color, Color.WHITE, 0.55f) : blend(b.color, Color.BLACK, 0.45f));
                 bt.setStrikeThruText(b.done);
                 // As many lines as the block holds (a little tighter than usual).
                 int lines = Math.max(1, (int) (th / (bt.getFontSpacing() * 0.92f)));

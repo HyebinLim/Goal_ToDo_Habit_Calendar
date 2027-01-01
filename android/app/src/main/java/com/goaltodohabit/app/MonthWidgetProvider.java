@@ -82,8 +82,8 @@ public class MonthWidgetProvider extends AppWidgetProvider {
                 int hDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
                 if (wDp <= 0) wDp = 300;
                 if (hDp <= 0) hDp = 330;
-                // The timeline's share (1.25 of 2.25) of what is left under the header and weekday names.
-                int tlDp = (int) ((hDp - 24 - 32 - 6 - 14 - 4) * 1.25f / 2.25f);
+                // The timeline's share (1.5 of 2.5) of what is left under the header and weekday names.
+                int tlDp = (int) ((hDp - 24 - 32 - 6 - 14 - 4) * 1.5f / 2.5f);
                 android.graphics.Bitmap bmp = WeekCalendarWidgetProvider.draw(app, body, wDp - 24, Math.max(40, tlDp),
                         Widgets.scale(app, id), true, week);
                 if (bmp == null) return;

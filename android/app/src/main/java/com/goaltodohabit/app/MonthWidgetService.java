@@ -77,11 +77,11 @@ public class MonthWidgetService extends RemoteViewsService {
             R.layout.widget_mcell_80
         };
 
-        /** Six rows share the calendar's part (1 of 2.25) under the header and the weekday names. */
+        /** Six rows share the calendar's part (1 of 2.5) under the header and the weekday names. */
         private int pickLayout() {
             android.os.Bundle o = android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId);
             int h = o == null ? 0 : o.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-            int cell = h <= 0 ? 24 : (int) ((h - 24 - 32 - 6 - 14 - 5) / 2.25f) / 6;
+            int cell = h <= 0 ? 24 : (int) ((h - 24 - 32 - 6 - 14 - 5) / 2.5f) / 6;
             int pick = 0;
             for (int k = 0; k < HEIGHTS.length; k++) if (HEIGHTS[k] <= cell) pick = k;
             cellDp = HEIGHTS[pick];
