@@ -194,7 +194,8 @@ public class MonthWidgetProvider extends AppWidgetProvider {
                 PendingIntent.getBroadcast(context, 21, refresh, PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable()));
         // The 탭별/목표별 slot holds the fold button here.
         v.setViewVisibility(R.id.btn_color, android.view.View.VISIBLE);
-        v.setTextViewText(R.id.btn_color, folded(context, id) ? "▾" : "▴");
+        v.setTextViewText(R.id.btn_color, folded(context, id) ? "▼" : "▲");
+        v.setTextViewTextSize(R.id.btn_color, android.util.TypedValue.COMPLEX_UNIT_SP, 15);
         Intent fold = new Intent(context, MonthWidgetProvider.class).setAction(ACTION_FOLD).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
         v.setOnClickPendingIntent(R.id.btn_color, PendingIntent.getBroadcast(context, 7600 + id, fold,
                 PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable()));

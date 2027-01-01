@@ -320,10 +320,10 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
             for (int r = 0; r < Math.min(barRows, bs.size()); r++) {
                 Bar b = bs.get(r);
                 RectF rect = new RectF(gutter + colW * i, y + barH * r + 1 * d, gutter + colW * (i + 1), y + barH * (r + 1));
-                fill.setColor(blend(b.color, bg, b.done ? 0.88f : night ? 0.6f : 0.8f));
+                fill.setColor(b.done ? blend(b.color, bg, 0.6f) : b.color);
                 cv.drawRoundRect(rect, 4 * d, 4 * d, fill);
                 if (b.first) {
-                    small.setColor(b.done ? muted : night ? blend(b.color, Color.WHITE, 0.55f) : blend(b.color, Color.BLACK, 0.45f));
+                    small.setColor(b.done ? (Color.WHITE & 0x00ffffff) | 0x99000000 : Color.WHITE);
                     small.setStrikeThruText(b.done);
                     CharSequence t = TextUtils.ellipsize(b.title, small, colW * 2 - 4 * d, TextUtils.TruncateAt.END);
                     cv.save();
@@ -343,19 +343,24 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
             cv.drawText("시간이 정해진 일정이 없어요", gutter + (W - gutter) / 2f, top + (H - top) / 2f, small);
             return bmp;
         }
-        float hourPx = (H - top) / ((to - from) / 60f);
+        // Hour labels (7AM, 2PM…) sit centred on their lines: room for half a label above and below.
+        TextPaint hourP = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        hourP.setTextSize(8.5f * scale * sd * k);
+        hourP.setColor((muted & 0x00ffffff) | 0xb0000000);
+        hourP.setTextAlign(Paint.Align.RIGHT);
+        float pad = hourP.getTextSize() * 0.6f;
+        top += pad;
+        float hourPx = (H - top - pad) / ((to - from) / 60f);
         // Only a very faint line at each hour; no tiles, no day lines.
         Paint lp = new Paint();
         lp.setColor((fg & 0x00ffffff) | (night ? 0x14000000 : 0x10000000));
         lp.setStrokeWidth(Math.max(1, d * 0.5f));
-        small.setColor((muted & 0x00ffffff) | 0xb0000000);
-        small.setTextAlign(Paint.Align.RIGHT);
         for (int h = from; h <= to; h += 60) {
             float yy = top + (h - from) / 60f * hourPx;
             cv.drawLine(gutter, yy, W, yy, lp);
             // Every hour when there is room, else every 2nd / 3rd.
-            int every = hourPx > small.getFontSpacing() * 1.1f ? 1 : hourPx * 2 > small.getFontSpacing() * 1.1f ? 2 : 3;
-            if (h < to && ((h / 60) % every == 0)) cv.drawText(String.valueOf((h / 60) % 24), gutter - 3 * d, yy + small.getTextSize(), small);
+            int every = hourPx > hourP.getFontSpacing() * 1.1f ? 1 : hourPx * 2 > hourP.getFontSpacing() * 1.1f ? 2 : 3;
+            if ((h / 60) % every == 0) cv.drawText(hourLabel(h / 60), gutter - 3 * d, yy + hourP.getTextSize() * 0.36f, hourP);
         }
 
         // Each day's blocks; overlapping ones share the column side by side.
@@ -376,20 +381,13 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
                     fill.setColor(bg);
                     cv.drawRoundRect(new RectF(x0 - 1.2f * d, y0 - 1.2f * d, x1 + 1.2f * d, y1 + 1.2f * d), 6 * d, 6 * d, fill);
                 }
-                // A soft tint of the item's color with a solid stripe on the left; still opaque so
-                // the ones under it stay hidden. Done ones fade further.
-                fill.setColor(blend(b.color, bg, b.done ? 0.88f : night ? 0.6f : 0.8f));
-                cv.drawRoundRect(box, 5 * d, 5 * d, fill);
-                cv.save();
-                cv.clipRect(x0, y0, x0 + 3 * d, y1);
+                // One solid color (done ones faded), opaque so the ones under it stay hidden.
                 fill.setColor(b.done ? blend(b.color, bg, 0.6f) : b.color);
                 cv.drawRoundRect(box, 5 * d, 5 * d, fill);
-                cv.restore();
-                x0 += 3 * d;
                 float tw = x1 - x0 - 3 * d;
                 float th = y1 - y0 - 2 * d;
                 if (tw < 4 * d || th < bt.getTextSize() * 0.8f) continue;
-                bt.setColor(b.done ? muted : night ? blend(b.color, Color.WHITE, 0.55f) : blend(b.color, Color.BLACK, 0.45f));
+                bt.setColor(b.done ? (Color.WHITE & 0x00ffffff) | 0x99000000 : Color.WHITE);
                 bt.setStrikeThruText(b.done);
                 // As many lines as the block holds (a little tighter than usual).
                 int lines = Math.max(1, (int) (th / (bt.getFontSpacing() * 0.92f)));
@@ -453,6 +451,12 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
     }
 
     /** `a` mixed toward `b` by t (0 = a, 1 = b). */
+    /** 7AM, 12PM, 2PM, 12AM… (hours past midnight wrap). */
+    private static String hourLabel(int hour) {
+        int h = ((hour % 24) + 24) % 24;
+        return h == 0 ? "12AM" : h < 12 ? h + "AM" : h == 12 ? "12PM" : (h - 12) + "PM";
+    }
+
     private static int blend(int a, int b, float t) {
         int r = (int) (Color.red(a) + (Color.red(b) - Color.red(a)) * t);
         int g = (int) (Color.green(a) + (Color.green(b) - Color.green(a)) * t);
