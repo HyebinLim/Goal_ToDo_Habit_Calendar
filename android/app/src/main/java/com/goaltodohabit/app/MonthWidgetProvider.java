@@ -12,13 +12,14 @@ import android.widget.RemoteViews;
 import java.util.Calendar;
 import java.util.Locale;
 
-/** Home-screen widget 월간: the month on top (a tap picks a day, ‹ › change the month), the picked day's items below. */
+/** Home-screen widget 월간: the month on top (a tap picks a day, ‹ › change the month), that day's week as a timeline below. */
 public class MonthWidgetProvider extends AppWidgetProvider {
     static final String ACTION_REFRESH = "com.goaltodohabit.app.MONTH_REFRESH";
     static final String ACTION_SHIFT = "com.goaltodohabit.app.MONTH_SHIFT";
     static final String ACTION_PICK = "com.goaltodohabit.app.MONTH_PICK";
     private static final int[] HEADS = {R.id.wd0, R.id.wd1, R.id.wd2, R.id.wd3, R.id.wd4, R.id.wd5, R.id.wd6};
     private static final String[] NAMES = {"일", "월", "화", "수", "목", "금", "토"};
+    private static final int[] WCOLS = {R.id.wcol0, R.id.wcol1, R.id.wcol2, R.id.wcol3, R.id.wcol4, R.id.wcol5, R.id.wcol6};
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
@@ -63,7 +64,36 @@ public class MonthWidgetProvider extends AppWidgetProvider {
     private static void redraw(Context context, AppWidgetManager manager, int id) {
         manager.updateAppWidget(id, build(context, id));
         manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.grid);
-        manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.upcoming);
+        drawWeekAsync(context, id);
+    }
+
+    /** The timeline under the month: fetched and drawn off the main thread, then put in place. */
+    private static void drawWeekAsync(Context context, int id) {
+        final Context app = context.getApplicationContext();
+        new Thread(() -> {
+            try {
+                if (WidgetData.token(app) == null) return;
+                String week = dayOf(app, id);
+                String path = "/timeline?week=" + week + "&weekStart=" + WidgetData.weekStart(app) + Widgets.kindParam(app, id);
+                String body = WidgetData.fetch(app, path, "cache_mtl_" + id);
+                AppWidgetManager manager = AppWidgetManager.getInstance(app);
+                android.os.Bundle o = manager.getAppWidgetOptions(id);
+                int wDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+                int hDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+                if (wDp <= 0) wDp = 300;
+                if (hDp <= 0) hDp = 330;
+                // The timeline's share (1.25 of 2.25) of what is left under the header and weekday names.
+                int tlDp = (int) ((hDp - 24 - 32 - 6 - 14 - 4) * 1.25f / 2.25f);
+                android.graphics.Bitmap bmp = WeekCalendarWidgetProvider.draw(app, body, wDp - 24, Math.max(40, tlDp),
+                        Widgets.scale(app, id), true, week);
+                if (bmp == null) return;
+                RemoteViews v = new RemoteViews(app.getPackageName(), R.layout.widget_month);
+                v.setImageViewBitmap(R.id.week_tl, bmp);
+                manager.partiallyUpdateAppWidget(id, v);
+            } catch (Exception ignored) {
+                // drawn again on the next refresh
+            }
+        }).start();
     }
 
     static void refreshAll(Context context) {
@@ -98,17 +128,6 @@ public class MonthWidgetProvider extends AppWidgetProvider {
         if (picked != null && picked.startsWith(month)) return picked;
         String today = TodayWidgetProvider.key(Calendar.getInstance());
         return today.startsWith(month) ? today : month + "-01";
-    }
-
-    /** The picked day's items (the list under the month). */
-    static String dayPath(Context context, int id) {
-        String color = Widgets.colorPref(context, id);
-        return "/agenda?day=" + dayOf(context, id) + "&weekStart=" + WidgetData.weekStart(context)
-                + "&color=" + (color == null ? "app" : color) + Widgets.kindParam(context, id);
-    }
-
-    static String dayCacheKey(int id) {
-        return "cache_mday_" + id;
     }
 
     /** The grid's template: a tapped day's fill-in carries its date. */
@@ -148,22 +167,22 @@ public class MonthWidgetProvider extends AppWidgetProvider {
         boolean connected = WidgetData.token(context) != null;
         v.setTextViewText(R.id.empty, connected ? "" : context.getString(R.string.widget_not_connected));
         v.setOnClickPendingIntent(R.id.empty, connected ? Widgets.openApp(context, 22) : Widgets.connect(context, 24));
-        v.setOnClickPendingIntent(R.id.up_empty, connected ? Widgets.openApp(context, 22) : Widgets.connect(context, 24));
+        // The week's columns: a tap opens that day in the app.
+        Calendar first = Calendar.getInstance();
         String day = dayOf(context, id);
-        Calendar d = Calendar.getInstance();
-        d.set(Integer.parseInt(day.substring(0, 4)), Integer.parseInt(day.substring(5, 7)) - 1, Integer.parseInt(day.substring(8)));
-        v.setTextViewText(R.id.day_title, (d.get(Calendar.MONTH) + 1) + "월 " + d.get(Calendar.DAY_OF_MONTH) + "일 ("
-                + NAMES[d.get(Calendar.DAY_OF_WEEK) - 1] + ")");
-        v.setOnClickPendingIntent(R.id.day_title, Widgets.openPath(context, 26 + id * 2, "/calendar?date=" + day));
+        first.set(Integer.parseInt(day.substring(0, 4)), Integer.parseInt(day.substring(5, 7)) - 1, Integer.parseInt(day.substring(8)));
+        first.add(Calendar.DAY_OF_MONTH, -((first.get(Calendar.DAY_OF_WEEK) - 1 - ws + 7) % 7));
+        for (int k = 0; k < 7; k++) {
+            Calendar d = (Calendar) first.clone();
+            d.add(Calendar.DAY_OF_MONTH, k);
+            String dk = TodayWidgetProvider.key(d);
+            v.setOnClickPendingIntent(WCOLS[k], Widgets.openPath(context, 7400 + id * 8 + k, "/calendar?date=" + dk));
+        }
 
         v.setRemoteAdapter(R.id.grid, service(context, MonthWidgetService.class, id));
         v.setEmptyView(R.id.grid, R.id.empty);
         v.setPendingIntentTemplate(R.id.grid, pickTemplate(context, id));
-        v.setRemoteAdapter(R.id.upcoming, service(context, UpcomingWidgetService.class, id));
-        v.setEmptyView(R.id.upcoming, R.id.up_empty);
-        v.setPendingIntentTemplate(R.id.upcoming, Widgets.openTemplate(context, 25));
         float scale = Widgets.scale(context, id);
-        Widgets.size(v, R.id.day_title, 13, scale);
         for (int h : HEADS) Widgets.size(v, h, 10, scale);
         return v;
     }

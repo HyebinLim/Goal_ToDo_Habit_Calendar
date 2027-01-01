@@ -10,7 +10,7 @@ const DAY_START = 2 * 60;
 /**
  * The week timeline widget: /api/widget/<token>/timeline?week=YYYY-MM-DD&weekStart=0|1
  * The 7 days of that week as in the app's week calendar: timed blocks (minutes from midnight)
- * and the day's all-day bars (todos over several days).
+ * and the day's all-day bars (todos over several days), and how many of its items have no time.
  */
 export async function GET(request: Request, ctx: RouteContext<"/api/widget/[token]/timeline">) {
   if (!isSupabaseConfigured) return Response.json({ error: "not configured" }, { status: 503 });
@@ -66,6 +66,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
       .map((o) => ({ title: o.item.title, color: colorOf(o), done: o.done || o.failed, start: o.span!.start === date }));
     return {
       date,
+      // Items with no start time (not drawn on the timeline): shown as a count.
+      untimed: occ.filter((o) => !o.span && !o.item.start_time).length,
       day: Number(date.slice(8)),
       dow: dayOfWeek(date),
       today: date === today,

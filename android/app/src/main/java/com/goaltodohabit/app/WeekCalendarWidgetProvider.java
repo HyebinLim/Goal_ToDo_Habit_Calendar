@@ -151,7 +151,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         int hDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
         if (wDp <= 0) wDp = 300;
         if (hDp <= 0) hDp = 300;
-        Bitmap bmp = draw(context, body, wDp - 24, hDp - 24 - 34, scale);
+        Bitmap bmp = draw(context, body, wDp - 24, hDp - 24 - 34, scale, false, null);
         if (bmp == null) {
             v.setViewVisibility(R.id.empty, View.VISIBLE);
             String e = WidgetData.prefs(context).getString("error_cache_tl_" + week + color, null);
@@ -176,8 +176,12 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         boolean done, first;
     }
 
-    /** The week, drawn: dates on top, all-day bars, then the hours with each day's blocks. */
-    private static Bitmap draw(Context c, String body, int wDp, int hDp, float scale) {
+    /**
+     * The week, drawn: weekdays (and dates) on top, all-day bars, then the hours with each day's
+     * blocks. The hours run from the week's earliest block to its latest (at least 4 hours).
+     * compact (under the month widget): weekdays only, no bars, the selected day's column tinted.
+     */
+    static Bitmap draw(Context c, String body, int wDp, int hDp, float scale, boolean compact, String selected) {
         if (body == null) return null;
         List<List<Block>> days = new ArrayList<>();
         List<List<Bar>> bars = new ArrayList<>();
@@ -186,6 +190,8 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         boolean[] today = new boolean[7];
         boolean[] holiday = new boolean[7];
         boolean[] nowHere = new boolean[7];
+        boolean[] sel = new boolean[7];
+        int[] untimed = new int[7];
         int now, from, to;
         try {
             JSONObject root = new JSONObject(body);
@@ -199,6 +205,8 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
                 dow[k] = d.optInt("dow");
                 today[k] = d.optBoolean("today");
                 nowHere[k] = d.optBoolean("nowHere", today[k]);
+                sel[k] = selected != null && selected.equals(d.optString("date"));
+                untimed[k] = d.optInt("untimed");
                 holiday[k] = !d.optString("holiday").isEmpty();
                 List<Block> list = new ArrayList<>();
                 JSONArray bl = d.optJSONArray("blocks");
@@ -233,6 +241,21 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
             days.add(new ArrayList<>());
             bars.add(new ArrayList<>());
         }
+        // Only the hours the week's blocks use: whole hours, at least 4 of them.
+        int minS = Integer.MAX_VALUE, maxE = Integer.MIN_VALUE;
+        for (List<Block> list : days) for (Block b : list) {
+            minS = Math.min(minS, b.start);
+            maxE = Math.max(maxE, b.end);
+        }
+        boolean anyBlock = minS != Integer.MAX_VALUE;
+        if (anyBlock) {
+            int f = Math.max(from, minS / 60 * 60);
+            int t = Math.min(to, (maxE + 59) / 60 * 60);
+            if (t - f < 240) t = Math.min(to, f + 240);
+            if (t - f < 240) f = Math.max(from, t - 240);
+            from = f;
+            to = t;
+        }
 
         float d = c.getResources().getDisplayMetrics().density;
         float sd = c.getResources().getDisplayMetrics().scaledDensity;
@@ -261,14 +284,30 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         dateP.setTextAlign(Paint.Align.CENTER);
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        // Dates.
-        float headH = (small.getFontSpacing() + dateP.getFontSpacing() + 6 * d) * 1f;
-        small.setTextAlign(Paint.Align.CENTER);
+        // Weekdays (with how many items have no time: "월 +2"), and the dates unless compact.
+        float headH = compact ? small.getFontSpacing() + 4 * d : small.getFontSpacing() + dateP.getFontSpacing() + 6 * d;
+        TextPaint countP = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        countP.setTextSize(small.getTextSize() * 0.85f);
+        countP.setColor(muted);
+        small.setTextAlign(Paint.Align.LEFT);
         for (int i = 0; i < 7; i++) {
             float cx = gutter + colW * i + colW / 2;
+            if (sel[i]) {
+                fill.setColor((accent & 0x00ffffff) | 0x1f000000);
+                cv.drawRoundRect(new RectF(gutter + colW * i + 1 * d, 0, gutter + colW * (i + 1) - 1 * d, H), 4 * d, 4 * d, fill);
+            }
             int col = holiday[i] || dow[i] == 0 ? 0xffef4444 : dow[i] == 6 ? 0xff3b82f6 : fg;
-            small.setColor(today[i] ? accent : (holiday[i] || dow[i] == 0 ? 0xffef4444 : dow[i] == 6 ? 0xff3b82f6 : muted));
-            cv.drawText(NAMES[dow[i]], cx, small.getTextSize() + 1 * d, small);
+            small.setColor(today[i] || sel[i] ? accent : (holiday[i] || dow[i] == 0 ? 0xffef4444 : dow[i] == 6 ? 0xff3b82f6 : muted));
+            small.setFakeBoldText(sel[i] || today[i]);
+            String name = NAMES[dow[i]];
+            String extra = untimed[i] > 0 ? " +" + untimed[i] : "";
+            float wName = small.measureText(name);
+            float wExtra = extra.isEmpty() ? 0 : countP.measureText(extra);
+            float x = cx - (wName + wExtra) / 2;
+            cv.drawText(name, x, small.getTextSize() + 1 * d, small);
+            if (!extra.isEmpty()) cv.drawText(extra, x + wName, small.getTextSize() + 1 * d, countP);
+            small.setFakeBoldText(false);
+            if (compact) continue;
             float dy = small.getFontSpacing() + dateP.getTextSize() + 2 * d;
             if (today[i]) {
                 fill.setColor(accent);
@@ -281,12 +320,12 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
 
         // All-day bars (todos over several days), up to 2 rows.
         int barRows = 0;
-        for (List<Bar> bs : bars) barRows = Math.max(barRows, Math.min(2, bs.size()));
+        if (!compact) for (List<Bar> bs : bars) barRows = Math.max(barRows, Math.min(2, bs.size()));
         float barH = (small.getFontSpacing() + 3 * d);
         small.setTextAlign(Paint.Align.LEFT);
         for (int i = 0; i < 7; i++) {
             List<Bar> bs = bars.get(i);
-            for (int r = 0; r < Math.min(2, bs.size()); r++) {
+            for (int r = 0; r < Math.min(barRows, bs.size()); r++) {
                 Bar b = bs.get(r);
                 RectF rect = new RectF(gutter + colW * i, y + barH * r + 1 * d, gutter + colW * (i + 1), y + barH * (r + 1));
                 fill.setColor(b.done ? (b.color & 0x00ffffff) | 0x40000000 : b.color);
@@ -305,8 +344,13 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         }
         y += barH * barRows + (barRows > 0 ? 2 * d : 0);
 
-        // The hours shown: as the app's week view (from 05:00, or 02:00 with 새벽 시간 보기, to 02:00).
         float top = y;
+        if (!anyBlock) {
+            small.setColor(muted);
+            small.setTextAlign(Paint.Align.CENTER);
+            cv.drawText("시간이 정해진 일정이 없어요", gutter + (W - gutter) / 2f, top + (H - top) / 2f, small);
+            return bmp;
+        }
         float hourPx = (H - top) / ((to - from) / 60f);
         Paint lp = new Paint();
         lp.setColor(line);

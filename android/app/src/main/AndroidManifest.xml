@@ -173,11 +173,6 @@
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 
-        <service
-            android:name=".UpcomingWidgetService"
-            android:exported="false"
-            android:permission="android.permission.BIND_REMOTEVIEWS" />
-
         <!-- Opens when a widget is placed (and from its 설정 on Android 12+): background opacity. -->
         <activity
             android:name=".WidgetConfigActivity"

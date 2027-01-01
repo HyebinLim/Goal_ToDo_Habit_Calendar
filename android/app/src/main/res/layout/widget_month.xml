@@ -210,39 +210,63 @@
             android:layout_marginTop="4dp"
             android:background="@color/widget_track" />
 
-        <LinearLayout
+        <!-- The picked day's week as a timeline (a picture); a tap on a day opens it in the app. -->
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1.25"
-            android:orientation="vertical">
+            android:layout_marginTop="4dp">
 
-            <TextView
-                android:id="@+id/day_title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:includeFontPadding="false"
-                android:textColor="@color/widget_accent"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <ListView
-                android:id="@+id/upcoming"
+            <ImageView
+                android:id="@+id/week_tl"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:divider="@null"
-                android:dividerHeight="0dp" />
+                android:layout_height="match_parent"
+                android:scaleType="fitXY" />
 
-            <TextView
-                android:id="@+id/up_empty"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="@string/widget_empty"
-                android:textColor="@color/widget_muted"
-                android:textSize="12sp" />
-        </LinearLayout>
+                android:layout_height="match_parent"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="@dimen/timeline_gutter"
+                    android:layout_height="match_parent" />
+                <TextView
+                    android:id="@+id/wcol0"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1" />
+                <TextView
+                    android:id="@+id/wcol1"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1" />
+                <TextView
+                    android:id="@+id/wcol2"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1" />
+                <TextView
+                    android:id="@+id/wcol3"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1" />
+                <TextView
+                    android:id="@+id/wcol4"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1" />
+                <TextView
+                    android:id="@+id/wcol5"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1" />
+                <TextView
+                    android:id="@+id/wcol6"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1" />
+            </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 </FrameLayout>
