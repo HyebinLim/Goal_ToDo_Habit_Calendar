@@ -1,5 +1,5 @@
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { NO_STORE, calendarColor, colorMode, kindFilter, loadWidget, widgetSince } from "@/lib/widgetFeed";
+import { NO_STORE, calendarColor, colorMode, kindFilter, loadWidget, tabChoices, widgetSince } from "@/lib/widgetFeed";
 import { buildIndex, occurrencesOn } from "@/lib/recurrence";
 import { nowInZone } from "@/lib/reminders";
 import { addDays, dayOfWeek, startOfWeek, timeToMinutes } from "@/lib/date";
@@ -28,7 +28,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
   const index = buildIndex(app, weekStart);
   const mode = colorMode(request, prefs);
   const colorOf = calendarColor(feed, app, prefs, mode);
-  const kind = kindFilter(request);
+  const kind = kindFilter(request, feed, app, prefs, true);
   // As the app's week view: a day runs 02:00 → 02:00 the next morning, the small hours
   // (02:00–05:00) shown only with 새벽 시간 보기. Minutes are counted from midnight (up to 26:00).
   const from = prefs.showNight ? DAY_START : DAY_START + 3 * 60;
@@ -36,6 +36,13 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
   const timed = (date: string, shift: number) =>
     occurrencesOn(app, index, date)
       .filter((o) => !o.item.parent_id && !o.span && o.item.start_time && kind(o))
+      // Habits shorter than 30 minutes stay off the timeline.
+      .filter((o) => {
+        if (o.item.kind !== "habit") return true;
+        const start = timeToMinutes(o.item.start_time)!;
+        const end = timeToMinutes(o.item.end_time);
+        return end === null || end <= start || end - start >= 30;
+      })
       .map((o) => {
         const start = timeToMinutes(o.item.start_time)!;
         const end = timeToMinutes(o.item.end_time);
@@ -78,5 +85,5 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
     };
   });
   // The time now on the same scale (after midnight → 24:00+, on the day before's column).
-  return Response.json({ today, now: now < DAY_START ? now + 24 * 60 : now, from, to, color: mode, days }, NO_STORE);
+  return Response.json({ today, now: now < DAY_START ? now + 24 * 60 : now, from, to, color: mode, days, ...tabChoices(prefs) }, NO_STORE);
 }

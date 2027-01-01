@@ -115,9 +115,17 @@ public class MonthWidgetService extends RemoteViewsService {
                     // a bad copy shows as empty
                 }
             }
-            cells = out;
-            layout = pickLayout();
             picked = MonthWidgetProvider.dayOf(context, widgetId);
+            layout = pickLayout();
+            if (MonthWidgetProvider.folded(context, widgetId)) {
+                // Folded: only the picked day's row, at a fixed height.
+                int at = 0;
+                for (int i = 0; i < out.size(); i++) if (out.get(i).date.equals(picked)) at = i / 7 * 7;
+                out = at + 7 <= out.size() ? new ArrayList<>(out.subList(at, at + 7)) : out;
+                cellDp = 32;
+                layout = R.layout.widget_mcell_32;
+            }
+            cells = out;
         }
 
         @Override public void onDestroy() { cells.clear(); }

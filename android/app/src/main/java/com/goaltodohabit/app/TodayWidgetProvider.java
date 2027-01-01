@@ -66,7 +66,7 @@ public class TodayWidgetProvider extends AppWidgetProvider {
     static void backToToday(Context context) {
         android.content.SharedPreferences.Editor e = WidgetData.prefs(context).edit();
         for (String k : WidgetData.prefs(context).getAll().keySet()) {
-            if (k.startsWith("agenda_off_") || k.startsWith("mday_")) e.remove(k);
+            if (k.startsWith("agenda_off_") || k.startsWith("mday_") || k.startsWith("month_offset_")) e.remove(k);
         }
         e.apply();
     }

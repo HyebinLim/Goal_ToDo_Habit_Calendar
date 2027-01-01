@@ -27,7 +27,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
   const day = asked && DATE.test(asked) ? asked : today;
   const index = buildIndex(app, weekStart);
   const colorOf = params.has("color") ? calendarColor(feed, app, prefs, colorMode(request, prefs)) : widgetColor(feed);
-  const kind = kindFilter(request);
+  const kind = kindFilter(request, feed, app, prefs);
 
   const first = startOfWeek(day, weekStart);
   const week = Array.from({ length: 7 }, (_, n) => {

@@ -39,27 +39,59 @@ final class Widgets {
     /* ---------------------------------------------------------------- 전체 / 할일 / 습관 */
 
     static final String ACTION_KIND = "com.goaltodohabit.app.WIDGET_KIND";
-    private static final String[] KINDS = {"all", "todo", "habit"};
-    private static final String[] KIND_LABELS = {"전체", "할일", "습관"};
 
-    private static int kindIndex(Context c, int widgetId) {
-        String k = WidgetData.prefs(c).getString("kind_" + widgetId, "all");
-        for (int i = 0; i < KINDS.length; i++) if (KINDS[i].equals(k)) return i;
-        return 0;
+    /** The chip's choices (전체, then 탭 구성's 할 일 / 습관 tabs), as the server last sent them. */
+    private static org.json.JSONArray tabChoices(Context c) {
+        try {
+            return new org.json.JSONArray(WidgetData.prefs(c).getString("tab_choices", "[]"));
+        } catch (Exception e) {
+            return new org.json.JSONArray();
+        }
     }
 
-    /** "&kind=…" for the widget's request (nothing for 전체). */
+    /** Keeps the chip's choices a calendar response carries. */
+    static void sawTabs(Context c, String body) {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(body);
+            org.json.JSONArray tabs = o.optJSONArray("tabs");
+            if (tabs == null) return;
+            WidgetData.prefs(c).edit().putString("tab_choices", tabs.toString())
+                    .putString("tab_default", o.optString("defaultTab", "all")).apply();
+        } catch (Exception ignored) {
+            // keep the last ones
+        }
+    }
+
+    /** The tab a widget shows: its own pick, else the default (the tab named 일정, or 전체). */
+    private static String tabOf(Context c, int widgetId) {
+        String t = WidgetData.prefs(c).getString("tab_" + widgetId, null);
+        return t != null ? t : WidgetData.prefs(c).getString("tab_default", null);
+    }
+
+    /** "&tab=…" for the widget's request (nothing until the choices are known: the server's default). */
     static String kindParam(Context c, int widgetId) {
-        int i = kindIndex(c, widgetId);
-        return i == 0 ? "" : "&kind=" + KINDS[i];
+        String t = tabOf(c, widgetId);
+        return t == null ? "" : "&tab=" + Uri.encode(t);
     }
 
     static String kindLabel(Context c, int widgetId) {
-        return KIND_LABELS[kindIndex(c, widgetId)];
+        String t = tabOf(c, widgetId);
+        org.json.JSONArray tabs = tabChoices(c);
+        for (int i = 0; i < tabs.length(); i++) {
+            org.json.JSONObject x = tabs.optJSONObject(i);
+            if (x != null && x.optString("id").equals(t)) return x.optString("label");
+        }
+        return "전체";
     }
 
     static void nextKind(Context c, int widgetId) {
-        WidgetData.prefs(c).edit().putString("kind_" + widgetId, KINDS[(kindIndex(c, widgetId) + 1) % KINDS.length]).apply();
+        org.json.JSONArray tabs = tabChoices(c);
+        if (tabs.length() == 0) return;
+        String t = tabOf(c, widgetId);
+        int at = -1;
+        for (int i = 0; i < tabs.length(); i++) if (tabs.optJSONObject(i).optString("id").equals(t)) at = i;
+        String next = tabs.optJSONObject((at + 1) % tabs.length()).optString("id");
+        WidgetData.prefs(c).edit().putString("tab_" + widgetId, next).apply();
     }
 
     static PendingIntent kindButton(Context c, Class<?> provider, int widgetId) {

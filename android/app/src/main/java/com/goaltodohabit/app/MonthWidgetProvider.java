@@ -17,6 +17,7 @@ public class MonthWidgetProvider extends AppWidgetProvider {
     static final String ACTION_REFRESH = "com.goaltodohabit.app.MONTH_REFRESH";
     static final String ACTION_SHIFT = "com.goaltodohabit.app.MONTH_SHIFT";
     static final String ACTION_PICK = "com.goaltodohabit.app.MONTH_PICK";
+    static final String ACTION_FOLD = "com.goaltodohabit.app.MONTH_FOLD";
     private static final int[] HEADS = {R.id.wd0, R.id.wd1, R.id.wd2, R.id.wd3, R.id.wd4, R.id.wd5, R.id.wd6};
     private static final String[] NAMES = {"일", "월", "화", "수", "목", "금", "토"};
     private static final int[] WCOLS = {R.id.wcol0, R.id.wcol1, R.id.wcol2, R.id.wcol3, R.id.wcol4, R.id.wcol5, R.id.wcol6};
@@ -47,8 +48,15 @@ public class MonthWidgetProvider extends AppWidgetProvider {
         if (id < 0) return;
         if (Widgets.ACTION_COLOR.equals(action)) Widgets.nextColor(context, id);
         else if (Widgets.ACTION_FONT.equals(action)) Widgets.nextScale(context, id);
-        else if (Widgets.ACTION_KIND.equals(action)) Widgets.nextKind(context, id);
-        else if (ACTION_SHIFT.equals(action)) {
+        else if (Widgets.ACTION_KIND.equals(action)) {
+            Widgets.nextKind(context, id);
+            WidgetData.prefs(context).edit().remove("at_" + cacheKey(context, id)).apply();
+        } else if (ACTION_FOLD.equals(action)) {
+            WidgetData.prefs(context).edit().putBoolean("mfold_" + id, !folded(context, id)).apply();
+        } else if (ACTION_SHIFT.equals(action) && folded(context, id) && intent.getIntExtra("by", 0) != 0) {
+            // Folded: ‹ › move a week.
+            moveTo(context, id, addDays(dayOf(context, id), 7 * intent.getIntExtra("by", 0)));
+        } else if (ACTION_SHIFT.equals(action)) {
             int by = intent.getIntExtra("by", 0);
             String key = "month_offset_" + id;
             WidgetData.prefs(context).edit().putInt(key, by == 0 ? 0 : WidgetData.prefs(context).getInt(key, 0) + by)
@@ -59,6 +67,30 @@ public class MonthWidgetProvider extends AppWidgetProvider {
             WidgetData.prefs(context).edit().putString("mday_" + id, date).apply();
         } else return;
         redraw(context, AppWidgetManager.getInstance(context), id);
+    }
+
+    /** Folded: only the picked day's week of the month shows, and the timeline takes the room. */
+    static boolean folded(Context context, int id) {
+        return WidgetData.prefs(context).getBoolean("mfold_" + id, false);
+    }
+
+    private static String addDays(String date, int n) {
+        Calendar c = Calendar.getInstance();
+        c.set(Integer.parseInt(date.substring(0, 4)), Integer.parseInt(date.substring(5, 7)) - 1, Integer.parseInt(date.substring(8)));
+        c.add(Calendar.DAY_OF_MONTH, n);
+        return TodayWidgetProvider.key(c);
+    }
+
+    /** Picks a day, showing its month. */
+    private static void moveTo(Context context, int id, String date) {
+        Calendar now = Calendar.getInstance();
+        int months = (Integer.parseInt(date.substring(0, 4)) - now.get(Calendar.YEAR)) * 12
+                + Integer.parseInt(date.substring(5, 7)) - 1 - now.get(Calendar.MONTH);
+        WidgetData.prefs(context).edit().putInt("month_offset_" + id, months).putString("mday_" + id, date).apply();
+    }
+
+    private static int layout(Context context, int id) {
+        return folded(context, id) ? R.layout.widget_month_folded : R.layout.widget_month;
     }
 
     private static void redraw(Context context, AppWidgetManager manager, int id) {
@@ -82,12 +114,13 @@ public class MonthWidgetProvider extends AppWidgetProvider {
                 int hDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
                 if (wDp <= 0) wDp = 300;
                 if (hDp <= 0) hDp = 330;
-                // The timeline's share (1.5 of 2.5) of what is left under the header and weekday names.
-                int tlDp = (int) ((hDp - 24 - 32 - 6 - 14 - 4) * 1.5f / 2.5f);
+                // The timeline's share (1.5 of 2.5) of what is left under the header and weekday names;
+                // folded, all of it but the one row of dates.
+                int tlDp = folded(app, id) ? hDp - 24 - 32 - 6 - 14 - 32 - 4 : (int) ((hDp - 24 - 32 - 6 - 14 - 4) * 1.5f / 2.5f);
                 android.graphics.Bitmap bmp = WeekCalendarWidgetProvider.draw(app, body, wDp - 24, Math.max(40, tlDp),
                         Widgets.scale(app, id), true, week);
                 if (bmp == null) return;
-                RemoteViews v = new RemoteViews(app.getPackageName(), R.layout.widget_month);
+                RemoteViews v = new RemoteViews(app.getPackageName(), layout(app, id));
                 v.setImageViewBitmap(R.id.week_tl, bmp);
                 manager.partiallyUpdateAppWidget(id, v);
             } catch (Exception ignored) {
@@ -151,13 +184,19 @@ public class MonthWidgetProvider extends AppWidgetProvider {
     }
 
     private static RemoteViews build(Context context, int id) {
-        RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_month);
+        RemoteViews v = new RemoteViews(context.getPackageName(), layout(context, id));
         Widgets.applyBg(context, v, id);
         String month = monthOf(context, id);
         Intent refresh = new Intent(context, MonthWidgetProvider.class).setAction(ACTION_REFRESH);
         Widgets.bindHeader(context, v, MonthWidgetProvider.class, id, Integer.parseInt(month.substring(5)) + "월",
                 shift(context, id, -1), shift(context, id, 1), shift(context, id, 0),
                 PendingIntent.getBroadcast(context, 21, refresh, PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable()));
+        // The 탭별/목표별 slot holds the fold button here.
+        v.setViewVisibility(R.id.btn_color, android.view.View.VISIBLE);
+        v.setTextViewText(R.id.btn_color, folded(context, id) ? "▾" : "▴");
+        Intent fold = new Intent(context, MonthWidgetProvider.class).setAction(ACTION_FOLD).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        v.setOnClickPendingIntent(R.id.btn_color, PendingIntent.getBroadcast(context, 7600 + id, fold,
+                PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable()));
         int ws = WidgetData.weekStart(context);
         for (int k = 0; k < 7; k++) {
             int dow = (k + ws) % 7;

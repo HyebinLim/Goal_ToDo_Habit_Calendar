@@ -90,6 +90,7 @@ final class WidgetData {
                 String body = sb.toString();
                 prefs(c).edit().putString(cacheKey, body).putLong("at_" + cacheKey, System.currentTimeMillis())
                         .remove("error_" + cacheKey).apply();
+                if (body.contains("\"defaultTab\"")) Widgets.sawTabs(c, body);
                 return body;
             }
         } catch (Exception e) {
