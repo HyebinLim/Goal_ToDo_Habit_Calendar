@@ -344,11 +344,15 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
             return bmp;
         }
         float hourPx = (H - top) / ((to - from) / 60f);
-        // No lines and no tiles: the blocks on the widget's own background.
+        // Only a very faint line at each hour; no tiles, no day lines.
+        Paint lp = new Paint();
+        lp.setColor((fg & 0x00ffffff) | (night ? 0x14000000 : 0x10000000));
+        lp.setStrokeWidth(Math.max(1, d * 0.5f));
         small.setColor((muted & 0x00ffffff) | 0xb0000000);
         small.setTextAlign(Paint.Align.RIGHT);
         for (int h = from; h <= to; h += 60) {
             float yy = top + (h - from) / 60f * hourPx;
+            cv.drawLine(gutter, yy, W, yy, lp);
             // Every hour when there is room, else every 2nd / 3rd.
             int every = hourPx > small.getFontSpacing() * 1.1f ? 1 : hourPx * 2 > small.getFontSpacing() * 1.1f ? 2 : 3;
             if (h < to && ((h / 60) % every == 0)) cv.drawText(String.valueOf((h / 60) % 24), gutter - 3 * d, yy + small.getTextSize(), small);
