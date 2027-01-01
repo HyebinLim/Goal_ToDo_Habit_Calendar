@@ -75,8 +75,7 @@ final class Widgets {
         size(v, R.id.header_title, 15, scale);
         v.setTextViewText(R.id.btn_kind, kindLabel(c, widgetId));
         v.setOnClickPendingIntent(R.id.btn_kind, kindButton(c, provider, widgetId));
-        v.setTextViewText(R.id.btn_color, colorLabel(c, widgetId));
-        v.setOnClickPendingIntent(R.id.btn_color, colorButton(c, provider, widgetId));
+        v.setViewVisibility(R.id.btn_color, android.view.View.GONE);
         v.setOnClickPendingIntent(R.id.btn_prev, prev);
         v.setOnClickPendingIntent(R.id.btn_next, next);
         v.setOnClickPendingIntent(R.id.header_title, back);
@@ -170,7 +169,8 @@ final class Widgets {
 
     /** The widget's own 탭별 / 목표별 choice, or null to follow the app's setting. */
     static String colorPref(Context c, int widgetId) {
-        return WidgetData.prefs(c).getString("color_" + widgetId, null);
+        // The widgets follow the app's calendar color setting (no 탭별/목표별 button on them).
+        return null;
     }
 
     /** "&color=…" for the widget's request (nothing when it follows the app). */

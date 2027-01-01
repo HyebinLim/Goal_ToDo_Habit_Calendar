@@ -8,12 +8,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.widget.RemoteViews;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
 
-import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.List;
 import java.util.Locale;
 
 /**
@@ -27,7 +23,6 @@ public class TodayWidgetProvider extends AppWidgetProvider {
     private static final int[] DAY = {R.id.day0, R.id.day1, R.id.day2, R.id.day3, R.id.day4, R.id.day5, R.id.day6};
     private static final int[] WD = {R.id.wd0, R.id.wd1, R.id.wd2, R.id.wd3, R.id.wd4, R.id.wd5, R.id.wd6};
     private static final int[] DN = {R.id.dn0, R.id.dn1, R.id.dn2, R.id.dn3, R.id.dn4, R.id.dn5, R.id.dn6};
-    private static final int[] DOT = {R.id.dot0, R.id.dot1, R.id.dot2, R.id.dot3, R.id.dot4, R.id.dot5, R.id.dot6};
     private static final String[] NAMES = {"일", "월", "화", "수", "목", "금", "토"};
 
     @Override
@@ -104,7 +99,7 @@ public class TodayWidgetProvider extends AppWidgetProvider {
         return "cache_agenda_" + id;
     }
 
-    /** The strip again with the dots a fetch brought (called by the list once it has the data). */
+    /** The strip again (called by the list once it has the data). */
     static void updateStrip(Context context, int id) {
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_today);
         strip(context, v, id);
@@ -122,23 +117,6 @@ public class TodayWidgetProvider extends AppWidgetProvider {
                 + NAMES[picked.get(Calendar.DAY_OF_WEEK) - 1] + ")");
         Widgets.size(v, R.id.header_title, 15, scale);
 
-        // Dots from the last copy, when it is for this week.
-        List<List<Integer>> dots = new ArrayList<>();
-        try {
-            String body = WidgetData.prefs(context).getString(cacheKey(id), null);
-            JSONArray week = body == null ? null : new JSONObject(body).optJSONArray("week");
-            if (week != null && week.length() == 7 && key(first).equals(week.getJSONObject(0).optString("date"))) {
-                for (int k = 0; k < 7; k++) {
-                    List<Integer> cs = new ArrayList<>();
-                    JSONArray ds = week.getJSONObject(k).optJSONArray("dots");
-                    for (int i = 0; ds != null && i < ds.length(); i++) cs.add(Widgets.parseColor(ds.getString(i), 0xff6366f1));
-                    dots.add(cs);
-                }
-            }
-        } catch (Exception ignored) {
-            dots.clear();
-        }
-
         int fg = context.getColor(R.color.widget_fg);
         int muted = context.getColor(R.color.widget_muted);
         int accent = context.getColor(R.color.widget_accent);
@@ -155,7 +133,6 @@ public class TodayWidgetProvider extends AppWidgetProvider {
             v.setTextColor(WD[k], sel ? 0xeeffffff : muted);
             v.setTextColor(DN[k], sel ? 0xffffffff : isToday ? accent : dayColor);
             v.setInt(DAY[k], "setBackgroundResource", sel ? R.drawable.widget_day_sel : isToday ? R.drawable.widget_chip : 0);
-            v.setTextViewText(DOT[k], k < dots.size() && !dots.get(k).isEmpty() ? Widgets.dots(dots.get(k)) : " ");
             Widgets.size(v, WD[k], 10, scale);
             Widgets.size(v, DN[k], 14, scale);
             long diff = Math.round((startOfDay(d) - startOfDay(Calendar.getInstance())) / 86400000.0);

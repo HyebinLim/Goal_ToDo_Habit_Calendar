@@ -144,7 +144,7 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         String body = WidgetData.fetch(context, "/timeline?week=" + week + "&weekStart=" + WidgetData.weekStart(context) + color,
                 "cache_tl_" + week + color);
         if (body != null && Widgets.colorPref(context, widgetId) == null) Widgets.sawColor(context, body);
-        v.setTextViewText(R.id.btn_color, Widgets.colorLabel(context, widgetId));
+        v.setViewVisibility(R.id.btn_color, android.view.View.GONE);
         v.setTextViewText(R.id.btn_kind, Widgets.kindLabel(context, widgetId));
         Bundle o = manager.getAppWidgetOptions(widgetId);
         int wDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
@@ -315,11 +315,11 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         small.setTextAlign(Paint.Align.RIGHT);
         for (int h = from; h <= to; h += 60) {
             float yy = top + (h - from) / 60f * hourPx;
+            cv.drawLine(gutter, yy, W, yy, lp);
             // Every hour when there is room, else every 2nd / 3rd.
             int every = hourPx > small.getFontSpacing() * 1.1f ? 1 : hourPx * 2 > small.getFontSpacing() * 1.1f ? 2 : 3;
             if (h < to && ((h / 60) % every == 0)) cv.drawText(String.valueOf((h / 60) % 24), gutter - 3 * d, yy + small.getTextSize(), small);
         }
-        for (int i = 0; i <= 7; i++) cv.drawLine(gutter + colW * i, top, gutter + colW * i, H, lp);
 
         // Each day's blocks; overlapping ones share the column side by side.
         TextPaint bt = new TextPaint(Paint.ANTI_ALIAS_FLAG);
