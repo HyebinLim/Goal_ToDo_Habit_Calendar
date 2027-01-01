@@ -1,8 +1,8 @@
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { NO_STORE, calendarColor, colorMode, loadWidget, widgetSince } from "@/lib/widgetFeed";
+import { NO_STORE, calendarColor, colorMode, kindFilter, loadWidget, widgetSince } from "@/lib/widgetFeed";
 import { buildIndex, occurrencesOn } from "@/lib/recurrence";
 import { nowInZone } from "@/lib/reminders";
-import { addDays, startOfWeek } from "@/lib/date";
+import { WEEKDAYS_KO, addDays, dayOfWeek, formatTime, startOfWeek } from "@/lib/date";
 import { holidayName } from "@/lib/holidays";
 
 /**
@@ -25,13 +25,14 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
   const index = buildIndex(app, weekStart);
   const mode = colorMode(request, prefs);
   const colorOf = calendarColor(feed, app, prefs, mode);
+  const kind = kindFilter(request);
 
   // ?week=YYYY-MM-DD: just the 7 days of that week (the one-week calendar widget).
   const week = /^\d{4}-\d{2}-\d{2}$/.test(params.get("week") ?? "") ? params.get("week")! : null;
   const first = startOfWeek(week ?? `${month}-01`, weekStart);
   const days = Array.from({ length: week ? 7 : 42 }, (_, n) => {
     const date = addDays(first, n);
-    const occ = occurrencesOn(app, index, date).filter((o) => !o.item.parent_id);
+    const occ = occurrencesOn(app, index, date).filter((o) => !o.item.parent_id && kind(o));
     return {
       date,
       day: Number(date.slice(8)),
@@ -40,6 +41,9 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
       holiday: holidayName(date) ?? "",
       total: occ.length,
       handled: occ.filter((o) => o.done || o.failed).length,
+      red: dayOfWeek(date) === 0 || Boolean(holidayName(date)),
+      // Up to three dots: the colors of what is still open.
+      dots: [...new Set(occ.filter((o) => !o.done && !o.failed).map(colorOf))].slice(0, 3),
       // Titles for the cell, open ones first, each by time.
       items: occ
         .map((o) => ({
@@ -53,5 +57,20 @@ export async function GET(request: Request, ctx: RouteContext<"/api/widget/[toke
     };
   });
   const [y, m] = month.split("-").map(Number);
-  return Response.json({ month, label: `${y}년 ${m}월`, today, weekStart, color: mode, days, opacity: prefs.opacity }, NO_STORE);
+  // 다가오는 일정: what is still open from today on, day by day (the month widget's list).
+  const upcoming: { date: string; head: string; title: string; time: string; color: string }[] = [];
+  if (!week) {
+    for (let n = 0; n < 31 && upcoming.length < 40; n++) {
+      const date = addDays(today, n);
+      const open = occurrencesOn(app, index, date)
+        .filter((o) => !o.item.parent_id && kind(o) && !o.done && !o.failed)
+        .map((o) => ({ o, t: o.item.start_time ?? o.item.reminder_times[0] ?? "99:99" }))
+        .sort((a, b) => a.t.localeCompare(b.t));
+      const head = `${n === 0 ? "오늘" : n === 1 ? "내일" : `${Number(date.slice(5, 7))}.${Number(date.slice(8))}`} (${WEEKDAYS_KO[dayOfWeek(date)]})`;
+      for (const { o, t } of open) {
+        upcoming.push({ date, head, title: o.item.title, time: t === "99:99" ? "" : formatTime(t), color: colorOf(o) });
+      }
+    }
+  }
+  return Response.json({ month, label: `${m}월`, year: y, today, weekStart, color: mode, days, upcoming }, NO_STORE);
 }

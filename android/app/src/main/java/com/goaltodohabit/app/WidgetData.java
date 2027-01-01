@@ -41,7 +41,7 @@ final class WidgetData {
 
     static void saveToken(Context c, String token, int weekStart) {
         prefs(c).edit().putString("token", token).putInt("week_start", weekStart)
-                .remove("cache").remove("cache_week").remove("cache_month").apply();
+                .apply();
     }
 
     /** Why the last fetch failed (shown in the widget), or null. */
@@ -88,8 +88,8 @@ final class WidgetData {
                     while ((line = r.readLine()) != null) sb.append(line);
                 }
                 String body = sb.toString();
-                prefs(c).edit().putString(cacheKey, body).remove("error_" + cacheKey).apply();
-                Widgets.sawOpacity(c, body);
+                prefs(c).edit().putString(cacheKey, body).putLong("at_" + cacheKey, System.currentTimeMillis())
+                        .remove("error_" + cacheKey).apply();
                 return body;
             }
         } catch (Exception e) {
@@ -99,6 +99,16 @@ final class WidgetData {
         }
         prefs(c).edit().putString("error_" + cacheKey, error).apply();
         return prefs(c).getString(cacheKey, null);
+    }
+
+    /** Like fetch, but a copy fetched in the last few seconds is used as it is (two lists of one widget). */
+    static String fetchShared(Context c, String path, String cacheKey) {
+        long at = prefs(c).getLong("at_" + cacheKey, 0);
+        if (System.currentTimeMillis() - at < 5000) {
+            String body = prefs(c).getString(cacheKey, null);
+            if (body != null) return body;
+        }
+        return fetch(c, path, cacheKey);
     }
 
     /** POST /api/widget/<token>/done: checks (or unchecks) an item on a day. True when saved. */
@@ -135,44 +145,28 @@ final class WidgetData {
     }
 
     /**
-     * A circle was tapped: marks the item done (or not) in the copies the 오늘 and 이번 주 lists
-     * draw from, so they show it at once, before the server has answered. False when it can't be
-     * shown that simply (an item checked several times a day): then the lists wait for the server.
+     * A circle was tapped: marks the item done (or not) in the copies the 오늘 widgets draw from,
+     * so they show it at once, before the server has answered. False when it can't be shown that
+     * simply (an item checked several times a day): then the widgets wait for the server.
      */
     static boolean flipCached(Context c, String id, String date) {
         boolean flipped = false;
         SharedPreferences.Editor e = prefs(c).edit();
         try {
-            String body = prefs(c).getString("cache", null);
-            if (body != null) {
-                JSONObject o = new JSONObject(body);
+            for (java.util.Map.Entry<String, ?> entry : prefs(c).getAll().entrySet()) {
+                String key = entry.getKey();
+                if (!key.startsWith("cache_agenda_") || !(entry.getValue() instanceof String)) continue;
+                JSONObject o = new JSONObject((String) entry.getValue());
                 JSONArray items = o.optJSONArray("items");
+                boolean any = false;
                 for (int i = 0; items != null && i < items.length(); i++) {
                     JSONObject it = items.getJSONObject(i);
                     if (!id.equals(it.optString("id")) || !date.equals(it.optString("date"))) continue;
-                    if (!it.optString("progress").isEmpty()) return false;
-                    boolean done = !it.optBoolean("done");
-                    it.put("done", done).put("failed", false);
-                    o.put("done", Math.max(0, o.optInt("done") + (done ? 1 : -1)));
-                    flipped = true;
+                    if (it.optBoolean("counted")) return false;
+                    it.put("done", !it.optBoolean("done")).put("failed", false);
+                    any = true;
                 }
-                if (flipped) e.putString("cache", o.toString()).putBoolean("local_cache", true);
-            }
-            String week = prefs(c).getString("cache_week", null);
-            if (week != null) {
-                JSONObject o = new JSONObject(week);
-                JSONArray days = o.optJSONArray("days");
-                boolean any = false;
-                for (int d = 0; days != null && d < days.length(); d++) {
-                    JSONArray items = days.getJSONObject(d).optJSONArray("items");
-                    for (int i = 0; items != null && i < items.length(); i++) {
-                        JSONObject it = items.getJSONObject(i);
-                        if (!id.equals(it.optString("id")) || !date.equals(it.optString("day"))) continue;
-                        it.put("done", !it.optBoolean("done")).put("failed", false);
-                        any = true;
-                    }
-                }
-                if (any) e.putString("cache_week", o.toString()).putBoolean("local_cache_week", true);
+                if (any) e.putString(key, o.toString()).putBoolean("local_" + key, true);
                 flipped |= any;
             }
         } catch (Exception ignored) {

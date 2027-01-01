@@ -6,63 +6,113 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 
-/** What the three widgets share. */
+/** What the widgets share. */
 final class Widgets {
     private Widgets() {}
 
     /** Redraws and refetches every widget (the app was opened, the widget was connected, ...). */
     static void refreshAll(Context c) {
         TodayWidgetProvider.refreshAll(c);
-        WeekWidgetProvider.refreshAll(c);
         MonthWidgetProvider.refreshAll(c);
         WeekCalendarWidgetProvider.refreshAll(c);
     }
 
-    /** Redraws the 오늘 and 이번 주 lists from their copies on the phone (no network). */
+    /** Redraws the 오늘 lists from their copies on the phone (no network). */
     static void redrawLists(Context c) {
         android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(c);
         int[] today = m.getAppWidgetIds(new android.content.ComponentName(c, TodayWidgetProvider.class));
         if (today != null && today.length > 0) m.notifyAppWidgetViewDataChanged(today, R.id.list);
-        int[] week = m.getAppWidgetIds(new android.content.ComponentName(c, WeekWidgetProvider.class));
-        if (week != null && week.length > 0) m.notifyAppWidgetViewDataChanged(week, R.id.list);
     }
 
     /* ---------------------------------------------------------------- background */
 
-    /** The widgets' background opacity, 0–100 (설정 › 홈 화면 위젯 › 배경 불투명도). */
-    static int opacity(Context c) {
-        return WidgetData.prefs(c).getInt("opacity", 95);
+    /** A widget's background opacity, 0–100, picked when it was placed (WidgetConfigActivity). */
+    static int opacity(Context c, int widgetId) {
+        return WidgetData.prefs(c).getInt("opacity_" + widgetId, 95);
     }
 
-    /** Sets a widget's background to the chosen opacity. */
-    static void applyBg(Context c, android.widget.RemoteViews v) {
-        v.setInt(R.id.bg, "setImageAlpha", Math.round(opacity(c) * 2.55f));
+    /** Sets a widget's background to its opacity. */
+    static void applyBg(Context c, android.widget.RemoteViews v, int widgetId) {
+        v.setInt(R.id.bg, "setImageAlpha", Math.round(opacity(c, widgetId) * 2.55f));
     }
 
-    /** Keeps the opacity a response carries; when it changed, every widget's background is redrawn. */
-    static void sawOpacity(Context c, String body) {
-        int k;
+    /* ---------------------------------------------------------------- 전체 / 할일 / 습관 */
+
+    static final String ACTION_KIND = "com.goaltodohabit.app.WIDGET_KIND";
+    private static final String[] KINDS = {"all", "todo", "habit"};
+    private static final String[] KIND_LABELS = {"전체", "할일", "습관"};
+
+    private static int kindIndex(Context c, int widgetId) {
+        String k = WidgetData.prefs(c).getString("kind_" + widgetId, "all");
+        for (int i = 0; i < KINDS.length; i++) if (KINDS[i].equals(k)) return i;
+        return 0;
+    }
+
+    /** "&kind=…" for the widget's request (nothing for 전체). */
+    static String kindParam(Context c, int widgetId) {
+        int i = kindIndex(c, widgetId);
+        return i == 0 ? "" : "&kind=" + KINDS[i];
+    }
+
+    static String kindLabel(Context c, int widgetId) {
+        return KIND_LABELS[kindIndex(c, widgetId)];
+    }
+
+    static void nextKind(Context c, int widgetId) {
+        WidgetData.prefs(c).edit().putString("kind_" + widgetId, KINDS[(kindIndex(c, widgetId) + 1) % KINDS.length]).apply();
+    }
+
+    static PendingIntent kindButton(Context c, Class<?> provider, int widgetId) {
+        Intent i = new Intent(c, provider).setAction(ACTION_KIND).putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+        return PendingIntent.getBroadcast(c, 8000 + widgetId, i, PendingIntent.FLAG_UPDATE_CURRENT | immutable());
+    }
+
+    /** The calendar widgets' shared header: 전체 · 탭별 chips, ‹ title ›, 가 · ↻. */
+    static void bindHeader(Context c, android.widget.RemoteViews v, Class<?> provider, int widgetId, String title,
+                           PendingIntent prev, PendingIntent next, PendingIntent back, PendingIntent refresh) {
+        float scale = scale(c, widgetId);
+        v.setTextViewText(R.id.header_title, title);
+        size(v, R.id.header_title, 15, scale);
+        v.setTextViewText(R.id.btn_kind, kindLabel(c, widgetId));
+        v.setOnClickPendingIntent(R.id.btn_kind, kindButton(c, provider, widgetId));
+        v.setTextViewText(R.id.btn_color, colorLabel(c, widgetId));
+        v.setOnClickPendingIntent(R.id.btn_color, colorButton(c, provider, widgetId));
+        v.setOnClickPendingIntent(R.id.btn_prev, prev);
+        v.setOnClickPendingIntent(R.id.btn_next, next);
+        v.setOnClickPendingIntent(R.id.header_title, back);
+        v.setOnClickPendingIntent(R.id.btn_font, fontButton(c, provider, widgetId));
+        v.setOnClickPendingIntent(R.id.btn_refresh, refresh);
+    }
+
+    /** Colored dots ("•••") in the given colors. */
+    static CharSequence dots(java.util.List<Integer> colors) {
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        for (int col : colors) {
+            int start = sb.length();
+            sb.append("●");
+            sb.setSpan(new android.text.style.ForegroundColorSpan(col), start, sb.length(), 0);
+        }
+        return sb;
+    }
+
+    static int parseColor(String s, int fallback) {
         try {
-            org.json.JSONObject o = new org.json.JSONObject(body);
-            if (!o.has("opacity")) return;
-            k = Math.max(0, Math.min(100, o.getInt("opacity")));
+            return android.graphics.Color.parseColor(s);
         } catch (Exception e) {
-            return;
+            return fallback;
         }
-        if (k == opacity(c)) return;
-        WidgetData.prefs(c).edit().putInt("opacity", k).apply();
-        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(c);
-        Class<?>[] providers = {TodayWidgetProvider.class, WeekWidgetProvider.class, MonthWidgetProvider.class, WeekCalendarWidgetProvider.class};
-        int[] layouts = {R.layout.widget_today, R.layout.widget_week, R.layout.widget_month, R.layout.widget_weekcal};
-        for (int p = 0; p < providers.length; p++) {
-            int[] ids = m.getAppWidgetIds(new android.content.ComponentName(c, providers[p]));
-            if (ids == null) continue;
-            for (int id : ids) {
-                android.widget.RemoteViews v = new android.widget.RemoteViews(c.getPackageName(), layouts[p]);
-                applyBg(c, v);
-                m.partiallyUpdateAppWidget(id, v);
-            }
-        }
+    }
+
+    /** Opens the app on a page of it (e.g. "/?new=todo&date=…"). */
+    static PendingIntent openPath(Context c, int request, String path) {
+        Intent open = new Intent(c, MainActivity.class).setAction(Intent.ACTION_VIEW)
+                .setData(Uri.parse(BuildConfig.APP_ORIGIN + path)).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(c, request, open, PendingIntent.FLAG_UPDATE_CURRENT | immutable());
+    }
+
+    /** A widget not connected yet: a tap opens the app's one-tap connect page. */
+    static PendingIntent connect(Context c, int request) {
+        return openPath(c, request, "/connect-widget");
     }
 
     static int immutable() {
@@ -115,13 +165,6 @@ final class Widgets {
         v.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_SP, sp * scale);
     }
 
-    /** A list row's text sizes. */
-    static void sizeRow(android.widget.RemoteViews v, float scale) {
-        size(v, R.id.dot, 20, scale);
-        size(v, R.id.time, 14, scale);
-        size(v, R.id.progress, 14, scale);
-        size(v, R.id.title, 16, scale);
-    }
 
     static final String ACTION_COLOR = "com.goaltodohabit.app.WIDGET_COLOR";
 

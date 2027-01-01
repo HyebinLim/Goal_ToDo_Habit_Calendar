@@ -146,13 +146,11 @@ export interface WidgetPrefs {
   showNight: boolean;
   calendarColor: "tab" | "goal";
   tabs: ReturnType<typeof sanitizeTabs>;
-  /** The widgets' background, 0 (clear) – 100 (solid). */
-  opacity: number;
 }
 
-const DEFAULT_PREFS: WidgetPrefs = { showNight: false, calendarColor: "tab", tabs: DEFAULT_TABS, opacity: 95 };
+const DEFAULT_PREFS: WidgetPrefs = { showNight: false, calendarColor: "tab", tabs: DEFAULT_TABS };
 
-/** The app settings the widgets follow (새벽 시간 보기, 탭별 / 목표별, 탭 구성, 위젯 투명도), from user_prefs.ui. */
+/** The app settings the widgets follow (새벽 시간 보기, 탭별 / 목표별, 탭 구성), from user_prefs.ui. */
 function readPrefs(ui: unknown): WidgetPrefs {
   const out = { ...DEFAULT_PREFS };
   try {
@@ -162,7 +160,6 @@ function readPrefs(ui: unknown): WidgetPrefs {
       out.showNight = s.showNight === true;
       out.calendarColor = s.calendarColor === "goal" ? "goal" : "tab";
       if (s.tabs) out.tabs = sanitizeTabs(s.tabs);
-      if (typeof s.widgetOpacity === "number") out.opacity = Math.max(0, Math.min(100, Math.round(s.widgetOpacity)));
     }
   } catch {
     // defaults
@@ -180,6 +177,12 @@ export function calendarColor(feed: FeedRow, app: AppData, prefs: WidgetPrefs, m
     mode === "goal"
       ? (goalIds(o.item).map((g) => goals.get(g)?.color).find(Boolean) ?? NO_COLOR)
       : (sections.of({ kind: o.item.kind, goal_ids: goalIds(o.item) })?.color ?? NO_COLOR);
+}
+
+/** ?kind=todo|habit from a widget's 전체 / 할일 / 습관 chip (everything when absent). */
+export function kindFilter(request: Request): (o: Occurrence) => boolean {
+  const k = new URL(request.url).searchParams.get("kind");
+  return k === "todo" || k === "habit" ? (o) => o.item.kind === k : () => true;
 }
 
 /** ?color=tab|goal from a widget's own toggle, else the app's setting. */

@@ -15,7 +15,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/widget/[tok
   const { token } = await ctx.params;
   const loaded = await loadWidget(token, widgetSince());
   if (loaded instanceof Response) return loaded;
-  const { feed, app, prefs } = loaded;
+  const { feed, app } = loaded;
   const { date } = nowInZone(feed.timezone || "Asia/Seoul");
   const index = buildIndex(app, 1);
   const colorOf = widgetColor(feed);
@@ -64,7 +64,6 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/widget/[tok
       total: occ.length,
       items,
       pending,
-      opacity: prefs.opacity,
     },
     NO_STORE,
   );

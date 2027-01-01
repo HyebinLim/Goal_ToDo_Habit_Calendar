@@ -12,6 +12,7 @@ public class MainActivity extends LauncherActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        TodayWidgetProvider.backToToday(this);
         Widgets.refreshAll(this);
         NotificationSweep.runAsync(this);
         Updates.checkAsync(this);
@@ -44,6 +45,7 @@ public class MainActivity extends LauncherActivity {
 
     @Override
     protected void onRestart() {
+        TodayWidgetProvider.backToToday(this);
         Widgets.refreshAll(this);
         Updates.checkAsync(this);
         NotificationSweep.runAsync(this);

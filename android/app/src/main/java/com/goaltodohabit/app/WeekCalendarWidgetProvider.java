@@ -66,6 +66,9 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         } else if (Widgets.ACTION_COLOR.equals(action) && id >= 0) {
             Widgets.nextColor(context, id);
             renderAsync(context, new int[] {id});
+        } else if (Widgets.ACTION_KIND.equals(action) && id >= 0) {
+            Widgets.nextKind(context, id);
+            renderAsync(context, new int[] {id});
         }
     }
 
@@ -111,23 +114,16 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
 
     private static RemoteViews build(Context context, AppWidgetManager manager, int widgetId) {
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_weekcal);
-        Widgets.applyBg(context, v);
+        Widgets.applyBg(context, v, widgetId);
         Calendar start = weekOf(context, widgetId);
         String week = key(start);
         Calendar end = (Calendar) start.clone();
         end.add(Calendar.DAY_OF_MONTH, 6);
-        v.setTextViewText(R.id.header_title, (start.get(Calendar.MONTH) + 1) + "/" + start.get(Calendar.DAY_OF_MONTH)
-                + " ~ " + (end.get(Calendar.MONTH) + 1) + "/" + end.get(Calendar.DAY_OF_MONTH));
         float scale = Widgets.scale(context, widgetId);
-        Widgets.size(v, R.id.header_title, 16, scale);
-
-        v.setOnClickPendingIntent(R.id.btn_prev, shift(context, widgetId, -1));
-        v.setOnClickPendingIntent(R.id.btn_next, shift(context, widgetId, 1));
-        v.setOnClickPendingIntent(R.id.header_title, shift(context, widgetId, 0));
-        v.setOnClickPendingIntent(R.id.btn_font, Widgets.fontButton(context, WeekCalendarWidgetProvider.class, widgetId));
-        v.setOnClickPendingIntent(R.id.btn_color, Widgets.colorButton(context, WeekCalendarWidgetProvider.class, widgetId));
         Intent refresh = new Intent(context, WeekCalendarWidgetProvider.class).setAction(ACTION_REFRESH);
-        v.setOnClickPendingIntent(R.id.btn_refresh,
+        Widgets.bindHeader(context, v, WeekCalendarWidgetProvider.class, widgetId,
+                (start.get(Calendar.MONTH) + 1) + "/" + start.get(Calendar.DAY_OF_MONTH) + " – " + (end.get(Calendar.MONTH) + 1) + "/" + end.get(Calendar.DAY_OF_MONTH),
+                shift(context, widgetId, -1), shift(context, widgetId, 1), shift(context, widgetId, 0),
                 PendingIntent.getBroadcast(context, 31, refresh, PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable()));
         for (int k = 0; k < 7; k++) {
             Calendar d = (Calendar) start.clone();
@@ -141,20 +137,21 @@ public class WeekCalendarWidgetProvider extends AppWidgetProvider {
         if (WidgetData.token(context) == null) {
             v.setViewVisibility(R.id.empty, View.VISIBLE);
             v.setTextViewText(R.id.empty, context.getString(R.string.widget_not_connected));
-            v.setOnClickPendingIntent(R.id.empty, Widgets.openApp(context, 32));
+            v.setOnClickPendingIntent(R.id.empty, Widgets.connect(context, 32));
             return v;
         }
-        String color = Widgets.colorParam(context, widgetId);
+        String color = Widgets.colorParam(context, widgetId) + Widgets.kindParam(context, widgetId);
         String body = WidgetData.fetch(context, "/timeline?week=" + week + "&weekStart=" + WidgetData.weekStart(context) + color,
                 "cache_tl_" + week + color);
         if (body != null && Widgets.colorPref(context, widgetId) == null) Widgets.sawColor(context, body);
         v.setTextViewText(R.id.btn_color, Widgets.colorLabel(context, widgetId));
+        v.setTextViewText(R.id.btn_kind, Widgets.kindLabel(context, widgetId));
         Bundle o = manager.getAppWidgetOptions(widgetId);
         int wDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         int hDp = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
         if (wDp <= 0) wDp = 300;
         if (hDp <= 0) hDp = 300;
-        Bitmap bmp = draw(context, body, wDp - 20, hDp - 20 - 36, scale);
+        Bitmap bmp = draw(context, body, wDp - 24, hDp - 24 - 34, scale);
         if (bmp == null) {
             v.setViewVisibility(R.id.empty, View.VISIBLE);
             String e = WidgetData.prefs(context).getString("error_cache_tl_" + week + color, null);

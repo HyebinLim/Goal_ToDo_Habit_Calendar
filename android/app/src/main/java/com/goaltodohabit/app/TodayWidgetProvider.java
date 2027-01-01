@@ -1,6 +1,5 @@
 package com.goaltodohabit.app;
 
-import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
@@ -9,9 +8,28 @@ import android.content.Intent;
 import android.net.Uri;
 import android.widget.RemoteViews;
 
-/** Home-screen widget: today's todos and habits, refreshed every 30 minutes, on ↻ and when the app opens. */
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Home-screen widget 오늘: a strip of the week on top (a tap picks a day, ‹ › move a week),
+ * the picked day's todos and habits below (the circle checks one), and 할 일 추가 · 습관 추가.
+ */
 public class TodayWidgetProvider extends AppWidgetProvider {
     static final String ACTION_REFRESH = "com.goaltodohabit.app.WIDGET_REFRESH";
+    static final String ACTION_PICK = "com.goaltodohabit.app.AGENDA_PICK";
+    static final String ACTION_SHIFT = "com.goaltodohabit.app.AGENDA_SHIFT";
+    private static final int[] DAY = {R.id.day0, R.id.day1, R.id.day2, R.id.day3, R.id.day4, R.id.day5, R.id.day6};
+    private static final int[] MON = {R.id.mon0, R.id.mon1, R.id.mon2, R.id.mon3, R.id.mon4, R.id.mon5, R.id.mon6};
+    private static final int[] WD = {R.id.wd0, R.id.wd1, R.id.wd2, R.id.wd3, R.id.wd4, R.id.wd5, R.id.wd6};
+    private static final int[] DN = {R.id.dn0, R.id.dn1, R.id.dn2, R.id.dn3, R.id.dn4, R.id.dn5, R.id.dn6};
+    private static final int[] DOT = {R.id.dot0, R.id.dot1, R.id.dot2, R.id.dot3, R.id.dot4, R.id.dot5, R.id.dot6};
+    private static final String[] NAMES = {"일", "월", "화", "수", "목", "금", "토"};
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
@@ -22,18 +40,26 @@ public class TodayWidgetProvider extends AppWidgetProvider {
     @Override
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
-        if (ACTION_REFRESH.equals(intent.getAction())) refreshAll(context);
-        if (Widgets.ACTION_FONT.equals(intent.getAction())) {
-            int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
-            if (id < 0) return;
-            Widgets.nextScale(context, id);
-            AppWidgetManager manager = AppWidgetManager.getInstance(context);
-            manager.updateAppWidget(id, build(context, id));
-            manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.list);
+        String action = intent.getAction();
+        int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
+        if (ACTION_REFRESH.equals(action)) {
+            refreshAll(context);
+            return;
         }
+        if (id < 0) return;
+        if (Widgets.ACTION_FONT.equals(action)) Widgets.nextScale(context, id);
+        else if (ACTION_PICK.equals(action)) setOffset(context, id, intent.getIntExtra("offset", 0));
+        else if (ACTION_SHIFT.equals(action)) setOffset(context, id, offset(context, id) + intent.getIntExtra("by", 0));
+        else return;
+        redraw(context, id);
     }
 
-    /** Redraws every widget and has the list fetched again. */
+    private static void redraw(Context context, int id) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        manager.updateAppWidget(id, build(context, id));
+        manager.notifyAppWidgetViewDataChanged(new int[] {id}, R.id.list);
+    }
+
     static void refreshAll(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, TodayWidgetProvider.class));
@@ -42,60 +68,150 @@ public class TodayWidgetProvider extends AppWidgetProvider {
         manager.notifyAppWidgetViewDataChanged(ids, R.id.list);
     }
 
-    /** The header after a fetch (called by the list once it has the new data). */
-    static void updateHeader(Context context, WidgetData.Today today) {
-        AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        int[] ids = manager.getAppWidgetIds(new ComponentName(context, TodayWidgetProvider.class));
-        if (ids == null) return;
-        for (int id : ids) {
-            RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_today);
-            header(context, v, today);
-            manager.partiallyUpdateAppWidget(id, v);
-        }
+    /** Back to today on every widget (the app was opened). */
+    static void backToToday(Context context) {
+        android.content.SharedPreferences.Editor e = WidgetData.prefs(context).edit();
+        for (String k : WidgetData.prefs(context).getAll().keySet()) if (k.startsWith("agenda_off_")) e.remove(k);
+        e.apply();
     }
 
-    private static void header(Context context, RemoteViews v, WidgetData.Today today) {
-        boolean connected = WidgetData.token(context) != null;
-        v.setTextViewText(R.id.header_title, today != null && !today.label.isEmpty() ? "오늘 · " + today.label : context.getString(R.string.widget_name));
-        v.setTextViewText(R.id.header_count, today != null && today.total > 0 ? today.done + "/" + today.total : "");
-        int total = today != null ? today.total : 0;
-        v.setProgressBar(R.id.progress_bar, Math.max(1, total), today != null ? Math.min(today.done, total) : 0, false);
-        v.setViewVisibility(R.id.progress_bar, total > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
-        String error = WidgetData.error(context);
-        v.setTextViewText(R.id.empty,
-                !connected ? context.getString(R.string.widget_not_connected)
-                        : today == null && error != null ? context.getString(R.string.widget_failed) + " (" + error + ")"
-                        : context.getString(R.string.widget_empty));
+    /** The picked day, as days from today. */
+    static int offset(Context context, int id) {
+        return WidgetData.prefs(context).getInt("agenda_off_" + id, 0);
     }
 
-    private static RemoteViews build(Context context, int widgetId) {
+    private static void setOffset(Context context, int id, int off) {
+        WidgetData.prefs(context).edit().putInt("agenda_off_" + id, off).apply();
+    }
+
+    static String key(Calendar c) {
+        return String.format(Locale.US, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+    }
+
+    /** The picked day. */
+    static Calendar day(Context context, int id) {
+        Calendar c = Calendar.getInstance();
+        c.add(Calendar.DAY_OF_MONTH, offset(context, id));
+        return c;
+    }
+
+    static String path(Context context, int id) {
+        return "/agenda?day=" + key(day(context, id)) + "&weekStart=" + WidgetData.weekStart(context);
+    }
+
+    static String cacheKey(int id) {
+        return "cache_agenda_" + id;
+    }
+
+    /** The strip again with the dots a fetch brought (called by the list once it has the data). */
+    static void updateStrip(Context context, int id) {
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_today);
-        Widgets.applyBg(context, v);
-        header(context, v, WidgetData.cached(context));
+        strip(context, v, id);
+        AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(id, v);
+    }
+
+    private static void strip(Context context, RemoteViews v, int id) {
+        Calendar picked = day(context, id);
+        Calendar first = (Calendar) picked.clone();
+        int ws = WidgetData.weekStart(context);
+        first.add(Calendar.DAY_OF_MONTH, -((first.get(Calendar.DAY_OF_WEEK) - 1 - ws + 7) % 7));
+        String today = key(Calendar.getInstance());
+        float scale = Widgets.scale(context, id);
+
+        // Dots from the last copy, when it is for this week.
+        List<List<Integer>> dots = new ArrayList<>();
+        try {
+            String body = WidgetData.prefs(context).getString(cacheKey(id), null);
+            JSONArray week = body == null ? null : new JSONObject(body).optJSONArray("week");
+            if (week != null && week.length() == 7 && key(first).equals(week.getJSONObject(0).optString("date"))) {
+                for (int k = 0; k < 7; k++) {
+                    List<Integer> cs = new ArrayList<>();
+                    JSONArray ds = week.getJSONObject(k).optJSONArray("dots");
+                    for (int i = 0; ds != null && i < ds.length(); i++) cs.add(Widgets.parseColor(ds.getString(i), 0xff6366f1));
+                    dots.add(cs);
+                }
+            }
+        } catch (Exception ignored) {
+            dots.clear();
+        }
+
+        int fg = context.getColor(R.color.widget_fg);
+        int muted = context.getColor(R.color.widget_muted);
+        int accent = context.getColor(R.color.widget_accent);
+        for (int k = 0; k < 7; k++) {
+            Calendar d = (Calendar) first.clone();
+            d.add(Calendar.DAY_OF_MONTH, k);
+            String dk = key(d);
+            boolean sel = dk.equals(key(picked));
+            boolean isToday = dk.equals(today);
+            int dow = d.get(Calendar.DAY_OF_WEEK) - 1;
+            v.setTextViewText(MON[k], sel ? (d.get(Calendar.MONTH) + 1) + "월" : "");
+            v.setTextViewText(WD[k], NAMES[dow]);
+            v.setTextViewText(DN[k], String.valueOf(d.get(Calendar.DAY_OF_MONTH)));
+            int dayColor = dow == 0 ? 0xffef4444 : dow == 6 ? 0xff3b82f6 : fg;
+            v.setTextColor(MON[k], sel ? 0xccffffff : muted);
+            v.setTextColor(WD[k], sel ? 0xeeffffff : muted);
+            v.setTextColor(DN[k], sel ? 0xffffffff : isToday ? accent : dayColor);
+            v.setInt(DAY[k], "setBackgroundResource", sel ? R.drawable.widget_day_sel : isToday ? R.drawable.widget_chip : 0);
+            v.setTextViewText(DOT[k], k < dots.size() && !dots.get(k).isEmpty() ? Widgets.dots(dots.get(k)) : " ");
+            Widgets.size(v, WD[k], 11, scale);
+            Widgets.size(v, DN[k], 16, scale);
+            long diff = Math.round((startOfDay(d) - startOfDay(Calendar.getInstance())) / 86400000.0);
+            Intent pick = new Intent(context, TodayWidgetProvider.class).setAction(ACTION_PICK)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("offset", (int) diff);
+            v.setOnClickPendingIntent(DAY[k], android.app.PendingIntent.getBroadcast(context, 9000 + id * 8 + k, pick,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable()));
+        }
+        String error = WidgetData.prefs(context).getString("error_" + cacheKey(id), null);
+        boolean connected = WidgetData.token(context) != null;
+        v.setTextViewText(R.id.empty, !connected ? context.getString(R.string.widget_not_connected)
+                : WidgetData.prefs(context).getString(cacheKey(id), null) == null && error != null
+                        ? context.getString(R.string.widget_failed) + " (" + error + ")"
+                        : context.getString(R.string.widget_empty));
+        v.setOnClickPendingIntent(R.id.empty, connected ? Widgets.openApp(context, 2) : Widgets.connect(context, 4));
+    }
+
+    private static long startOfDay(Calendar c) {
+        Calendar x = (Calendar) c.clone();
+        x.set(Calendar.HOUR_OF_DAY, 12);
+        x.set(Calendar.MINUTE, 0);
+        x.set(Calendar.SECOND, 0);
+        x.set(Calendar.MILLISECOND, 0);
+        return x.getTimeInMillis();
+    }
+
+    private static android.app.PendingIntent shift(Context context, int id, int by) {
+        Intent i = new Intent(context, TodayWidgetProvider.class).setAction(ACTION_SHIFT)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("by", by);
+        return android.app.PendingIntent.getBroadcast(context, 9800 + id * 2 + (by > 0 ? 1 : 0), i,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable());
+    }
+
+    private static RemoteViews build(Context context, int id) {
+        RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_today);
+        Widgets.applyBg(context, v, id);
+        strip(context, v, id);
 
         Intent svc = new Intent(context, TodayWidgetService.class);
-        svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+        svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
         svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
         v.setRemoteAdapter(R.id.list, svc);
         v.setEmptyView(R.id.list, R.id.empty);
-
-        int immutable = Widgets.immutable();
-
-        Intent refresh = new Intent(context, TodayWidgetProvider.class).setAction(ACTION_REFRESH);
-        v.setOnClickPendingIntent(R.id.btn_refresh,
-                PendingIntent.getBroadcast(context, 1, refresh, PendingIntent.FLAG_UPDATE_CURRENT | immutable));
-        v.setOnClickPendingIntent(R.id.btn_font, Widgets.fontButton(context, TodayWidgetProvider.class, widgetId));
-        float scale = Widgets.scale(context, widgetId);
-        Widgets.size(v, R.id.header_title, 16, scale);
-        Widgets.size(v, R.id.header_count, 13, scale);
-        Widgets.size(v, R.id.empty, 13, scale);
-
-        // The header and empty text open the app; a row opens it too (filled in per row).
-        Intent open = new Intent(context, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        PendingIntent openApp = PendingIntent.getActivity(context, 2, open, PendingIntent.FLAG_UPDATE_CURRENT | immutable);
-        v.setOnClickPendingIntent(R.id.header_title, openApp);
-        v.setOnClickPendingIntent(R.id.empty, openApp);
         v.setPendingIntentTemplate(R.id.list, Widgets.clickTemplate(context, 3));
+
+        v.setOnClickPendingIntent(R.id.btn_prev, shift(context, id, -7));
+        v.setOnClickPendingIntent(R.id.btn_next, shift(context, id, 7));
+        v.setOnClickPendingIntent(R.id.btn_font, Widgets.fontButton(context, TodayWidgetProvider.class, id));
+        Intent refresh = new Intent(context, TodayWidgetProvider.class).setAction(ACTION_REFRESH);
+        v.setOnClickPendingIntent(R.id.btn_refresh, android.app.PendingIntent.getBroadcast(context, 1, refresh,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable()));
+        String date = key(day(context, id));
+        v.setOnClickPendingIntent(R.id.btn_new_todo, Widgets.openPath(context, 9900 + id * 2, "/?new=todo&date=" + date));
+        v.setOnClickPendingIntent(R.id.btn_new_habit, Widgets.openPath(context, 9901 + id * 2, "/?new=habit&date=" + date));
+        float scale = Widgets.scale(context, id);
+        Widgets.size(v, R.id.btn_new_todo, 14, scale);
+        Widgets.size(v, R.id.btn_new_habit, 14, scale);
+        Widgets.size(v, R.id.empty, 13, scale);
         return v;
     }
 }

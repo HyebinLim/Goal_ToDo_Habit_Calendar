@@ -124,7 +124,7 @@
                 android:resource="@xml/filepaths" />
         </provider>
 
-        <!-- Home-screen widget: today's todos and habits. -->
+        <!-- Home-screen widget 오늘: the week's dates and a day's todos and habits. -->
         <receiver
             android:name=".TodayWidgetProvider"
             android:exported="true"
@@ -142,25 +142,7 @@
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 
-        <!-- Home-screen widget: today and the next 6 days. -->
-        <receiver
-            android:name=".WeekWidgetProvider"
-            android:exported="true"
-            android:label="@string/widget_week_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/week_widget_info" />
-        </receiver>
-
-        <service
-            android:name=".WeekWidgetService"
-            android:exported="false"
-            android:permission="android.permission.BIND_REMOTEVIEWS" />
-
-        <!-- Home-screen widget: a month calendar. -->
+        <!-- Home-screen widget 월간: upcoming items beside a month calendar. -->
         <receiver
             android:name=".MonthWidgetProvider"
             android:exported="true"
@@ -190,5 +172,22 @@
             android:name=".MonthWidgetService"
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <service
+            android:name=".UpcomingWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!-- Opens when a widget is placed (and from its 설정 on Android 12+): background opacity. -->
+        <activity
+            android:name=".WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/WidgetConfig">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

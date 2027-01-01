@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useData } from "./providers/DataProvider";
 import { useToast } from "./providers/ToastProvider";
@@ -11,7 +11,6 @@ function newToken() {
 }
 
 /** Settings section: create / copy / revoke the Google Calendar subscription URL. */
-type Check = { ok: boolean; text: string };
 
 export function CalendarFeedCard() {
   const { user } = useData();
@@ -20,13 +19,6 @@ export function CalendarFeedCard() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [setupError, setSetupError] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [checkResult, setCheckResult] = useState<Check | null>(null);
-  const isMobile = useSyncExternalStore(
-    () => () => {},
-    () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent),
-    () => false,
-  );
   const sb = getSupabase();
 
   useEffect(() => {
@@ -77,55 +69,7 @@ export function CalendarFeedCard() {
     }
     setSetupError(false);
     setToken(t);
-    toast({ kind: "info", title: token ? "새 주소를 만들었어요" : "구독 주소를 만들었어요" });
-  }
-
-  async function revoke() {
-    if (!sb || !user) return;
-    if (!window.confirm("구독 주소를 삭제할까요?\n이 주소를 구독 중인 구글 캘린더에는 더 이상 일정이 표시되지 않아요.")) return;
-    setBusy(true);
-    const { error } = await sb.from("calendar_feeds").delete().eq("user_id", user.id);
-    setBusy(false);
-    if (error) {
-      toast({ kind: "error", title: "삭제하지 못했어요", body: error.message });
-      return;
-    }
-    setToken(null);
-    toast({ kind: "info", title: "구독 주소를 삭제했어요" });
-  }
-
-  async function check() {
-    setChecking(true);
-    setCheckResult(null);
-    let result: Check;
-    try {
-      // No cookies: this is how Google's servers will see the address.
-      const res = await fetch(url, { credentials: "omit", cache: "no-store", redirect: "manual" });
-      const body = res.type === "opaqueredirect" ? "" : await res.text();
-      if (res.ok && body.startsWith("BEGIN:VCALENDAR")) {
-        const n = body.split("BEGIN:VEVENT").length - 1;
-        result = {
-          ok: true,
-          text: `정상이에요 (일정 ${n}개). 안 보이면 아래 1·2번을 확인하세요.`,
-        };
-      } else if (res.type === "opaqueredirect" || res.status === 401 || res.status === 403 || (!res.ok && /vercel/i.test(body.slice(0, 2000)))) {
-        result = {
-          ok: false,
-          text: "Vercel 접근 보호가 막고 있어요. Vercel → Settings → Deployment Protection을 끄세요.",
-        };
-      } else if (res.status === 404) {
-        result = { ok: false, text: "만료된 주소예요. 주소 새로 만들기를 누르세요." };
-      } else {
-        result = {
-          ok: false,
-          text: `서버 오류(${res.status}). 최신 SQL을 실행했는지 확인하세요.`,
-        };
-      }
-    } catch {
-      result = { ok: false, text: "연결하지 못했어요. 인터넷을 확인하세요." };
-    }
-    setCheckResult(result);
-    setChecking(false);
+    toast({ kind: "info", title: "구독 주소를 만들었어요" });
   }
 
   async function copy() {
@@ -139,8 +83,6 @@ export function CalendarFeedCard() {
 
   return (
     <div className="space-y-3 px-4 py-4">
-      <p className="text-xs text-muted">시간을 정한 할 일·습관을 구글 캘린더에서 볼 수 있어요.</p>
-
       {loading ? (
         <div className="h-10 animate-pulse rounded-xl bg-surface-2" />
       ) : setupError && !token ? (
@@ -165,44 +107,8 @@ export function CalendarFeedCard() {
           <a href={googleAddUrl} target="_blank" rel="noreferrer" className={cx(btn.primary, "w-full")}>
             Google 캘린더에 추가
           </a>
-          {isMobile && (
-            <p className="rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-100 dark:ring-amber-900">
-              휴대폰에선 추가가 안 돼요. <b>복사</b>해서 PC에서 추가하세요.
-            </p>
-          )}
-          <button type="button" className={cx(btn.outline, "w-full")} onClick={check} disabled={checking}>
-            {checking ? "확인 중…" : "연결 확인"}
-          </button>
-          {checkResult && (
-            <p
-              className={cx(
-                "rounded-xl p-3 text-xs leading-relaxed ring-1",
-                checkResult.ok
-                  ? "bg-emerald-50 text-emerald-900 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-100 dark:ring-emerald-900"
-                  : "bg-red-50 text-red-800 ring-red-200 dark:bg-red-950/40 dark:text-red-100 dark:ring-red-900",
-              )}
-            >
-              {checkResult.ok ? "✅ " : "⚠️ "}
-              {checkResult.text}
-            </p>
-          )}
-          <div className="flex justify-end gap-1">
-            <button type="button" className={cx(btn.ghost, "text-xs")} onClick={create} disabled={busy}>
-              주소 새로 만들기
-            </button>
-            <button type="button" className={cx(btn.danger, "text-xs")} onClick={revoke} disabled={busy}>
-              연동 끄기
-            </button>
-          </div>
-          <ol className="list-decimal space-y-1 rounded-xl bg-surface-2/60 py-3 pr-3 pl-8 text-xs leading-relaxed text-muted">
-            <li>
-              PC에서 <b>Google 캘린더에 추가</b> (또는 다른 캘린더 + → URL로 추가)
-            </li>
-            <li>휴대폰 구글 캘린더 앱 → 설정 → 이 캘린더 <b>동기화</b> 켜기</li>
-            <li>홈 화면에 구글 캘린더 <b>위젯</b> 추가 (선택)</li>
-          </ol>
           <p className="text-[0.6875rem] leading-relaxed text-muted">
-            반영까지 몇 시간 걸릴 수 있어요 · 주소는 공유하지 마세요
+            PC에서 추가해야 해요 · 반영까지 몇 시간 걸릴 수 있어요
           </p>
         </>
       )}

@@ -78,6 +78,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => initPwa(), []);
 
+  // The 오늘 widget's 할 일 추가 / 습관 추가: /?new=todo|habit&date=YYYY-MM-DD opens a new one.
+  useEffect(() => {
+    if (!user || !ready) return;
+    const q = new URLSearchParams(window.location.search);
+    const kind = q.get("new");
+    if (kind !== "todo" && kind !== "habit") return;
+    const date = q.get("date");
+    q.delete("new");
+    q.delete("date");
+    window.history.replaceState(null, "", window.location.pathname + (q.size ? `?${q}` : ""));
+    openItem({ defaults: { kind, ...(date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date } : {}) } });
+  }, [user, ready, openItem]);
+
   const fabAction = () => {
     const goal = tab ? filterGoalIds(tab.goal) : [];
     if (path.startsWith("/goals")) openGoal();
