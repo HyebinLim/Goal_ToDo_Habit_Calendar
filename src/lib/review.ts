@@ -192,6 +192,16 @@ export function streakUnitOf(i: Item): string {
   return i.recurrence === "daily" || (i.recurrence === "interval" && (i.recur_interval ?? 1) === 1) ? "일" : "회";
 }
 
+/** Each todo once: a repeating one that piled up several times shows at the time it waited longest. */
+export function uniqueStale(list: StaleTodo[]): StaleTodo[] {
+  const best = new Map<string, StaleTodo>();
+  for (const t of list) {
+    const b = best.get(t.id);
+    if (!b || t.days > b.days) best.set(t.id, t);
+  }
+  return [...best.values()].sort((a, c) => c.days - a.days);
+}
+
 function habitsIn(data: AppData, idx: DataIndex, start: string, upto: string, today: string): HabitStat[] {
   const out: HabitStat[] = [];
   for (const i of data.items) {
@@ -340,6 +350,7 @@ export function buildReviewSnapshot(
     }
   }
   stale.sort((a, c) => c.days - a.days);
+  const staleOnce = uniqueStale(stale);
 
   // Goals: where they stood against plan when the period began and at its end.
   const before = addDays(start, -1);
@@ -403,7 +414,7 @@ export function buildReviewSnapshot(
     moved: moved.slice(0, 10),
     weekday,
     buckets,
-    stale: stale.slice(0, 10),
+    stale: staleOnce.slice(0, 20),
     trend,
     repeatedLow,
   };
@@ -470,6 +481,7 @@ const signedPp = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
 
 export function renderReviewInsights(s: ReviewSnapshot, today: string): ReviewInsights {
+  s = { ...s, stale: uniqueStale(s.stale) };
   const head = [
     s.habit.rate !== null ? `습관 ${pct(s.habit.rate)}` : null,
     s.todo.rate !== null ? `할일 ${pct(s.todo.rate)}` : null,

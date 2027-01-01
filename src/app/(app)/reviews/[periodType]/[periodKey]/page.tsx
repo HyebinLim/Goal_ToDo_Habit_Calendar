@@ -12,6 +12,7 @@ import {
   buildReviewSnapshot,
   renderReviewInsights,
   streakUnitOf,
+  uniqueStale,
   reviewBounds,
   reviewLabel,
   reviewUrl,
@@ -360,7 +361,7 @@ export default function ReviewPage() {
               <ul className="space-y-1">
                 {insights.patterns.map((t) => {
                   const zombie = t.startsWith("2주 넘게 밀린 할 일");
-                  const left = zombie ? snapshot.stale.filter((z) => !cleared[`${z.id}|${z.date}`] && staleStill(z)) : [];
+                  const left = zombie ? uniqueStale(snapshot.stale).filter((z) => !cleared[`${z.id}|${z.date}`] && staleStill(z)) : [];
                   return (
                     <li key={t} className="flex items-start gap-2">
                       <span className="min-w-0 flex-1">{t}</span>
@@ -435,7 +436,7 @@ export default function ReviewPage() {
       )}
       <Modal open={tidy} onClose={() => setTidy(false)} title="밀린 할 일 정리">
         <ul className="divide-y divide-line">
-          {snapshot.stale.map((z) => {
+          {uniqueStale(snapshot.stale).map((z) => {
             const k = `${z.id}|${z.date}`;
             const done = cleared[k] ?? (staleStill(z) ? null : "처리했어요");
             const repeat = item(z.id)?.recurrence !== "none";
