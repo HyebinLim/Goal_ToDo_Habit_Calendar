@@ -77,11 +77,11 @@ public class MonthWidgetService extends RemoteViewsService {
             R.layout.widget_mcell_80
         };
 
-        /** Six rows share the calendar's half under the header and the weekday names. */
+        /** Six rows share the calendar's part (1 of 2.25) under the header and the weekday names. */
         private int pickLayout() {
             android.os.Bundle o = android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId);
             int h = o == null ? 0 : o.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-            int cell = h <= 0 ? 24 : (int) ((h - 24 - 32 - 6 - 14 - 5) * 0.5f) / 6;
+            int cell = h <= 0 ? 24 : (int) ((h - 24 - 32 - 6 - 14 - 5) / 2.25f) / 6;
             int pick = 0;
             for (int k = 0; k < HEIGHTS.length; k++) if (HEIGHTS[k] <= cell) pick = k;
             cellDp = HEIGHTS[pick];
@@ -137,9 +137,9 @@ public class MonthWidgetService extends RemoteViewsService {
                     : c.date.equals(picked) ? R.drawable.widget_sel_ring : 0);
             v.setTextViewText(R.id.dots, c.dots.isEmpty() ? " " : Widgets.dots(c.dots));
             float scale = Widgets.scale(context, widgetId);
-            // 1.5 times the old 11sp, as far as the cell's box allows.
+            // 14sp, as far as the cell's box allows.
             float box = Math.max(14, cellDp - 8);
-            v.setTextViewTextSize(R.id.day, android.util.TypedValue.COMPLEX_UNIT_DIP, Math.min(16.5f * scale, box * 0.72f));
+            v.setTextViewTextSize(R.id.day, android.util.TypedValue.COMPLEX_UNIT_DIP, Math.min(14f * scale, box * 0.72f));
             v.setOnClickFillInIntent(R.id.cell, new Intent().putExtra("date", c.date));
             return v;
         }
