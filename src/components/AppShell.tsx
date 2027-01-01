@@ -11,6 +11,7 @@ import { initPwa } from "@/lib/pwa";
 import { useData } from "./providers/DataProvider";
 import { useEditor } from "./providers/EditorProvider";
 import { ReminderManager } from "./ReminderManager";
+import { UpdateReloader } from "./UpdateReloader";
 import { ReminderActions } from "./ReminderActions";
 import { DesktopModeNotice } from "./DesktopModeNotice";
 import { cx } from "./ui";
@@ -215,6 +216,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <ReminderManager />
+      <UpdateReloader />
       <AutoFailHabits />
       <GoalProgressToast />
       <PrefsSync />
