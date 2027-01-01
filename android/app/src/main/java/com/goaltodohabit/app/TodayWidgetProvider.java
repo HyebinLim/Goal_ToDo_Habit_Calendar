@@ -25,7 +25,6 @@ public class TodayWidgetProvider extends AppWidgetProvider {
     static final String ACTION_PICK = "com.goaltodohabit.app.AGENDA_PICK";
     static final String ACTION_SHIFT = "com.goaltodohabit.app.AGENDA_SHIFT";
     private static final int[] DAY = {R.id.day0, R.id.day1, R.id.day2, R.id.day3, R.id.day4, R.id.day5, R.id.day6};
-    private static final int[] MON = {R.id.mon0, R.id.mon1, R.id.mon2, R.id.mon3, R.id.mon4, R.id.mon5, R.id.mon6};
     private static final int[] WD = {R.id.wd0, R.id.wd1, R.id.wd2, R.id.wd3, R.id.wd4, R.id.wd5, R.id.wd6};
     private static final int[] DN = {R.id.dn0, R.id.dn1, R.id.dn2, R.id.dn3, R.id.dn4, R.id.dn5, R.id.dn6};
     private static final int[] DOT = {R.id.dot0, R.id.dot1, R.id.dot2, R.id.dot3, R.id.dot4, R.id.dot5, R.id.dot6};
@@ -119,6 +118,9 @@ public class TodayWidgetProvider extends AppWidgetProvider {
         first.add(Calendar.DAY_OF_MONTH, -((first.get(Calendar.DAY_OF_WEEK) - 1 - ws + 7) % 7));
         String today = key(Calendar.getInstance());
         float scale = Widgets.scale(context, id);
+        v.setTextViewText(R.id.header_title, (picked.get(Calendar.MONTH) + 1) + "월 " + picked.get(Calendar.DAY_OF_MONTH) + "일 ("
+                + NAMES[picked.get(Calendar.DAY_OF_WEEK) - 1] + ")");
+        Widgets.size(v, R.id.header_title, 15, scale);
 
         // Dots from the last copy, when it is for this week.
         List<List<Integer>> dots = new ArrayList<>();
@@ -147,11 +149,9 @@ public class TodayWidgetProvider extends AppWidgetProvider {
             boolean sel = dk.equals(key(picked));
             boolean isToday = dk.equals(today);
             int dow = d.get(Calendar.DAY_OF_WEEK) - 1;
-            v.setTextViewText(MON[k], sel ? (d.get(Calendar.MONTH) + 1) + "월" : "");
             v.setTextViewText(WD[k], NAMES[dow]);
             v.setTextViewText(DN[k], String.valueOf(d.get(Calendar.DAY_OF_MONTH)));
             int dayColor = dow == 0 ? 0xffef4444 : dow == 6 ? 0xff3b82f6 : fg;
-            v.setTextColor(MON[k], sel ? 0xccffffff : muted);
             v.setTextColor(WD[k], sel ? 0xeeffffff : muted);
             v.setTextColor(DN[k], sel ? 0xffffffff : isToday ? accent : dayColor);
             v.setInt(DAY[k], "setBackgroundResource", sel ? R.drawable.widget_day_sel : isToday ? R.drawable.widget_chip : 0);
@@ -203,16 +203,16 @@ public class TodayWidgetProvider extends AppWidgetProvider {
 
         v.setOnClickPendingIntent(R.id.btn_prev, shift(context, id, -7));
         v.setOnClickPendingIntent(R.id.btn_next, shift(context, id, 7));
+        // The date on top: back to today.
+        Intent back = new Intent(context, TodayWidgetProvider.class).setAction(ACTION_PICK)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("offset", 0);
+        v.setOnClickPendingIntent(R.id.header_title, android.app.PendingIntent.getBroadcast(context, 9700 + id, back,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable()));
         v.setOnClickPendingIntent(R.id.btn_font, Widgets.fontButton(context, TodayWidgetProvider.class, id));
         Intent refresh = new Intent(context, TodayWidgetProvider.class).setAction(ACTION_REFRESH);
         v.setOnClickPendingIntent(R.id.btn_refresh, android.app.PendingIntent.getBroadcast(context, 1, refresh,
                 android.app.PendingIntent.FLAG_UPDATE_CURRENT | Widgets.immutable()));
-        String date = key(day(context, id));
-        v.setOnClickPendingIntent(R.id.btn_new_todo, Widgets.openPath(context, 9900 + id * 2, "/?new=todo&date=" + date));
-        v.setOnClickPendingIntent(R.id.btn_new_habit, Widgets.openPath(context, 9901 + id * 2, "/?new=habit&date=" + date));
         float scale = Widgets.scale(context, id);
-        Widgets.size(v, R.id.btn_new_todo, 14, scale);
-        Widgets.size(v, R.id.btn_new_habit, 14, scale);
         Widgets.size(v, R.id.empty, 13, scale);
         return v;
     }

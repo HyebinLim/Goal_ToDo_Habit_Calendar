@@ -30,6 +30,7 @@ public class MonthWidgetService extends RemoteViewsService {
         private final int widgetId;
         private List<Cell> cells = new ArrayList<>();
         private String picked = "";
+        private int cellDp = 24;
         private int layout = R.layout.widget_mcell_24;
 
         Factory(Context context, int widgetId) {
@@ -38,7 +39,7 @@ public class MonthWidgetService extends RemoteViewsService {
         }
 
         /** Cell layouts by height (dp); the tallest that fits six rows is used. */
-        private static final int[] HEIGHTS = {14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60};
+        private static final int[] HEIGHTS = {14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 74, 76, 78, 80};
         private static final int[] LAYOUTS = {
             R.layout.widget_mcell_14,
             R.layout.widget_mcell_16,
@@ -63,16 +64,27 @@ public class MonthWidgetService extends RemoteViewsService {
             R.layout.widget_mcell_54,
             R.layout.widget_mcell_56,
             R.layout.widget_mcell_58,
-            R.layout.widget_mcell_60
+            R.layout.widget_mcell_60,
+            R.layout.widget_mcell_62,
+            R.layout.widget_mcell_64,
+            R.layout.widget_mcell_66,
+            R.layout.widget_mcell_68,
+            R.layout.widget_mcell_70,
+            R.layout.widget_mcell_72,
+            R.layout.widget_mcell_74,
+            R.layout.widget_mcell_76,
+            R.layout.widget_mcell_78,
+            R.layout.widget_mcell_80
         };
 
-        /** Six rows share the top half under the header and the weekday names. */
+        /** Six rows share the calendar's part (2 of 5) under the header and the weekday names. */
         private int pickLayout() {
             android.os.Bundle o = android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId);
             int h = o == null ? 0 : o.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-            int cell = h <= 0 ? 24 : ((h - 24 - 32 - 6 - 14 - 5) / 2) / 6;
+            int cell = h <= 0 ? 24 : (int) ((h - 24 - 32 - 6 - 14 - 5) * 0.4f) / 6;
             int pick = 0;
             for (int k = 0; k < HEIGHTS.length; k++) if (HEIGHTS[k] <= cell) pick = k;
+            cellDp = HEIGHTS[pick];
             return LAYOUTS[pick];
         }
 
@@ -125,7 +137,9 @@ public class MonthWidgetService extends RemoteViewsService {
                     : c.date.equals(picked) ? R.drawable.widget_sel_ring : 0);
             v.setTextViewText(R.id.dots, c.dots.isEmpty() ? " " : Widgets.dots(c.dots));
             float scale = Widgets.scale(context, widgetId);
-            Widgets.size(v, R.id.day, 11, scale);
+            // Twice the old 11sp, as far as the cell's box allows.
+            float box = Math.max(14, cellDp - 8);
+            v.setTextViewTextSize(R.id.day, android.util.TypedValue.COMPLEX_UNIT_DIP, Math.min(22f * scale, box * 0.72f));
             v.setOnClickFillInIntent(R.id.cell, new Intent().putExtra("date", c.date));
             return v;
         }
